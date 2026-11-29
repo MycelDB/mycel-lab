@@ -69,6 +69,12 @@ The credential is scoped to the single harness step. It is never supplied to pul
 
 A product or infrastructure failure may still be uploaded when its redaction scan is clean. Evidence is not uploaded when execution ends before a terminal redaction report or when any sensitive finding exists. GitHub job logs remain subject to GitHub secret masking and must not intentionally print environment values, provider headers, or request bodies.
 
+### Unresolved graph commits
+
+Each of the five canonical `cluster-release-gate` scenarios requires zero unresolved graph commits. The live suite also verifies exactly one passing live result and its final oracle report from each scenario in that invocation. It fails if required assertions were skipped or failed, or if `unresolvedGraphCommits` is absent, malformed, or anything other than an explicit integer zero. A green observation or converged aggregate counts cannot clear an unresolved commit. Advisory read failures during a planned restart do not fail this check; it uses `assertionsOk`, not the broader observation `ok`. Dry-runs remain planning only and do not satisfy the acceptance check.
+
+This rule applies to new runs with the reviewed harness and scenarios. It does not rewrite earlier evidence, accept an image based on a diagnostic, or authorize a retry. Apply the qualification sequence below when adopting the changed gate.
+
 ## Credential incident response
 
 If a credential may have appeared in output or artifacts:

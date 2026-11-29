@@ -155,6 +155,7 @@ assertions:
     healthConvergenceInterval: 2s
     requireSharedClusterIdentity: true
     requireNoAcknowledgedGraphTransactionLoss: true
+    requireNoUnresolvedGraphCommits: true
 artifacts:
   collectScenarioSpec: true
   collectActorEvents: true
