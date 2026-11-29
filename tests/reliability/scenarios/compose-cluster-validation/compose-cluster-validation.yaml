@@ -69,6 +69,7 @@ assertions:
     requireSharedClusterIdentity: true
     requireConvergedCounts: true
     requireNoAcknowledgedGraphTransactionLoss: true
+    requireNoUnresolvedGraphCommits: true
 artifacts:
   collectScenarioSpec: true
   collectActorEvents: true

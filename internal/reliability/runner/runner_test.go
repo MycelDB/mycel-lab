@@ -811,7 +811,7 @@ func TestRunSuiteFileExecutesSequentialScenarios(t *testing.T) {
 	}
 }
 
-func TestClusterReleaseGateDigestOverrideUsesNodePullForEveryK3DScenario(t *testing.T) {
+func TestClusterReleaseGateDryRunPlansRequiredCommitAssertionAndNodePull(t *testing.T) {
 	path := filepath.Join("..", "..", "..", "tests", "reliability", "suites", "cluster-release-gate.yaml")
 	image := "docker.io/myceldb/mycel@sha256:" + strings.Repeat("a", 64)
 	result, err := RunSuiteFile(context.Background(), path, Options{DryRun: true, ArtifactRoot: t.TempDir(), ImageOverride: image})
@@ -823,7 +823,24 @@ func TestClusterReleaseGateDigestOverrideUsesNodePullForEveryK3DScenario(t *test
 		"k3d-system-backup-restore":      {},
 		"k3d-cluster-repository-restore": {},
 	}
+	names := make([]string, 0, len(result.Results))
 	for _, scenarioResult := range result.Results {
+		names = append(names, scenarioResult.ScenarioName)
+		if !scenarioResult.DryRun || scenarioResult.Status != RunPassed {
+			t.Fatalf("%s did not complete as a dry-run: %+v", scenarioResult.ScenarioName, scenarioResult)
+		}
+		oraclePath := filepath.Join(scenarioResult.ArtifactRoot, "oracle", "final-report.json")
+		oracleRaw, err := os.ReadFile(oraclePath)
+		if err != nil {
+			t.Fatalf("read %s final oracle: %v", scenarioResult.ScenarioName, err)
+		}
+		var oracleReport finalOracleReport
+		if err := json.Unmarshal(oracleRaw, &oracleReport); err != nil {
+			t.Fatalf("decode %s final oracle: %v", scenarioResult.ScenarioName, err)
+		}
+		if !oracleReport.RequiredAssertions.RequireNoUnresolvedGraphCommits || !oracleReport.AssertionsSkipped {
+			t.Errorf("%s dry-run did not plan and skip the live zero-unresolved assertion", scenarioResult.ScenarioName)
+		}
 		if _, ok := remaining[scenarioResult.ScenarioName]; !ok {
 			continue
 		}
@@ -845,6 +862,9 @@ func TestClusterReleaseGateDigestOverrideUsesNodePullForEveryK3DScenario(t *test
 	}
 	if len(remaining) != 0 {
 		t.Fatalf("release suite omitted expected k3d scenarios: %v", remaining)
+	}
+	if err := validateClusterReleaseGateMembers(names); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -1187,12 +1187,18 @@ func RunSuiteFile(ctx context.Context, path string, opts Options) (SuiteResult, 
 		}
 		resolvedScenarios = append(resolvedScenarios, resolvedSuiteScenario{path: scenarioPath, scenario: resolved})
 	}
-	if opts.ReleaseBundle != nil {
+	strictClusterGate := strings.TrimSpace(suite.Metadata.Name) == clusterReleaseGateSuite && !opts.DryRun
+	if opts.ReleaseBundle != nil || strictClusterGate {
 		actualNames := make([]string, 0, len(resolvedScenarios))
 		for _, resolved := range resolvedScenarios {
 			actualNames = append(actualNames, resolved.scenario.Metadata.Name)
 		}
-		if strings.Join(actualNames, "\x00") != strings.Join(expectedScenarioNames, "\x00") {
+		if strictClusterGate {
+			if err := validateClusterReleaseGateMembers(actualNames); err != nil {
+				return out, err
+			}
+		}
+		if opts.ReleaseBundle != nil && strings.Join(actualNames, "\x00") != strings.Join(expectedScenarioNames, "\x00") {
 			return out, fmt.Errorf("suite scenario order %v does not match release bundle %v", actualNames, expectedScenarioNames)
 		}
 	}
@@ -1243,9 +1249,12 @@ func RunSuiteFile(ctx context.Context, path string, opts Options) (SuiteResult, 
 		scenarioOpts.SuiteSourcePath = path
 		result, runErr := RunScenario(ctx, resolved.scenario, scenarioOpts)
 		out.Results = append(out.Results, result)
-		if runErr != nil && suite.Execution.StopOnFailure {
+		if runErr != nil && (strictClusterGate || suite.Execution.StopOnFailure) {
 			return out, runErr
 		}
+	}
+	if strictClusterGate {
+		return out, checkClusterReleaseGateEvidence(out.Results)
 	}
 	return out, nil
 }

@@ -109,6 +109,7 @@ assertions:
       - "restored derived subsystems are not ready:"
     requireSharedClusterIdentity: true
     requireNoAcknowledgedGraphTransactionLoss: true
+    requireNoUnresolvedGraphCommits: true
 artifacts:
   collectScenarioSpec: true
   collectActorEvents: true
