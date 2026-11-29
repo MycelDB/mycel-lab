@@ -1,0 +1,83 @@
+{
+  "actorOperations": 0,
+  "dryRun": {
+    "dryRun": true,
+    "hostPlatform": "linux/amd64",
+    "imageIndex": "sha256:870cf59f3fefd461b26d4af682ee364a496f8612ddee9756c1e9adef2bb0b1e8",
+    "labArtifactSafetyPassed": true,
+    "labStatus": "passed",
+    "recordedWorkloadSha256": "ceb7d810b16387f4886371056a6335cd99a465055963d7f5d3c31c2a7ea9e9bf",
+    "releaseAcceptance": false,
+    "runtimeOptionsVerified": true,
+    "scenarioDefinitionSha256": "8d0137eecb8929e7834aa7f32dbaa7c69add88270b7bb4325e2bf66587bb5332",
+    "targetPlatform": "linux/amd64",
+    "verdict": "dry-run"
+  },
+  "isolation": {
+    "diagnosticResourcesAbsent": true,
+    "dockerEngineHash": "sha256:042452ea67e478f55d138ac5805c4294f12357697de6d0f843ee1564b6c9e792",
+    "dockerImageInventoryHash": "sha256:2ed252d1e46310b12bac8a311abce90b846eb0791a6dc7a7e005c6331e31350b",
+    "nativePlatform": "linux/amd64",
+    "ports": [
+      39611,
+      39612,
+      39613,
+      39619
+    ]
+  },
+  "isolationUnchanged": true,
+  "registry": {
+    "anonymous": true,
+    "daemon": {
+      "config": "sha256:69fa2ed4f5ceda6f900aadf17bddf1d9907d5fa5949fc124c9bb55cff4fa247e",
+      "index": "sha256:870cf59f3fefd461b26d4af682ee364a496f8612ddee9756c1e9adef2bb0b1e8",
+      "manifest": "sha256:132ec91bb7fecf4e95f82e8a29d361acf102d1d547aca74e8a0a6f82405eaba6",
+      "name": "docker.io/myceldb/mycel"
+    },
+    "runtimeHelpers": [
+      {
+        "config": "sha256:e4a3cb95dae8024251355f4738189209f715f72aa9b54169909df02b6123258e",
+        "index": "sha256:2074403abe1bded11ef3dde09d457e13be8e0b64c218b1c4f8269b4565cfbc65",
+        "manifest": "sha256:8bb3c7925bd3eb99b5916e0c5b63af3de4067aaa1f7e3140908f14946c29618c",
+        "name": "rancher/k3s",
+        "verified": true
+      },
+      {
+        "config": "sha256:1931b29061730f9c55dca0b88407d914e8794535a11ac0cc492b79b6d2bd9710",
+        "index": "sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d",
+        "manifest": "sha256:f18c1e21aba123fe6ff315c514a0feffc005f587aa3db773e89489c2118842dd",
+        "name": "ghcr.io/k3d-io/k3d-tools",
+        "verified": true
+      },
+      {
+        "config": "sha256:403bc5ae35461509e3e08ee334645f37df3fdc9b391ee924fe533fc6b911ced1",
+        "index": "sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177",
+        "manifest": "sha256:9181bb55f3c04c86510af3526dda86baa9abc389ef988a3c4bb4879b32d8c21c",
+        "name": "ghcr.io/k3d-io/k3d-proxy",
+        "verified": true
+      }
+    ],
+    "runtimeHelpersVerified": true
+  },
+  "releaseAcceptance": false,
+  "runner": {
+    "attempt": 1,
+    "class": "ubuntu-24.04",
+    "dockerVersion": "28.0.4",
+    "goToolSha256": "d29b19f04e57fa2f35d4725a8743b663289ac29832128a235c4a3f76f885b150",
+    "goVersion": "1.25.5",
+    "harnessSha256": "19462511f49a4870eda53e1286e2a3b5419566a273ec717e7b4a3d38a42ac5e8",
+    "imageOS": "ubuntu24",
+    "imageVersion": "20261122.23.1",
+    "k3dToolSha256": "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0",
+    "kubectlToolSha256": "760dcb665f5c1790ee4c0885151f1fadbf3964410a1e6b6801b9d842d8e82585",
+    "kubectlVersion": "v1.37.2",
+    "planSha256": "c10dac15e0a4a15bcb629e6f81b9c8426aac500528b160e0b68f5d8987a6c34d",
+    "runId": "46272082667",
+    "sourceInventorySha256": "adc7eba6d64f1fef9a396e7838df9fd8e34bdcbc15e937f4a2629424c7598f85",
+    "workflowFileSha256": "bbbd4a79772f08d7cb36574b9378f52bc0073c14ee3c276a087f1d0875a8451a",
+    "workflowRevision": "f49c25be6717e6311c8bac36bf1b525d7ecb8b37"
+  },
+  "schemaVersion": 1,
+  "scope": "github-native-amd64-commit-diagnostic-dry-run"
+}
