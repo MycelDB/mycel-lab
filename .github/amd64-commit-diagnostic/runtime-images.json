@@ -1,0 +1,5 @@
+[
+  {"name":"rancher/k3s:v1.35.5-k3s1","index":"sha256:2074403abe1bded11ef3dde09d457e13be8e0b64c218b1c4f8269b4565cfbc65"},
+  {"name":"ghcr.io/k3d-io/k3d-tools:5.9.0","index":"sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d"},
+  {"name":"ghcr.io/k3d-io/k3d-proxy:5.9.0","index":"sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177"}
+]

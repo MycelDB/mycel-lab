@@ -1,0 +1,1560 @@
+diff --git a/internal/reliability/actors/graph.go b/internal/reliability/actors/graph.go
+index a5f4a41..656c6c2 100644
+--- a/internal/reliability/actors/graph.go
++++ b/internal/reliability/actors/graph.go
+@@ -345,6 +345,9 @@ func (a *GraphActor) loop(ctx context.Context) {
+ 			commitInterval, readInterval := a.intervals()
+ 			if commitInterval > 0 && now.Sub(lastCommit) >= commitInterval {
+ 				opCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++				if trace, _ := ctx.Value(commitTraceKey{}).(*CommitTrace); trace != nil {
++					opCtx = WithCommitTrace(opCtx, trace)
++				}
+ 				a.commit(opCtx)
+ 				cancel()
+ 				lastCommit = now
+@@ -384,7 +387,10 @@ func (a *GraphActor) commit(ctx context.Context) {
+ 	tx := GenerateGraphTransaction(a.ID, a.Seed, a.sequence, a.Profile, a.state)
+ 	a.mu.Unlock()
+ 	transactionStart := time.Now()
+-	if err := a.executeRealTransaction(operationCtx, tx); err != nil {
++	operationCtx, traceDone := observeGraphOperation(ctx, operationCtx)
++	err = a.executeRealTransaction(operationCtx, tx)
++	traceDone(err)
++	if err != nil {
+ 		latencyMS := float64(time.Since(transactionStart).Microseconds()) / 1000
+ 		tx.Acknowledged = false
+ 		tx.ErrorClass = ClassifyError(err)
+@@ -464,6 +470,11 @@ func (a *GraphActor) executeRealTransaction(ctx context.Context, tx oracle.Trans
+ 		return nil
+ 	}
+ 	err := a.executeRealTransactionOnce(ctx, tx, false)
++	// This diagnostic never restages an unresolved commit, even if its
++	// error text happens to match the actor's legacy auth heuristic.
++	if sample, _ := ctx.Value(commitSampleKey{}).(*commitSample); sample != nil && sample.Unresolved {
++		return err
++	}
+ 	if shouldReauthenticate(err, a.currentAssignment()) {
+ 		if retryErr := a.executeRealTransactionOnce(ctx, tx, true); retryErr != nil {
+ 			return fmt.Errorf("reauthentication retry failed: %w (original error: %v)", retryErr, err)
+@@ -484,22 +495,33 @@ type graphTransactionClient interface {
+ 
+ func (a *GraphActor) executeRealTransactionOnce(ctx context.Context, tx oracle.Transaction, forceLogin bool) error {
+ 	assignment := a.currentAssignment()
++	dialDone := traceCommitStep(ctx, "dial-or-login")
+ 	client, err := a.dialClient(ctx, forceLogin)
++	dialDone(err)
+ 	if err != nil {
+ 		return err
+ 	}
+ 	defer client.Close()
+ 	defer a.captureClientTokens(client)
++	sessionDone := traceCommitStep(ctx, "session-open")
+ 	sessionID, err := client.OpenSession(ctx, assignment.SpaceID, assignment.DomainID)
++	sessionDone(err)
+ 	if err != nil {
+ 		return err
+ 	}
+-	defer func() { _ = client.CloseSession(context.Background(), sessionID) }()
++	defer func() {
++		finish := traceCommitStep(ctx, "session-close")
++		finish(client.CloseSession(context.Background(), sessionID))
++	}()
++	if sample, _ := ctx.Value(commitSampleKey{}).(*commitSample); sample != nil {
++		client.Transaction = tracedTransactionClient{client.Transaction}
++	}
+ 	return a.executeGraphTransaction(ctx, client, assignment, sessionID, tx)
+ }
+ 
+ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTransactionClient, assignment provision.ActorAssignment, sessionID string, tx oracle.Transaction) error {
+ 	idempotencyKey := graphCommitIdempotencyKey(a.ID, tx.Sequence)
++	beginDone := traceCommitStep(ctx, "begin")
+ 	idempotentTx, err := client.BeginIdempotentReadWriteTransaction(
+ 		ctx,
+ 		sessionID,
+@@ -507,6 +529,7 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
+ 		assignment.DomainID,
+ 		idempotencyKey,
+ 	)
++	beginDone(err)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -514,9 +537,11 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
+ 	committed := false
+ 	defer func() {
+ 		if !committed {
+-			_ = client.CloseTransaction(context.Background(), graphTx)
++			finish := traceCommitStep(ctx, "transaction-close")
++			finish(client.CloseTransaction(context.Background(), graphTx))
+ 		}
+ 	}()
++	stageDone := traceCommitStep(ctx, "stage")
+ 	for _, op := range tx.Operations {
+ 		props, _ := structpb.NewStruct(op.Properties)
+ 		switch op.Type {
+@@ -524,19 +549,24 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
+ 			nodeID := op.NodeID
+ 			payload, _ := structpb.NewStruct(map[string]any{"text": graphNodePayloadText(a.ID, tx.Sequence, a.Profile.Transaction.DataModel.NodePayloadBytes)})
+ 			if _, err := client.CreateNode(ctx, graphTx, &clientv1.NodeCreate{NodeId: &nodeID, Labels: []string{op.Label}, Properties: props, Payload: payload}); err != nil {
++				stageDone(err)
+ 				return err
+ 			}
+ 		case oracle.OperationUpdateNode:
+ 			if _, err := client.UpdateNodeContent(ctx, graphTx, op.NodeID, fmt.Sprintf("updated by %s seq %d", a.ID, tx.Sequence)); err != nil {
++				stageDone(err)
+ 				return err
+ 			}
+ 		case oracle.OperationCreateEdge:
+ 			if _, err := client.CreateEdge(ctx, graphTx, &clientv1.EdgeCreate{FromNodeId: op.FromID, ToNodeId: op.ToID, Labels: []string{op.EdgeType}, Properties: props}); err != nil {
++				stageDone(err)
+ 				return err
+ 			}
+ 		}
+ 	}
++	stageDone(nil)
+ 	var retryErr error
++	commitDone := traceCommitStep(ctx, "commit-window")
+ 	_, err = client.CommitIdempotentTransactionWithRetry(ctx, idempotentTx, mycel.IdempotentCommitRetryPolicy{
+ 		MaxAttempts: a.Profile.Retry.MaxAttempts,
+ 		Retryable: func(commitErr error) bool {
+@@ -568,8 +598,11 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
+ 			return delay
+ 		},
+ 	})
++	commitDone(err)
+ 	if err != nil {
+ 		if mycel.IsAmbiguousCommitError(err) && a.Recorder != nil {
++			markCommitUnresolved(ctx)
++			queueCommitProbe(ctx, a.ID, graphTx, idempotentTx.Transaction.GetOperationId(), assignment)
+ 			unresolved := tx
+ 			unresolved.ErrorClass = graphCommitRetryCategory(err)
+ 			_ = a.Recorder.RecordActorEvent(ctx, ActorEvent{
+@@ -653,7 +686,7 @@ func (a *GraphActor) dialClient(ctx context.Context, forceLogin bool) (*mycel.Cl
+ 	if forceLogin {
+ 		recordReauthenticationEvent(ctx, a.Recorder, "actor-reauthentication-attempted", a.ID, a.GroupName, map[string]any{"daemonAddr": assignment.DaemonAddr})
+ 	}
+-	client, err := mycel.Dial(ctx, clientConfigForAssignment(assignment, forceLogin))
++	client, err := mycel.Dial(ctx, clientConfigForAssignment(assignment, forceLogin), transportDialOptions(ctx)...)
+ 	if err != nil {
+ 		if forceLogin {
+ 			recordReauthenticationEvent(ctx, a.Recorder, "actor-reauthentication-failed", a.ID, a.GroupName, map[string]any{"daemonAddr": assignment.DaemonAddr, "error": err.Error(), "class": ClassifyError(err)})
+diff --git a/internal/reliability/runner/runner.go b/internal/reliability/runner/runner.go
+index 3f182aa..fbb644d 100644
+--- a/internal/reliability/runner/runner.go
++++ b/internal/reliability/runner/runner.go
+@@ -952,6 +952,13 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
+ 	if stageErr != nil {
+ 		return failAfterEnvironmentCreate(RunFailed, stageErr)
+ 	}
++	// Diagnostic checkout only: after the measured workload and health check,
++	// but before deleting its disposable data. This uses an independent budget.
++	if !provisionDryRun {
++		probeCtx, cancelProbe := context.WithTimeout(ctx, 20*time.Second)
++		actors.ProbeUnresolvedGraphCommits(probeCtx, assignmentMap, endpointAddrs)
++		cancelProbe()
++	}
+ 	oracleSink := sink.Scoped()
+ 	_, stageErr = runFinalizationStage("final-oracle", finalizationBounds.FinalOracle, func(stageCtx context.Context) error {
+ 		return writeFinalOracleReport(stageCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun)
+diff --git a/cmd/mycel-lab-commit-diagnostic/main.go b/cmd/mycel-lab-commit-diagnostic/main.go
+new file mode 100644
+index 0000000..3d87b1c
+--- /dev/null
++++ b/cmd/mycel-lab-commit-diagnostic/main.go
+@@ -0,0 +1,362 @@
++// Command mycel-lab-commit-diagnostic is a disposable local harness, not an
++// acceptance workflow. It retains only bounded, content-free observations.
++package main
++
++import (
++	"bufio"
++	"context"
++	"encoding/hex"
++	"encoding/json"
++	"flag"
++	"fmt"
++	"io"
++	"os"
++	"os/exec"
++	"os/signal"
++	"path/filepath"
++	"runtime"
++	"slices"
++	"strings"
++	"syscall"
++	"time"
++
++	"github.com/MycelDB/mycel-lab/internal/reliability/actors"
++	"github.com/MycelDB/mycel-lab/internal/reliability/catalog"
++	"github.com/MycelDB/mycel-lab/internal/reliability/env"
++	"github.com/MycelDB/mycel-lab/internal/reliability/runner"
++	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
++)
++
++const (
++	scenarioPath   = "tests/reliability/scenarios/k3d-cluster-validation/k3d-cluster-validation.yaml"
++	diagnosticName = "k3d-amd64-graph-commit-diagnostic"
++	workloadHash   = "8d0137eecb8929e7834aa7f32dbaa7c69add88270b7bb4325e2bf66587bb5332" // matches protected RC1
++	index          = "sha256:870cf59f3fefd461b26d4af682ee364a496f8612ddee9756c1e9adef2bb0b1e8"
++	image          = "docker.io/myceldb/mycel@" + index
++	manifestAMD64  = "sha256:132ec91bb7fecf4e95f82e8a29d361acf102d1d547aca74e8a0a6f82405eaba6"
++	configAMD64    = "sha256:69fa2ed4f5ceda6f900aadf17bddf1d9907d5fa5949fc124c9bb55cff4fa247e"
++	prefix         = "gcx1" // four characters preserves the full prefix in k3d's name
++	portBase       = 39611
++	outer          = 25 * time.Minute
++)
++
++var createArgs = []string{"--agents", "3", "--timeout", "180s", "--api-port", "127.0.0.1:39619"}
++
++func main() {
++	output := flag.String("output", "", "new file for bounded, sanitized evidence")
++	live := flag.Bool("confirm-destructive", false, "run the pinned native AMD64 diagnostic only under its approved wrapper")
++	flag.Parse()
++	if *output == "" || flag.NArg() != 0 {
++		fmt.Fprintln(os.Stderr, "a new --output file is required")
++		os.Exit(2)
++	}
++	os.Exit(run(*output, *live))
++}
++
++func run(output string, live bool) int {
++	if live && (runtime.GOOS != "linux" || runtime.GOARCH != "amd64") {
++		fmt.Fprintln(os.Stderr, "native Linux AMD64 is required for live execution")
++		return 1
++	}
++	resolved, err := catalog.ResolveScenarioFile(scenarioPath, catalog.ResolveOptions{ProviderDryRun: true, DeferLiveProviderValidation: true})
++	if err != nil || resolved.Metadata.Name != "k3d-cluster-validation" || resolved.Environment.Driver != "k3d" || resolved.ProviderProfile != nil || resolved.Cluster.Nodes != 3 {
++		fmt.Fprintln(os.Stderr, "pinned scenario, platform, or provider exclusion validation failed")
++		return 1
++	}
++	resolvedHash, err := runner.ResolvedScenarioSHA256(resolved)
++	if err != nil || resolvedHash != workloadHash {
++		fmt.Fprintln(os.Stderr, "workload identity does not match protected RC1")
++		return 1
++	}
++	// Keep this out of the release-gate namespace: never relax the canonical
++	// scenario's hermetic-bundle requirement for a local diagnostic.
++	resolved.Metadata.Name = diagnosticName
++	diagnosticHash, err := runner.ResolvedScenarioSHA256(resolved)
++	if err != nil || !isHash(diagnosticHash) {
++		return 1
++	}
++	scratch, err := os.MkdirTemp("", "mlab-commit-diag-")
++	if err != nil {
++		return 1
++	}
++	defer os.RemoveAll(scratch) // only the newly created private artifact directory
++	out, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
++	if err != nil {
++		return 1
++	}
++	defer out.Close()
++	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
++	defer stop()
++	ctx, cancel := context.WithTimeout(ctx, outer)
++	defer cancel()
++	trace := actors.NewCommitTrace()
++	if live {
++		ctx = actors.WithCommitTrace(ctx, trace)
++	}
++	override := spec.EnvironmentSpec{Namespace: prefix, Options: map[string]any{
++		"clusterNamePrefix": prefix, "consolePortBase": portBase,
++		"createArguments": createArgs, "digestPinnedImagePolicy": "node-pull",
++	}}
++	if err := (env.K3DDriver{}).Validate(override); err != nil {
++		return 1
++	}
++	result, runErr := runner.RunScenario(ctx, resolved, runner.Options{
++		DryRun: !live, ConfirmDestructive: live, ArtifactRoot: scratch,
++		ProgressWriter: io.Discard, ScenarioSourcePath: scenarioPath, ImageOverride: image,
++		ConsolePortBase: portBase, EnvironmentOverride: &override,
++	})
++	verifyCtx, verifyCancel := context.WithTimeout(context.Background(), time.Minute)
++	defer verifyCancel()
++	safe := exec.CommandContext(verifyCtx, "python3", "scripts/verifyArtifactSafety.py", scratch).Run() == nil
++	checks := readChecks(scratch, result.ArtifactRoot, live)
++	status := "not-passed"
++	if result.Status == runner.RunPassed && runErr == nil {
++		status = "passed"
++	}
++	rollingStart, rollingEnd := checks.rollingStart, checks.rollingEnd
++	snapshot := trace.Snapshot()
++	inRollingWindow := func(offsetUS, durationUS int64) bool {
++		start := snapshot.Epoch.Add(time.Duration(offsetUS) * time.Microsecond)
++		end := start.Add(time.Duration(durationUS) * time.Microsecond)
++		return rollingEnd.After(rollingStart) && start.Before(rollingEnd) && end.After(rollingStart)
++	}
++	unresolvedSamples, deadlineMatches, acknowledged, rollingOperations, rollingRPCs := 0, 0, 0, 0, 0
++	missingOrOverflow := false
++	commitTransportSampleCount := 0
++	for _, sample := range snapshot.Samples {
++		hasCommitTransport := false
++		for _, event := range sample.Transport {
++			if event.Method == "commit" && event.Milestone == "grpc-end" && event.SDKAttempt > 0 {
++				hasCommitTransport = true
++			}
++		}
++		if hasCommitTransport {
++			commitTransportSampleCount++
++		}
++		if inRollingWindow(sample.StartUS, sample.DurationUS) {
++			rollingOperations++
++		}
++		rpcs := 0
++		commitDeadline, commitSucceeded := false, false
++		for _, step := range sample.Steps {
++			if step.Stage == "commit-rpc" {
++				rpcs++
++				if inRollingWindow(step.StartUS, step.DurationUS) {
++					rollingRPCs++
++				}
++			}
++			if step.Stage == "commit-window" {
++				commitDeadline = step.Result.Kind == "context-deadline" && step.RemainingOutUS == 0 && inRollingWindow(step.StartUS, step.DurationUS)
++				commitSucceeded = step.Result.Kind == "ok"
++			}
++		}
++		if sample.Unresolved {
++			unresolvedSamples++
++			if commitDeadline && rpcs == 1 && sample.BudgetOutUS == 0 {
++				deadlineMatches++
++			}
++		}
++		if commitSucceeded && sample.Result.Kind == "ok" {
++			acknowledged++
++		}
++		missingOrOverflow = missingOrOverflow || sample.StepOverflow || sample.TransportOverflow || (commitSucceeded && !hasCommitTransport) ||
++			len(sample.Steps) == 0 || sample.BudgetInUS < 0 || sample.BudgetInUS > 30_000_000
++	}
++	committedMatches := 0
++	for _, probe := range snapshot.Probes {
++		if probe.Outcome == "committed-event-match" {
++			committedMatches++
++		}
++	}
++	probeCoverageComplete := snapshot.ProbeOverflow == 0 && len(snapshot.Probes) == unresolvedSamples
++	valid := live && safe && status == "passed" && checks.cleanup && checks.cluster && checks.assertions && checks.image &&
++		checks.runtimeOptions && checks.scenarioDigest == diagnosticHash && probeCoverageComplete &&
++		snapshot.Dropped == 0 && snapshot.Active == 0 && !missingOrOverflow && rollingRPCs > 0 &&
++		snapshot.Started == len(snapshot.Samples) && unresolvedSamples == checks.unresolved && acknowledged == checks.acknowledged
++	verdict := "inconclusive"
++	if !live {
++		verdict = "dry-run"
++	} else if valid {
++		verdict = "not-observed"
++		if deadlineMatches > 0 {
++			verdict = "deadline-fingerprint-observed"
++		} else if unresolvedSamples > 0 {
++			verdict = "other-unresolved-observed"
++		}
++	}
++	var phases []map[string]any
++	for _, phase := range result.Phases {
++		switch phase.Name {
++		case "bootstrap-and-write", "rolling-restart", "post-restart-validation":
++			phases = append(phases, map[string]any{"name": phase.Name, "startedAt": phase.StartedAt.UTC(), "finishedAt": phase.FinishedAt.UTC()})
++		}
++	}
++	enc := json.NewEncoder(out)
++	enc.SetIndent("", "  ")
++	err = enc.Encode(map[string]any{
++		"schemaVersion": 2, "hostPlatform": runtime.GOOS + "/" + runtime.GOARCH, "targetPlatform": "linux/amd64", "releaseAcceptance": false,
++		"commitTransportSampleCount": commitTransportSampleCount, "scenarioDefinitionSha256": resolvedHash, "recordedWorkloadSha256": checks.scenarioDigest, "runtimeOptionsVerified": checks.runtimeOptions, "imageIndex": index,
++		"dryRun": !live, "labStatus": status, "verdict": verdict, "labArtifactSafetyPassed": safe,
++		"cleanupVerified": checks.cleanup, "clusterHealthy": checks.cluster, "requiredAssertionsPassed": checks.assertions,
++		"runtimeImageVerified": checks.image, "oracleUnresolvedCommits": checks.unresolved, "acknowledgedCommits": checks.acknowledged,
++		"deadlineFingerprintMatches": deadlineMatches, "rollingOperations": rollingOperations, "rollingCommitRPCs": rollingRPCs,
++		"rollingRestartStart": rollingStart.UTC(), "rollingRestartEnd": rollingEnd.UTC(), "committedEventMatches": committedMatches,
++		"probeCoverageComplete": probeCoverageComplete, "phases": phases, "trace": snapshot,
++	})
++	if err != nil || !safe || status != "passed" || !checks.runtimeOptions || checks.scenarioDigest != diagnosticHash || (live && !valid) {
++		return 1
++	}
++	return 0
++}
++
++type checks struct {
++	cleanup, cluster, assertions, image, runtimeOptions bool
++	unresolved, acknowledged                            int
++	scenarioDigest                                      string
++	rollingStart, rollingEnd                            time.Time
++}
++
++func readChecks(scratch, path string, live bool) checks {
++	c := checks{unresolved: -1, acknowledged: -1}
++	parent := filepath.Dir(path)
++	if parent != filepath.Clean(scratch) || !strings.HasPrefix(filepath.Base(path), diagnosticName+"-") {
++		return c
++	}
++	if f, err := os.Open(filepath.Join(path, "resolved-scenario.sha256")); err == nil {
++		data, err := io.ReadAll(io.LimitReader(f, 128))
++		_ = f.Close()
++		if digest := strings.TrimSpace(string(data)); err == nil && isHash(digest) {
++			c.scenarioDigest = digest
++		}
++	}
++	var resolved struct {
++		Cluster struct {
++			Image string
++			Nodes int
++		}
++		Environment struct {
++			Driver, Namespace string
++			KeepOnFailure     bool
++			Options           struct {
++				ClusterNamePrefix, DigestPinnedImagePolicy string
++				ConsolePortBase                            int
++				CreateArguments                            []string
++			}
++		}
++	}
++	if readJSON(path, "resolved-scenario.json", &resolved) {
++		driver := "dry-run"
++		if live {
++			driver = "k3d"
++		}
++		e, o := resolved.Environment, resolved.Environment.Options
++		c.runtimeOptions = resolved.Cluster.Image == image && resolved.Cluster.Nodes == 3 &&
++			e.Driver == driver && e.Namespace == prefix && !e.KeepOnFailure && o.ClusterNamePrefix == prefix &&
++			o.DigestPinnedImagePolicy == "node-pull" && o.ConsolePortBase == portBase && slices.Equal(o.CreateArguments, createArgs)
++	}
++	c.rollingStart, c.rollingEnd = readRollingRestartWindow(filepath.Join(path, "events.jsonl"))
++	var cleanup struct {
++		Completed, DriverDeleteCompleted, RetentionRequested bool
++		AbsenceCheck                                         struct {
++			Supported, Completed                    bool
++			Clusters, Containers, Volumes, Networks *int
++		}
++	}
++	if readJSON(path, "environment/post-run-cleanup.json", &cleanup) {
++		a := cleanup.AbsenceCheck
++		c.cleanup = cleanup.Completed && cleanup.DriverDeleteCompleted && !cleanup.RetentionRequested && a.Supported && a.Completed && zero(a.Clusters) && zero(a.Containers) && zero(a.Volumes) && zero(a.Networks)
++	}
++	var cluster struct {
++		OK            bool
++		ExpectedNodes int
++	}
++	if readJSON(path, "oracle/cluster-report.json", &cluster) {
++		c.cluster = cluster.OK && cluster.ExpectedNodes == 3
++	}
++	var graph struct {
++		AssertionsOK, AssertionsSkipped                  bool
++		UnresolvedGraphCommits, AcknowledgedTransactions *int
++	}
++	if readJSON(path, "oracle/final-report.json", &graph) {
++		c.assertions = graph.AssertionsOK && !graph.AssertionsSkipped
++		if graph.UnresolvedGraphCommits != nil {
++			c.unresolved = *graph.UnresolvedGraphCommits
++		}
++		if graph.AcknowledgedTransactions != nil {
++			c.acknowledged = *graph.AcknowledgedTransactions
++		}
++	}
++	var runtimeImage struct {
++		ImageOverride, Platform, ConfiguredImageId string
++		ExpectedInstances, ObservedInstances       int
++		RunningImageIds, ConfiguredDigests         []string
++		Provenance                                 struct{ Revision, Source, Dirty, ContextDigest string }
++	}
++	if readJSON(path, "environment/daemon-image.json", &runtimeImage) {
++		i := runtimeImage
++		// Docker versions differ in whether the configured descriptor is an
++		// index or config ID. Bind the native manifest independently at preflight.
++		c.image = i.ImageOverride == image && i.Platform == "linux/amd64" && i.ExpectedInstances == 3 && i.ObservedInstances == 3 &&
++			(i.ConfiguredImageId == configAMD64 || i.ConfiguredImageId == index) && slices.Contains(i.ConfiguredDigests, configAMD64) &&
++			len(i.RunningImageIds) == 1 && (i.RunningImageIds[0] == index || i.RunningImageIds[0] == manifestAMD64 || i.RunningImageIds[0] == configAMD64) &&
++			i.Provenance.Revision == "3c60f943ab0d0cbbb06cda3c35ce8efca1dedd1f" && i.Provenance.Source == "https://github.com/MycelDB/mycel" &&
++			i.Provenance.Dirty == "false" && i.Provenance.ContextDigest == "6d8f1733a24f2cccfe6234cf8754520d271ada1e52f101e9299dc414e464cbb4"
++	}
++	return c
++}
++
++func readJSON(root, name string, dest any) bool {
++	f, err := os.Open(filepath.Join(root, name))
++	if err != nil {
++		return false
++	}
++	defer f.Close()
++	return json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(dest) == nil
++}
++
++func readRollingRestartWindow(path string) (time.Time, time.Time) {
++	var start, end time.Time
++	f, err := os.Open(path)
++	if err != nil {
++		return start, end
++	}
++	defer f.Close()
++	stat, err := f.Stat()
++	if err != nil || !stat.Mode().IsRegular() || stat.Size() > 32<<20 {
++		return start, end
++	}
++	s := bufio.NewScanner(f)
++	s.Buffer(make([]byte, 8192), 1<<20)
++	starts, ends := 0, 0
++	for s.Scan() {
++		var event struct {
++			Time            time.Time
++			Type, PhaseName string
++			Payload         struct{ EventType string }
++		}
++		if err := json.Unmarshal(s.Bytes(), &event); err != nil {
++			return time.Time{}, time.Time{}
++		}
++		if event.PhaseName == "rolling-restart" && event.Payload.EventType == "rolling-restart" {
++			switch event.Type {
++			case "event-started":
++				starts++
++				start = event.Time
++			case "event-completed":
++				ends++
++				end = event.Time
++			}
++		}
++	}
++	if s.Err() != nil || starts != 1 || ends != 1 || !end.After(start) {
++		return time.Time{}, time.Time{}
++	}
++	return start, end
++}
++
++func zero(p *int) bool { return p != nil && *p == 0 }
++
++func isHash(s string) bool {
++	b, err := hex.DecodeString(s)
++	return err == nil && len(b) == 32
++}
+diff --git a/cmd/mycel-lab-commit-diagnostic/main_test.go b/cmd/mycel-lab-commit-diagnostic/main_test.go
+new file mode 100644
+index 0000000..adb25b2
+--- /dev/null
++++ b/cmd/mycel-lab-commit-diagnostic/main_test.go
+@@ -0,0 +1,70 @@
++package main
++
++import (
++	"context"
++	"errors"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/MycelDB/mycel-lab/internal/reliability/catalog"
++	"github.com/MycelDB/mycel-lab/internal/reliability/env"
++	"github.com/MycelDB/mycel-lab/internal/reliability/runner"
++	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
++)
++
++var errTestPreflight = errors.New("stop at fake preflight")
++
++type stopAtPreflight struct{ env.DryRunDriver }
++
++func (stopAtPreflight) Preflight(context.Context, spec.EnvironmentSpec) error {
++	return errTestPreflight
++}
++
++func TestDiagnosticDoesNotRelaxCanonicalBundleGuard(t *testing.T) {
++	file := filepath.Join("..", "..", scenarioPath)
++	scenario, err := catalog.ResolveScenarioFile(file, catalog.ResolveOptions{ProviderDryRun: true, DeferLiveProviderValidation: true})
++	if err != nil {
++		t.Fatal(err)
++	}
++	opts := runner.Options{EnvironmentDriver: stopAtPreflight{}, ConfirmDestructive: true, ArtifactRoot: t.TempDir(), ScenarioSourcePath: file, ImageOverride: image}
++	// Fake driver stops before Create; this test never starts Docker or k3d.
++	if _, err := runner.RunScenario(t.Context(), scenario, opts); err == nil || !strings.Contains(err.Error(), "requires a hermetic release execution bundle") {
++		t.Fatal("canonical release guard must remain in force")
++	}
++	scenario.Metadata.Name = diagnosticName
++	if _, err := runner.RunScenario(t.Context(), scenario, opts); err == nil || err.Error() != errTestPreflight.Error() {
++		t.Fatalf("local diagnostic did not arrive at the fake preflight: %v", err)
++	}
++}
++
++func TestReadRollingRestartWindowUsesExactEventBoundaries(t *testing.T) {
++	path := filepath.Join(t.TempDir(), "events.jsonl")
++	const related = `{"time":"2026-01-10T01:23:00Z","type":"phase-started","phaseName":"rolling-restart"}` + "\n"
++	const start = `{"time":"2026-01-10T01:23:01Z","type":"event-started","phaseName":"rolling-restart","payload":{"eventType":"rolling-restart"}}` + "\n"
++	const end = `{"time":"2026-01-10T01:23:55Z","type":"event-completed","phaseName":"rolling-restart","payload":{"eventType":"rolling-restart"}}` + "\n"
++	for _, tc := range []struct {
++		name, contents string
++		valid          bool
++	}{
++		{"one-event", related + start + end, true},
++		{"duplicate", related + start + end + end, false},
++		{"partial", related + start, false},
++		{"malformed", related + start + end + "{\n", false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			if err := os.WriteFile(path, []byte(tc.contents), 0600); err != nil {
++				t.Fatal(err)
++			}
++			from, until := readRollingRestartWindow(path)
++			if tc.valid && until.Sub(from) != 54*time.Second {
++				t.Fatal("did not isolate exact restart event bounds")
++			}
++			if !tc.valid && (!from.IsZero() || !until.IsZero()) {
++				t.Fatal("unreliable event boundaries must be rejected")
++			}
++		})
++	}
++}
+diff --git a/internal/reliability/actors/commit_probe.go b/internal/reliability/actors/commit_probe.go
+new file mode 100644
+index 0000000..6beff10
+--- /dev/null
++++ b/internal/reliability/actors/commit_probe.go
+@@ -0,0 +1,135 @@
++package actors
++
++import (
++	"context"
++	"slices"
++	"time"
++
++	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
++	mycel "github.com/myceldb/mycel-go-sdk"
++	clientv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/client/v1"
++)
++
++const maxCommitProbeTargets = 8
++const maxCommitProbeMessages = 1024
++
++// These identifiers stay in memory until the final read-only probe. No
++// credentials or IDs are placed in its report, including on failure.
++type commitProbeTarget struct {
++	sequence                                               int
++	actorID, spaceID, domainID, transactionID, operationID string
++}
++
++type commitProbeResult struct {
++	Sequence int                `json:"sequence"`
++	Outcome  string             `json:"outcome"`
++	Checks   []commitProbeCheck `json:"checks"`
++}
++
++type commitProbeCheck struct {
++	Outcome  string       `json:"outcome"`
++	Result   commitResult `json:"result"`
++	Messages int          `json:"messages"`
++}
++
++func queueCommitProbe(ctx context.Context, actorID, txID, opID string, assignment provision.ActorAssignment) {
++	sample, _ := ctx.Value(commitSampleKey{}).(*commitSample)
++	trace, _ := ctx.Value(commitTraceKey{}).(*CommitTrace)
++	if trace == nil || sample == nil {
++		return
++	}
++	trace.mu.Lock()
++	defer trace.mu.Unlock()
++	if len(trace.pending) == maxCommitProbeTargets {
++		trace.probeOverflow++
++		return
++	}
++	trace.pending = append(trace.pending, commitProbeTarget{sample.Sequence, actorID, assignment.SpaceID, assignment.DomainID, txID, opID})
++}
++
++// ProbeUnresolvedGraphCommits is called once, only after actor stop and final
++// cluster assertions. A retained committed event proves a positive match. No
++// match, history gap, and deadline are all inconclusive; there is no negative
++// inference and no commit replay. Trying other disposable endpoints here is a
++// separate read-only probe, not a retry or reroute of the timed actor request.
++func ProbeUnresolvedGraphCommits(ctx context.Context, scopes map[string]provision.ActorAssignment, addrs []string) {
++	trace, _ := ctx.Value(commitTraceKey{}).(*CommitTrace)
++	if trace == nil {
++		return
++	}
++	trace.mu.Lock()
++	targets := trace.pending
++	trace.pending = nil
++	trace.mu.Unlock()
++	for _, target := range targets {
++		report := commitProbeResult{Sequence: target.sequence, Outcome: "inconclusive"}
++		assignment, ok := scopes[target.actorID]
++		if !ok || assignment.SpaceID != target.spaceID || assignment.DomainID != target.domainID ||
++			assignment.Username == "" || assignment.Password == "" || target.transactionID == "" || target.operationID == "" {
++			report.Outcome = "identity-or-scope-unavailable"
++		} else {
++			endpoints := slices.Clone(addrs)
++			// Start with the actor's originally assigned endpoint, if present.
++			if i := slices.Index(endpoints, assignment.DaemonAddr); i > 0 {
++				endpoints[0], endpoints[i] = endpoints[i], endpoints[0]
++			}
++			for _, addr := range endpoints[:min(3, len(endpoints))] {
++				if ctx.Err() != nil {
++					break
++				}
++				assignment.DaemonAddr = addr
++				check := probeCommitOnEndpoint(ctx, assignment, target)
++				report.Checks = append(report.Checks, check)
++				if check.Outcome == "committed-event-match" {
++					report.Outcome = check.Outcome
++					break
++				}
++			}
++		}
++		trace.mu.Lock()
++		trace.probes = append(trace.probes, report)
++		trace.mu.Unlock()
++	}
++}
++
++func probeCommitOnEndpoint(ctx context.Context, assignment provision.ActorAssignment, target commitProbeTarget) commitProbeCheck {
++	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
++	defer cancel()
++	client, err := mycel.Dial(ctx, clientConfigForAssignment(assignment, true))
++	if err != nil {
++		return commitProbeCheck{Outcome: "login-failed", Result: labelCommitResult(err)}
++	}
++	defer client.Close()
++	var afterRevision int64 // newly provisioned fixture, ask for all retained history
++	stream, err := client.WatchGraphChanges(ctx, &clientv1.WatchGraphChangesRequest{
++		SpaceId: target.spaceID, DomainId: target.domainID, AfterRevision: &afterRevision,
++		IncludeCurrent: true, Projection: &clientv1.GraphChangeProjection{IncludeOrigin: true},
++	})
++	if err != nil {
++		return commitProbeCheck{Outcome: "stream-start-failed", Result: labelCommitResult(err)}
++	}
++	return scanCommitProbe(target, stream.Recv)
++}
++
++func scanCommitProbe(target commitProbeTarget, recv func() (*clientv1.WatchGraphChangesResponse, error)) commitProbeCheck {
++	out := commitProbeCheck{Outcome: "scan-limit", Result: labelCommitResult(nil)}
++	for out.Messages < maxCommitProbeMessages {
++		msg, err := recv()
++		if err != nil {
++			out.Outcome, out.Result = "stream-ended", labelCommitResult(err)
++			return out
++		}
++		out.Messages++
++		if msg.GetGap() != nil {
++			out.Outcome = "retained-history-gap"
++			return out
++		}
++		event := msg.GetEvent()
++		if event != nil && event.GetSpaceId() == target.spaceID && event.GetDomainId() == target.domainID &&
++			event.GetTransactionId() == target.transactionID && event.GetOrigin().GetOperationId() == target.operationID && event.GetRevision() > 0 {
++			out.Outcome = "committed-event-match"
++			return out
++		}
++	}
++	return out
++}
+diff --git a/internal/reliability/actors/commit_probe_test.go b/internal/reliability/actors/commit_probe_test.go
+new file mode 100644
+index 0000000..b466aec
+--- /dev/null
++++ b/internal/reliability/actors/commit_probe_test.go
+@@ -0,0 +1,68 @@
++package actors
++
++import (
++	"context"
++	"encoding/json"
++	"io"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
++	clientv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/client/v1"
++)
++
++func TestScanCommitProbeRequiresExactCommittedIdentityAndScope(t *testing.T) {
++	target := commitProbeTarget{spaceID: "space-synthetic", domainID: "domain-synthetic", transactionID: "transaction-synthetic", operationID: "operation-synthetic"}
++	event := func(space, domain, tx, op string, rev int64) *clientv1.WatchGraphChangesResponse {
++		return &clientv1.WatchGraphChangesResponse{Message: &clientv1.WatchGraphChangesResponse_Event{Event: &clientv1.GraphChangeEvent{
++			SpaceId: space, DomainId: domain, TransactionId: tx, Revision: rev, Origin: &clientv1.GraphChangeOrigin{OperationId: op},
++		}}}
++	}
++	wrong := []*clientv1.WatchGraphChangesResponse{
++		event("other-space", target.domainID, target.transactionID, target.operationID, 2),
++		event(target.spaceID, "other-domain", target.transactionID, target.operationID, 2),
++		event(target.spaceID, target.domainID, "other-tx", target.operationID, 2),
++		event(target.spaceID, target.domainID, target.transactionID, "other-op", 2),
++		event(target.spaceID, target.domainID, target.transactionID, target.operationID, 0),
++	}
++	scan := func(messages ...*clientv1.WatchGraphChangesResponse) commitProbeCheck {
++		return scanCommitProbe(target, func() (*clientv1.WatchGraphChangesResponse, error) {
++			if len(messages) == 0 {
++				return nil, io.EOF
++			}
++			m := messages[0]
++			messages = messages[1:]
++			return m, nil
++		})
++	}
++	match := event(target.spaceID, target.domainID, target.transactionID, target.operationID, 3)
++	if got := scan(wrong...); got.Outcome != "stream-ended" || got.Messages != len(wrong) {
++		t.Fatal("nonmatching events cannot confirm a commit")
++	}
++	if got := scan(append(wrong, match)...); got.Outcome != "committed-event-match" || got.Messages != len(wrong)+1 {
++		t.Fatal("exact committed event not recognized")
++	}
++	gap := &clientv1.WatchGraphChangesResponse{Message: &clientv1.WatchGraphChangesResponse_Gap{Gap: &clientv1.GraphChangeGap{}}}
++	if got := scan(gap, match); got.Outcome != "retained-history-gap" || got.Messages != 1 {
++		t.Fatal("history gaps must be inconclusive")
++	}
++}
++
++func TestCommitProbeQueueIsBoundedAndPrivate(t *testing.T) {
++	trace := NewCommitTrace()
++	parent := WithCommitTrace(t.Context(), trace)
++	for i := 0; i <= maxCommitProbeTargets; i++ {
++		ctx, finish := observeGraphOperation(parent, parent)
++		queueCommitProbe(ctx, "private-actor", "private-tx", "private-op", provision.ActorAssignment{SpaceID: "private-space", DomainID: "private-domain"})
++		finish(nil)
++	}
++	ctx, cancel := context.WithTimeout(parent, time.Second)
++	defer cancel()
++	ProbeUnresolvedGraphCommits(ctx, nil, nil)
++	v := trace.Snapshot()
++	wire, err := json.Marshal(v)
++	if err != nil || strings.Contains(string(wire), "private-") || v.ProbeOverflow != 1 || len(v.Probes) != maxCommitProbeTargets || v.Probes[0].Outcome != "identity-or-scope-unavailable" {
++		t.Fatal("probe report leaked identity or did not retain the expected bounds")
++	}
++}
+diff --git a/internal/reliability/actors/commit_trace.go b/internal/reliability/actors/commit_trace.go
+new file mode 100644
+index 0000000..4cda861
+--- /dev/null
++++ b/internal/reliability/actors/commit_trace.go
+@@ -0,0 +1,193 @@
++package actors
++
++// This instrumentation exists only in the disposable diagnostic checkout.
++// It never changes request identity, context deadlines, or SDK retry decisions.
++
++import (
++	"context"
++	"errors"
++	"sync"
++	"time"
++
++	clientv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/client/v1"
++	"google.golang.org/grpc"
++	"google.golang.org/grpc/status"
++)
++
++const (
++	maxCommitTraces = 4096
++	maxCommitSteps  = 24
++)
++
++type commitTraceKey struct{}
++type commitSampleKey struct{}
++
++// CommitTrace collects bounded, numeric timings without doing I/O in an actor.
++// No request/response data, peer addresses, run IDs or RPC error text are kept.
++type CommitTrace struct {
++	mu      sync.Mutex
++	epoch   time.Time
++	started int
++	active  int
++	dropped int
++	samples []commitSample
++
++	pending       []commitProbeTarget
++	probeOverflow int
++	probes        []commitProbeResult
++}
++
++type commitResult struct {
++	Kind     string `json:"kind"`
++	GRPCCode int    `json:"grpcCode"` // -1 when there is no gRPC status
++}
++
++type commitStep struct {
++	Stage          string       `json:"stage"`
++	StartUS        int64        `json:"startUs"`
++	DurationUS     int64        `json:"durationUs"`
++	RemainingInUS  int64        `json:"remainingInUs"`
++	RemainingOutUS int64        `json:"remainingOutUs"`
++	Result         commitResult `json:"result"`
++}
++
++type commitSample struct {
++	startedAt         time.Time
++	transport         *transportTrace
++	commitCalls       int
++	Sequence          int              `json:"sequence"` // diagnostic-only, never a transaction ID
++	StartUS           int64            `json:"startUs"`
++	BudgetInUS        int64            `json:"budgetInUs"`
++	BudgetOutUS       int64            `json:"budgetOutUs"`
++	DurationUS        int64            `json:"durationUs"`
++	Unresolved        bool             `json:"unresolved"`
++	Result            commitResult     `json:"result"`
++	StepOverflow      bool             `json:"stepOverflow"`
++	Steps             []commitStep     `json:"steps"`
++	Transport         []transportEvent `json:"transport"`
++	TransportOverflow bool             `json:"transportOverflow"`
++}
++
++type commitTraceReport struct {
++	Epoch         time.Time           `json:"epoch"`
++	Started       int                 `json:"started"`
++	Active        int                 `json:"active"`
++	Dropped       int                 `json:"dropped"`
++	Samples       []commitSample      `json:"samples"`
++	ProbeOverflow int                 `json:"probeOverflow"`
++	Probes        []commitProbeResult `json:"probes"`
++}
++
++func NewCommitTrace() *CommitTrace {
++	return &CommitTrace{epoch: time.Now(), samples: make([]commitSample, 0, 256)}
++}
++
++func WithCommitTrace(ctx context.Context, trace *CommitTrace) context.Context {
++	return context.WithValue(ctx, commitTraceKey{}, trace)
++}
++
++func (trace *CommitTrace) Snapshot() commitTraceReport {
++	trace.mu.Lock()
++	defer trace.mu.Unlock()
++	return commitTraceReport{
++		Epoch: trace.epoch.UTC(), Started: trace.started, Active: trace.active, Dropped: trace.dropped,
++		Samples: append([]commitSample{}, trace.samples...), ProbeOverflow: trace.probeOverflow,
++		Probes: append([]commitProbeResult{}, trace.probes...),
++	}
++}
++
++func observeGraphOperation(actorCtx, operationCtx context.Context) (context.Context, func(error)) {
++	trace, _ := actorCtx.Value(commitTraceKey{}).(*CommitTrace)
++	if trace == nil {
++		return operationCtx, func(error) {}
++	}
++	start := time.Now()
++	trace.mu.Lock()
++	trace.started++
++	ordinal := trace.started
++	if ordinal > maxCommitTraces {
++		trace.dropped++
++		trace.mu.Unlock()
++		return operationCtx, func(error) {}
++	}
++	trace.active++
++	trace.mu.Unlock()
++	sample := &commitSample{startedAt: start, transport: &transportTrace{start: start}, Sequence: ordinal, StartUS: start.Sub(trace.epoch).Microseconds(), BudgetInUS: remainingUS(operationCtx, start), Steps: make([]commitStep, 0, 9)}
++	operationCtx = WithCommitTrace(operationCtx, trace)
++	return context.WithValue(operationCtx, commitSampleKey{}, sample), func(err error) {
++		end := time.Now()
++		sample.BudgetOutUS = remainingUS(operationCtx, end)
++		sample.DurationUS = end.Sub(start).Microseconds()
++		sample.Result = labelCommitResult(err)
++		sample.Transport, sample.TransportOverflow = sample.transport.seal()
++		sample.transport = nil
++		trace.mu.Lock()
++		trace.samples = append(trace.samples, *sample)
++		trace.active--
++		trace.mu.Unlock()
++	}
++}
++
++func traceCommitStep(ctx context.Context, stage string) func(error) {
++	sample, _ := ctx.Value(commitSampleKey{}).(*commitSample)
++	if sample == nil {
++		return func(error) {}
++	}
++	start := time.Now()
++	budgetIn := remainingUS(ctx, start)
++	return func(err error) {
++		end := time.Now()
++		if len(sample.Steps) >= maxCommitSteps {
++			sample.StepOverflow = true
++			return
++		}
++		sample.Steps = append(sample.Steps, commitStep{Stage: stage,
++			StartUS: sample.StartUS + start.Sub(sample.startedAt).Microseconds(), DurationUS: end.Sub(start).Microseconds(),
++			RemainingInUS: budgetIn, RemainingOutUS: remainingUS(ctx, end), Result: labelCommitResult(err)})
++	}
++}
++
++func remainingUS(ctx context.Context, now time.Time) int64 {
++	deadline, found := ctx.Deadline()
++	if !found {
++		return -1
++	}
++	return max(0, deadline.Sub(now).Microseconds())
++}
++
++func labelCommitResult(err error) commitResult {
++	switch {
++	case err == nil:
++		return commitResult{"ok", 0}
++	case errors.Is(err, context.DeadlineExceeded):
++		return commitResult{"context-deadline", -1}
++	case errors.Is(err, context.Canceled):
++		return commitResult{"context-canceled", -1}
++	default:
++		if s, ok := status.FromError(err); ok {
++			return commitResult{"grpc", int(s.Code())}
++		}
++		return commitResult{"local-error", -1}
++	}
++}
++
++func markCommitUnresolved(ctx context.Context) {
++	if sample, _ := ctx.Value(commitSampleKey{}).(*commitSample); sample != nil {
++		sample.Unresolved = true
++	}
++}
++
++type tracedTransactionClient struct {
++	clientv1.TransactionServiceClient
++}
++
++func (client tracedTransactionClient) CommitTransaction(ctx context.Context, req *clientv1.CommitTransactionRequest, opts ...grpc.CallOption) (*clientv1.CommitTransactionResponse, error) {
++	finish := traceCommitStep(ctx, "commit-rpc")
++	if sample, _ := ctx.Value(commitSampleKey{}).(*commitSample); sample != nil {
++		sample.commitCalls++
++		ctx = context.WithValue(ctx, sdkAttemptKey{}, sample.commitCalls)
++	}
++	res, err := client.TransactionServiceClient.CommitTransaction(ctx, req, opts...)
++	finish(err)
++	return res, err
++}
+diff --git a/internal/reliability/actors/commit_trace_test.go b/internal/reliability/actors/commit_trace_test.go
+new file mode 100644
+index 0000000..2f6d279
+--- /dev/null
++++ b/internal/reliability/actors/commit_trace_test.go
+@@ -0,0 +1,43 @@
++package actors
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"testing"
++	"time"
++
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++)
++
++func TestCommitTraceIsBoundedAndContentFree(t *testing.T) {
++	trace := NewCommitTrace()
++	actor := WithCommitTrace(t.Context(), trace)
++	deadline, cancel := context.WithTimeout(t.Context(), time.Second)
++	defer cancel()
++	ctx, done := observeGraphOperation(actor, deadline)
++	inputException := status.Error(codes.Unavailable, "synthetic-must-not-appear-in-evidence")
++	for i := 0; i < maxCommitSteps+1; i++ {
++		finish := traceCommitStep(ctx, "commit-rpc")
++		finish(inputException)
++	}
++	if v := trace.Snapshot(); v.Active != 1 || len(v.Samples) != 0 {
++		t.Fatal("active operation must be counted but not serialized as complete")
++	}
++	done(inputException)
++	for i := 1; i <= maxCommitTraces; i++ {
++		_, finish := observeGraphOperation(actor, deadline)
++		finish(nil)
++	}
++	v := trace.Snapshot()
++	p := v.Samples[0]
++	if v.Started != maxCommitTraces+1 || len(v.Samples) != maxCommitTraces || v.Dropped != 1 || v.Active != 0 ||
++		!p.StepOverflow || len(p.Steps) != maxCommitSteps || p.Steps[0].Result.GRPCCode != int(codes.Unavailable) {
++		t.Fatal("wrong trace bounds or status")
++	}
++	wire, err := json.Marshal(v)
++	if err != nil || bytes.Contains(wire, []byte("synthetic-must-not-appear-in-evidence")) {
++		t.Fatal("trace cannot retain original error text")
++	}
++}
+diff --git a/internal/reliability/actors/commit_transport.go b/internal/reliability/actors/commit_transport.go
+new file mode 100644
+index 0000000..9f23c13
+--- /dev/null
++++ b/internal/reliability/actors/commit_transport.go
+@@ -0,0 +1,172 @@
++package actors
++
++import (
++	"context"
++	"sync"
++	"time"
++
++	clientv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/client/v1"
++	commonv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/common/v1"
++	"google.golang.org/grpc"
++	"google.golang.org/grpc/stats"
++)
++
++const maxTransportEvents = 192
++
++type sdkAttemptKey struct{}
++type transportRPCKey struct{}
++type transportConnKey struct{}
++
++type transportEvent struct {
++	OffsetUS   int64         `json:"offsetUs"` // relative to the observed graph operation
++	Client     int           `json:"client"`   // disposable local ordinal, not an endpoint identity
++	Connection int           `json:"connection,omitempty"`
++	RPC        int           `json:"rpc,omitempty"` // internal gRPC attempt ordinal (may differ from the SDK loop)
++	SDKAttempt int           `json:"sdkAttempt,omitempty"`
++	Method     string        `json:"method,omitempty"`
++	Milestone  string        `json:"milestone"`
++	Result     *commitResult `json:"result,omitempty"`
++}
++
++type transportTrace struct {
++	mu       sync.Mutex
++	start    time.Time
++	clients  int
++	conns    int
++	rpcs     int
++	events   []transportEvent
++	sealed   bool
++	overflow bool
++}
++
++func transportDialOptions(ctx context.Context) []grpc.DialOption {
++	sample, _ := ctx.Value(commitSampleKey{}).(*commitSample)
++	if sample == nil {
++		return nil
++	}
++	return []grpc.DialOption{grpc.WithStatsHandler(sample.transport.handler())}
++}
++
++func (t *transportTrace) handler() *commitStatsHandler {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	t.clients++
++	return &commitStatsHandler{trace: t, client: t.clients}
++}
++
++// Seal makes an immutable snapshot. Connection callbacks after client close
++// can race with teardown and are ignored after sealing, never awaited.
++func (t *transportTrace) seal() ([]transportEvent, bool) {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	t.sealed = true
++	return t.events, t.overflow
++}
++
++func (t *transportTrace) record(event transportEvent) {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	if t.sealed {
++		return
++	}
++	if len(t.events) >= maxTransportEvents {
++		t.overflow = true
++		return
++	}
++	event.OffsetUS = time.Since(t.start).Microseconds()
++	t.events = append(t.events, event)
++}
++
++type commitStatsHandler struct {
++	trace  *transportTrace
++	client int
++}
++
++func (h *commitStatsHandler) TagRPC(ctx context.Context, info *stats.RPCTagInfo) context.Context {
++	method := transportMethod(info.FullMethodName)
++	if method == "" {
++		return ctx
++	}
++	h.trace.mu.Lock()
++	h.trace.rpcs++
++	ordinal := h.trace.rpcs
++	h.trace.mu.Unlock()
++	attempt, _ := ctx.Value(sdkAttemptKey{}).(int)
++	return context.WithValue(ctx, transportRPCKey{}, transportEvent{Client: h.client, RPC: ordinal, SDKAttempt: attempt, Method: method})
++}
++
++func (h *commitStatsHandler) HandleRPC(ctx context.Context, event stats.RPCStats) {
++	entry, ok := ctx.Value(transportRPCKey{}).(transportEvent)
++	if !ok || !event.IsClient() {
++		return
++	}
++	switch e := event.(type) {
++	case *stats.Begin:
++		entry.Milestone = "grpc-begin"
++	case *stats.DelayedPickComplete:
++		entry.Milestone = "delayed-pick-complete"
++	case *stats.OutHeader:
++		entry.Milestone = "out-header"
++	case *stats.OutPayload:
++		entry.Milestone = "out-message"
++	case *stats.InHeader:
++		entry.Milestone = "in-header"
++	case *stats.InPayload:
++		entry.Milestone = "in-message"
++	case *stats.InTrailer:
++		entry.Milestone = "in-trailer"
++	case *stats.End:
++		entry.Milestone = "grpc-end"
++		result := labelCommitResult(e.Error)
++		entry.Result = &result
++	default:
++		return
++	}
++	h.trace.record(entry)
++}
++
++func (h *commitStatsHandler) TagConn(ctx context.Context, _ *stats.ConnTagInfo) context.Context {
++	h.trace.mu.Lock()
++	h.trace.conns++
++	ordinal := h.trace.conns
++	h.trace.mu.Unlock()
++	return context.WithValue(ctx, transportConnKey{}, ordinal)
++}
++
++func (h *commitStatsHandler) HandleConn(ctx context.Context, event stats.ConnStats) {
++	connection, _ := ctx.Value(transportConnKey{}).(int)
++	if connection == 0 || !event.IsClient() {
++		return
++	}
++	entry := transportEvent{Client: h.client, Connection: connection}
++	switch event.(type) {
++	case *stats.ConnBegin:
++		entry.Milestone = "transport-visible"
++	case *stats.ConnEnd:
++		entry.Milestone = "transport-ended"
++	default:
++		return
++	}
++	h.trace.record(entry)
++}
++
++// Store only fixed labels. No header metadata, status message, payload, length,
++// address, wire data, or arbitrary method string is copied from stats events.
++func transportMethod(full string) string {
++	switch full {
++	case commonv1.AuthService_Login_FullMethodName:
++		return "login"
++	case commonv1.AuthService_Refresh_FullMethodName:
++		return "refresh"
++	case clientv1.SessionService_OpenSession_FullMethodName:
++		return "session-open"
++	case clientv1.TransactionService_BeginTransaction_FullMethodName:
++		return "begin"
++	case clientv1.GraphService_CreateNode_FullMethodName, clientv1.GraphService_UpdateNode_FullMethodName, clientv1.GraphService_CreateEdge_FullMethodName:
++		return "stage"
++	case clientv1.TransactionService_CommitTransaction_FullMethodName:
++		return "commit"
++	default:
++		return ""
++	}
++}
+diff --git a/internal/reliability/actors/commit_transport_test.go b/internal/reliability/actors/commit_transport_test.go
+new file mode 100644
+index 0000000..d32be72
+--- /dev/null
++++ b/internal/reliability/actors/commit_transport_test.go
+@@ -0,0 +1,38 @@
++package actors
++
++import (
++	"encoding/json"
++	"strings"
++	"testing"
++	"time"
++
++	clientv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/client/v1"
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/metadata"
++	"google.golang.org/grpc/stats"
++	"google.golang.org/grpc/status"
++)
++
++func TestCommitTransportDoesNotCopyContentAndRemainsBounded(t *testing.T) {
++	tt := &transportTrace{start: time.Now()}
++	h := tt.handler()
++	const marker = "private-synthetic-content"
++	ignored := h.TagRPC(t.Context(), &stats.RPCTagInfo{FullMethodName: marker})
++	h.HandleRPC(ignored, &stats.Begin{Client: true})
++	tracked := h.TagRPC(t.Context(), &stats.RPCTagInfo{FullMethodName: clientv1.TransactionService_CommitTransaction_FullMethodName})
++	h.HandleRPC(tracked, &stats.OutHeader{Client: true, Header: metadata.Pairs("authorization", marker)})
++	h.HandleRPC(tracked, &stats.OutPayload{Client: true, Payload: marker})
++	h.HandleRPC(tracked, &stats.End{Client: true, Error: status.Error(codes.Unavailable, marker)})
++	for i := 0; i < maxTransportEvents; i++ {
++		h.HandleRPC(tracked, &stats.Begin{Client: true})
++	}
++	events, overflow := tt.seal()
++	h.HandleRPC(tracked, &stats.End{Client: true, Error: status.Error(codes.Internal, marker)})
++	encoded, err := json.Marshal(events)
++	if err != nil || strings.Contains(string(encoded), marker) || len(events) != maxTransportEvents || !overflow {
++		t.Fatal("transport report was not content-free and bounded")
++	}
++	if events[0].Milestone != "out-header" || events[2].Result == nil || events[2].Result.GRPCCode != int(codes.Unavailable) {
++		t.Fatal("transport labels did not preserve the bounded facts")
++	}
++}
+diff --git a/internal/reliability/actors/graph_commit_deadline_repro_test.go b/internal/reliability/actors/graph_commit_deadline_repro_test.go
+new file mode 100644
+index 0000000..480090d
+--- /dev/null
++++ b/internal/reliability/actors/graph_commit_deadline_repro_test.go
+@@ -0,0 +1,267 @@
++package actors
++
++import (
++	"context"
++	"errors"
++	"net"
++	"path/filepath"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/MycelDB/mycel-lab/internal/reliability/oracle"
++	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
++	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
++	mycel "github.com/myceldb/mycel-go-sdk"
++	clientv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/client/v1"
++	"google.golang.org/grpc"
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++	"google.golang.org/grpc/test/bufconn"
++)
++
++// TestProtectedGraphCommitDeadlineFingerprint uses the exact actor and SDK
++// retry loop. The server is only a fault fixture: it is not a Raft daemon and
++// its applied counter is not a durability test.
++func TestProtectedGraphCommitDeadlineFingerprint(t *testing.T) {
++	path := filepath.Join("..", "..", "..", "tests", "reliability", "actor-profiles", "graph-committer.yaml")
++	loaded, err := spec.LoadFile(path)
++	if err != nil {
++		t.Fatalf("load pinned actor profile: %v", err)
++	}
++	actorProfile, ok := loaded.(spec.ActorProfile)
++	if !ok {
++		t.Fatalf("unexpected fixture type: %T", loaded)
++	}
++	profile, err := GraphProfileFromBehavior(actorProfile.Behavior)
++	if err != nil || profile.Retry.MaxAttempts != 4 || profile.Retry.InitialBackoff.Duration != 100*time.Millisecond {
++		t.Fatal("fixture must use the release retry policy")
++	}
++	for _, tc := range []struct {
++		name         string
++		applyFirst   bool
++		expireBudget bool
++	}{
++		{name: "deadline-before-effect", expireBudget: true},
++		{name: "deadline-after-effect", applyFirst: true, expireBudget: true},
++		{name: "unavailable-with-budget", applyFirst: true},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			fixture := &deadlineFixture{applyFirst: tc.applyFirst, expireBudget: tc.expireBudget, releaseFirst: make(chan struct{})}
++			defer close(fixture.releaseFirst)
++			listener := bufconn.Listen(65536)
++			server := grpc.NewServer()
++			clientv1.RegisterTransactionServiceServer(server, &deadlineTransactionServer{state: fixture})
++			clientv1.RegisterGraphServiceServer(server, &deadlineGraphServer{state: fixture})
++			go func() { _ = server.Serve(listener) }()
++			t.Cleanup(server.Stop)
++			t.Cleanup(func() { _ = listener.Close() })
++			budget := 3 * time.Second
++			if tc.expireBudget {
++				budget = 350 * time.Millisecond
++			}
++			ctx, cancel := context.WithTimeout(t.Context(), budget)
++			defer cancel()
++			trace := NewCommitTrace()
++			ctx, finish := observeGraphOperation(WithCommitTrace(t.Context(), trace), ctx)
++			options := append(transportDialOptions(ctx), grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }))
++			client, err := mycel.Dial(ctx, mycel.Config{Addr: "passthrough:///in-process-fixture"}, options...)
++			if err != nil {
++				t.Fatalf("dial in-process fixture: %v", err)
++			}
++			t.Cleanup(func() { _ = client.Close() })
++			if tc.expireBudget {
++				client.Transaction = deadlineOrderedClient{TransactionServiceClient: client.Transaction}
++			}
++			recorder := &actorRecorder{}
++			actor := &GraphActor{ID: "synthetic-writer", GroupName: "synthetic", Profile: profile, Recorder: recorder}
++			// Same operation count as the protected event, but synthetic data.
++			tx := oracle.Transaction{Sequence: 1, Operations: []oracle.Operation{
++				{Type: oracle.OperationCreateNode, NodeID: "n1", Label: "Note"},
++				{Type: oracle.OperationCreateNode, NodeID: "n2", Label: "Note"},
++				{Type: oracle.OperationCreateNode, NodeID: "n3", Label: "Note"},
++				{Type: oracle.OperationCreateNode, NodeID: "n4", Label: "Note"},
++				{Type: oracle.OperationCreateNode, NodeID: "n5", Label: "Note"},
++				{Type: oracle.OperationCreateEdge, FromID: "n1", ToID: "n2", EdgeType: "LINKS_TO"},
++				{Type: oracle.OperationCreateEdge, FromID: "n2", ToID: "n3", EdgeType: "LINKS_TO"},
++				{Type: oracle.OperationCreateEdge, FromID: "n3", ToID: "n4", EdgeType: "LINKS_TO"},
++			}}
++			client.Transaction = tracedTransactionClient{client.Transaction}
++			err = actor.executeGraphTransaction(ctx, client, provision.ActorAssignment{SpaceID: "space", DomainID: "domain"}, "session", tx)
++			finish(err)
++			checkDeadlineTrace(t, trace, tc.expireBudget)
++			fixture.mu.Lock()
++			defer fixture.mu.Unlock()
++			if fixture.begins != 1 || fixture.creates != 8 || fixture.mismatched {
++				t.Fatalf("requests: begins=%d staged=%d changedIdentity=%t", fixture.begins, fixture.creates, fixture.mismatched)
++			}
++			if tc.expireBudget {
++				if !errors.Is(err, context.DeadlineExceeded) || graphCommitRetryCategory(err) != "unavailable" || !mycel.IsAmbiguousCommitError(err) {
++					t.Fatalf("deadline=%t code=%s unavailable=%t ambiguous=%t", errors.Is(err, context.DeadlineExceeded), status.Code(err), graphCommitRetryCategory(err) == "unavailable", mycel.IsAmbiguousCommitError(err))
++				}
++				if fixture.commits != 1 || len(recorder.events) != 0 || recorder.unresolved != 1 || fixture.closes != 1 {
++					t.Fatalf("commits=%d retryBackoffs=%d unresolved=%d closes=%d, want 1/0/1/1", fixture.commits, len(recorder.events), recorder.unresolved, fixture.closes)
++				}
++			} else if err != nil || fixture.commits != 2 || len(recorder.events) != 1 || recorder.unresolved != 0 || fixture.closes != 0 {
++				t.Fatalf("retry control: success=%t commits=%d retryBackoffs=%d unresolved=%d closes=%d", err == nil, fixture.commits, len(recorder.events), recorder.unresolved, fixture.closes)
++			}
++			wantApplied := 0
++			if tc.applyFirst {
++				wantApplied = 1
++			}
++			if fixture.effects != wantApplied {
++				t.Fatalf("fixture effects=%d, want %d", fixture.effects, wantApplied)
++			}
++		})
++	}
++}
++
++func checkDeadlineTrace(t *testing.T, trace *CommitTrace, expired bool) {
++	t.Helper()
++	r := trace.Snapshot()
++	if r.Started != 1 || r.Active != 0 || r.Dropped != 0 || len(r.Samples) != 1 {
++		t.Fatal("incomplete trace")
++	}
++	p := r.Samples[0]
++	if p.BudgetInUS <= 0 || p.StepOverflow || p.Unresolved != expired {
++		t.Fatal("wrong budget or unresolved marker")
++	}
++	spans := make(map[string][]commitStep)
++	for _, span := range p.Steps {
++		if span.DurationUS < 0 || span.StartUS < p.StartUS || span.StartUS+span.DurationUS > p.StartUS+p.DurationUS+1 {
++			t.Fatal("span outside its sample")
++		}
++		spans[span.Stage] = append(spans[span.Stage], span)
++	}
++	if len(spans["begin"]) != 1 || len(spans["stage"]) != 1 || len(spans["commit-window"]) != 1 {
++		t.Fatal("missing begin, staging or commit window")
++	}
++	attempts := spans["commit-rpc"]
++	byAttempt := make(map[int]map[string]bool)
++	connection, begin := false, false
++	for _, event := range p.Transport {
++		connection = connection || event.Milestone == "transport-visible"
++		begin = begin || (event.Method == "begin" && event.Milestone == "in-message")
++		if event.Method == "commit" {
++			if event.SDKAttempt <= 0 || event.SDKAttempt > len(attempts) || event.RPC <= 0 {
++				t.Fatal("a transport event lost its SDK attempt association")
++			}
++			if byAttempt[event.SDKAttempt] == nil {
++				byAttempt[event.SDKAttempt] = make(map[string]bool)
++			}
++			byAttempt[event.SDKAttempt][event.Milestone] = true
++		}
++	}
++	if p.TransportOverflow || !connection || !begin || len(byAttempt) != len(attempts) {
++		t.Fatal("missing transport or commit-attempt observations")
++	}
++	for i := 1; i <= len(attempts); i++ {
++		if !byAttempt[i]["grpc-begin"] || !byAttempt[i]["out-message"] || !byAttempt[i]["grpc-end"] {
++			t.Fatal("missing transport send or termination marker")
++		}
++	}
++	if byAttempt[len(attempts)]["in-message"] == expired {
++		t.Fatal("commit response marker did not distinguish success and deadline")
++	}
++	if expired {
++		if len(attempts) != 1 || p.Result.Kind != "context-deadline" || p.BudgetOutUS != 0 || spans["commit-window"][0].RemainingOutUS != 0 {
++			t.Fatal("expired operation did not retain the expected single-attempt trace")
++		}
++	} else {
++		if len(attempts) != 2 || attempts[0].Result != (commitResult{"grpc", int(codes.Unavailable)}) || attempts[1].Result.Kind != "ok" ||
++			attempts[0].RemainingOutUS <= attempts[1].RemainingInUS || p.Result.Kind != "ok" {
++			t.Fatal("retry control did not retain two ordered attempts and the backoff gap")
++		}
++	}
++}
++
++// deadlineOrderedClient is a fixture-only scheduling barrier. The transport
++// also enforces the deadline and may return before the parent timer fires.
++// Preserve the transport response but order its delivery after the caller's
++// budget expires, the ordering established by the protected artifact.
++type deadlineOrderedClient struct {
++	clientv1.TransactionServiceClient
++}
++
++func (c deadlineOrderedClient) CommitTransaction(ctx context.Context, req *clientv1.CommitTransactionRequest, opts ...grpc.CallOption) (*clientv1.CommitTransactionResponse, error) {
++	res, err := c.TransactionServiceClient.CommitTransaction(ctx, req, opts...)
++	<-ctx.Done()
++	return res, err
++}
++
++type deadlineFixture struct {
++	mu                               sync.Mutex
++	applyFirst, expireBudget         bool
++	releaseFirst                     chan struct{}
++	begins, creates, commits, closes int
++	effects                          int
++	identity                         [4]string
++	mismatched                       bool
++}
++
++type deadlineTransactionServer struct {
++	clientv1.UnimplementedTransactionServiceServer
++	state *deadlineFixture
++}
++
++func (s *deadlineTransactionServer) BeginTransaction(context.Context, *clientv1.BeginTransactionRequest) (*clientv1.BeginTransactionResponse, error) {
++	s.state.mu.Lock()
++	defer s.state.mu.Unlock()
++	s.state.begins++
++	return &clientv1.BeginTransactionResponse{Transaction: &clientv1.GraphTransaction{TransactionId: "synthetic-transaction"}}, nil
++}
++
++func (s *deadlineTransactionServer) CommitTransaction(ctx context.Context, req *clientv1.CommitTransactionRequest) (*clientv1.CommitTransactionResponse, error) {
++	f := s.state
++	f.mu.Lock()
++	f.commits++
++	first := f.commits == 1
++	identity := [4]string{req.GetTransactionId(), req.GetIdempotencyKey(), req.GetSpaceId(), req.GetDomainId()}
++	if first {
++		f.identity = identity
++		f.mismatched = identity[0] != "synthetic-transaction" || identity[1] == "" || identity[2] != "space" || identity[3] != "domain"
++		if f.applyFirst {
++			f.effects++
++		}
++	} else if identity != f.identity {
++		f.mismatched = true
++	}
++	f.mu.Unlock()
++	if first && f.expireBudget {
++		// Withhold the response until the client call has returned. Returning
++		// on the server's own deadline races the client's deadline; that would
++		// test a different case where the client might still have retry budget.
++		<-f.releaseFirst
++		return nil, status.FromContextError(ctx.Err()).Err()
++	}
++	if first {
++		return nil, status.Error(codes.Unavailable, "synthetic response loss")
++	}
++	return &clientv1.CommitTransactionResponse{IdempotentReplay: true}, nil
++}
++
++func (s *deadlineTransactionServer) CloseTransaction(context.Context, *clientv1.CloseTransactionRequest) (*clientv1.CloseTransactionResponse, error) {
++	s.state.mu.Lock()
++	defer s.state.mu.Unlock()
++	s.state.closes++
++	return &clientv1.CloseTransactionResponse{}, nil
++}
++
++type deadlineGraphServer struct {
++	clientv1.UnimplementedGraphServiceServer
++	state *deadlineFixture
++}
++
++func (s *deadlineGraphServer) CreateNode(context.Context, *clientv1.CreateNodeRequest) (*clientv1.CreateNodeResponse, error) {
++	s.state.mu.Lock()
++	defer s.state.mu.Unlock()
++	s.state.creates++
++	return &clientv1.CreateNodeResponse{Node: &clientv1.Node{}}, nil
++}
++
++func (s *deadlineGraphServer) CreateEdge(context.Context, *clientv1.CreateEdgeRequest) (*clientv1.CreateEdgeResponse, error) {
++	s.state.mu.Lock()
++	defer s.state.mu.Unlock()
++	s.state.creates++
++	return &clientv1.CreateEdgeResponse{Edge: &clientv1.Edge{}}, nil
++}
