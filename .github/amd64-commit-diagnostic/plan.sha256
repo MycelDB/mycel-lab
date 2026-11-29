@@ -1,0 +1,8 @@
+bbbd4a79772f08d7cb36574b9378f52bc0073c14ee3c276a087f1d0875a8451a  .github/workflows/amd64-commit-diagnostic-dry.yml
+ac8b6b774fb982f476e679a62b0ed53424a50ffa5c041db6458ef8a735d45859  .github/amd64-commit-diagnostic/overlay.patch
+adc7eba6d64f1fef9a396e7838df9fd8e34bdcbc15e937f4a2629424c7598f85  .github/amd64-commit-diagnostic/source-files.sha256
+24779cb0e269def14059dd3915646e858e30cc4e8e71b1772c21d1b3779e8b58  .github/amd64-commit-diagnostic/runtime-images.json
+03f71743c10bb0388853032157bd39d281d4333774846f0b7a651799edd94d6f  .github/amd64-commit-diagnostic/prepare-source.sh
+0aee2d82b89d5f77a126dafc475eb318f62e7c2fff3d103d10d27b174e394bf6  .github/amd64-commit-diagnostic/hosted-evidence.py
+efc09020da73d8f80d49a85593ff8b5b90c4cfb5858f01da5cb13c4b84707774  .github/amd64-commit-diagnostic/run-hosted-dry.sh
+8fdf81830eb133c436b5d868614ceda31199f00bd0be2b33446492a8fcc9595b  .github/amd64-commit-diagnostic/test-hosted-evidence.py
