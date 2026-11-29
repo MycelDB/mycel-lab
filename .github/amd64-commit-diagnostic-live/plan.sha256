@@ -1,0 +1,9 @@
+62295776cd48a3893cbdc7d5755538ecc36849a0075a495066c972ed7bba0706  .github/workflows/amd64-commit-diagnostic-live.yml
+6885039cf5f37bba91f99f72949d406b5e51709f906edc63ce19709e04686326  .github/amd64-commit-diagnostic-live/verify-plan.sh
+ea6f69196dc28f5fd27f2278334f3670067d04e842d1a952d0b4f1417888c630  .github/amd64-commit-diagnostic-live/run-hosted-live.sh
+8900db7b6718a92a466b83f7815a1ae76c8928cb9bde0e54aa32293128b0e232  .github/amd64-commit-diagnostic-live/live-evidence.py
+f078e10649ec821b60764e568576ded2e2dc0ff234f835f1d70e13e85c44b408  .github/amd64-commit-diagnostic-live/test-live-evidence.py
+d4a273c5d13306f40cd9c537ef09bb6bc4029360a72afd4eef1896e0ffe5ad01  .github/amd64-commit-diagnostic-live/verified-dry-receipt.json
+c10dac15e0a4a15bcb629e6f81b9c8426aac500528b160e0b68f5d8987a6c34d  .github/amd64-commit-diagnostic/plan.sha256
+9f7a7a10ba1484b4727730de09df2ec2b170b4fb95d61ca0bdba817f3f74e196  .github/workflows/release-gate.yml
+6886ee9df4f89514e057e911677247e65dcb8f83fac41b27aabbd33cb0a6f920  .github/workflows/semantic-live.yml
