@@ -16,12 +16,25 @@ manifest="$spec/plan.sha256"
 out="$RUNNER_TEMP/amd64-commit-diagnostic-evidence"
 mkdir -- "$out"
 scratch=$(mktemp -d "$RUNNER_TEMP/amd64-commit-dry.XXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
-mkdir -- "$scratch/home" "$scratch/docker" "$scratch/tmp"
+finish_dry_run() {
+  local status=$?
+  trap - EXIT
+  if ! rm -rf -- "$scratch" 2>/dev/null || [[ -e "$scratch" || -L "$scratch" ]]; then
+    echo 'Private diagnostic scratch cleanup failed.' >&2
+    exit 1
+  fi
+  if [[ "$status" == 0 ]]; then
+    printf '%s\n' 'Native AMD64 dry-run passed; private scratch removed; no cluster, container, image import, or release acceptance.'
+  fi
+  exit "$status"
+}
+trap finish_dry_run EXIT
+mkdir -- "$scratch/home" "$scratch/docker" "$scratch/tmp" "$scratch/modcache" "$scratch/gocache"
 printf '%s\n' '{"auths":{}}' > "$scratch/docker/config.json"
 printf '%s\n' '{"apiVersion":"v1","kind":"Config","clusters":[],"contexts":[],"users":[]}' > "$scratch/kubeconfig"
 clean=(/usr/bin/env -i "PATH=$PATH" "HOME=$scratch/home" LC_ALL=C "TMPDIR=$scratch/tmp" "DOCKER_CONFIG=$scratch/docker" "KUBECONFIG=$scratch/kubeconfig" DOCKER_HOST=unix:///var/run/docker.sock)
-build=("${clean[@]}" GOWORK=off GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org)
+build=("${clean[@]}" GOWORK=off GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1
+  "GOMODCACHE=$scratch/modcache" "GOCACHE=$scratch/gocache" GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org)
 proof=("${clean[@]}" python3 "$spec/hosted-evidence.py")
 [[ "$("${build[@]}" go version)" == 'go version go1.25.5 linux/amd64' ]]
 k3d_path=$(command -v k3d)
@@ -34,7 +47,8 @@ docker_ver=$("${clean[@]}" docker version --format '{{.Server.Version}}')
 "${proof[@]}" registry "$spec/runtime-images.json" "$scratch/registry.json"
 /bin/bash "$spec/prepare-source.sh" "$GITHUB_WORKSPACE/lab-base" "$scratch/source"
 cd "$scratch/source"
-if ! "${build[@]}" go build -mod=readonly -trimpath -buildvcs=false -o "$scratch/mycel-lab-commit-diagnostic" ./cmd/mycel-lab-commit-diagnostic > "$scratch/build.log" 2>&1; then
+# Module directories must remain writable so this private cache can be removed.
+if ! "${build[@]}" go build -mod=readonly -modcacherw -trimpath -buildvcs=false -o "$scratch/mycel-lab-commit-diagnostic" ./cmd/mycel-lab-commit-diagnostic > "$scratch/build.log" 2>&1; then
   echo 'Native diagnostic harness build failed.' >&2
   exit 1
 fi
@@ -60,4 +74,3 @@ if ! jq -e '.registry.runtimeHelpersVerified' "$out/receipt.json" >/dev/null; th
   echo 'Native dry-run passed; one or more anonymous runtime helper pins could not be verified. Live readiness is blocked.' >&2
   exit 1
 fi
-printf '%s\n' 'Native AMD64 dry-run passed; no cluster, container, image import, or release acceptance.'
