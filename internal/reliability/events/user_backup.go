@@ -162,6 +162,10 @@ func executeUserBackupFixture(ctx context.Context, driver env.EnvironmentDriver,
 	if err != nil {
 		return userBackupFixtureResult{}, actorID, assignment.Username, err
 	}
+	blobHome, err := backupFixtureTransactionHome(ctx, driver, environment, node, txID)
+	if err != nil {
+		return userBackupFixtureResult{}, actorID, assignment.Username, err
+	}
 	fixtureLabel := firstNonEmpty(stringTarget(target, "label"), "nt2-fixture")
 	createNode := func(name string) (string, error) {
 		out, err := driver.Exec(ctx, environment, node, env.ExecRequest{Command: append(base, "graph", "node", "create", "--transaction-id", txID, "--label", "NT2Fixture", "--content", name, "--props-json", fmt.Sprintf(`{"tags":["%s"],"fixture":"%s"}`, fixtureLabel, name))})
@@ -188,10 +192,11 @@ func executeUserBackupFixture(ctx context.Context, driver env.EnvironmentDriver,
 	}
 	blobPath := "/tmp/mycel-lab-nt2-blob-fixture.txt"
 	payload := firstNonEmpty(stringTarget(target, "blobPayload"), "mycel-lab nt2 blob payload")
-	if _, err := driver.Exec(ctx, environment, node, env.ExecRequest{Command: []string{"sh", "-ec", "printf %s " + shellQuote(payload) + " > " + shellQuote(blobPath)}}); err != nil {
+	// The payload file is local to the member executing the streaming upload.
+	if _, err := driver.Exec(ctx, environment, blobHome, env.ExecRequest{Command: []string{"sh", "-ec", "printf %s " + shellQuote(payload) + " > " + shellQuote(blobPath)}}); err != nil {
 		return userBackupFixtureResult{}, actorID, assignment.Username, err
 	}
-	blobOut, err := driver.Exec(ctx, environment, node, env.ExecRequest{Command: append(base, "graph", "blob-node", "create", blobPath, "--transaction-id", txID, "--mime-type", "text/plain", "--props-json", fmt.Sprintf(`{"tags":["%s"],"fixture":"blob"}`, fixtureLabel), "--payload-json", `{"text":"nt2 blob fixture"}`)})
+	blobOut, err := driver.Exec(ctx, environment, blobHome, env.ExecRequest{Command: append(base, "graph", "blob-node", "create", blobPath, "--transaction-id", txID, "--mime-type", "text/plain", "--props-json", fmt.Sprintf(`{"tags":["%s"],"fixture":"blob"}`, fixtureLabel), "--payload-json", `{"text":"nt2 blob fixture"}`)})
 	if err != nil {
 		return userBackupFixtureResult{}, actorID, assignment.Username, err
 	}
