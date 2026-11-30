@@ -571,6 +571,15 @@ type: cluster-restore-verify
 type: cluster-backup-repository-delete
 ```
 
+`user-backup-fixture` and `system-backup-fixture` use their configured member to
+open the session and begin the transaction. Before staging fixture data, Lab
+verifies the transaction's home against the fixture cluster's admitted members
+and their local Raft node identities. It stages and uploads the blob on that
+member because the daemon does not forward a remote-home `CreateBlobNode`
+stream. A verified standalone fixture still uploads on its entry member. If
+Lab cannot verify the home, it fails before creating fixture data; it does not
+retry a failed upload on another member.
+
 `cluster-backup-create` uses the daemon repository-backed deployment backup API through
 `mycel admin backup start --wait`. Release scenarios must set `repositoryId` and
 create that repository with `cluster-backup-repository-create`; durable backup
