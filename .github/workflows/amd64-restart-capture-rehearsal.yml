@@ -1,0 +1,64 @@
+name: Protected AMD64 restart-capture deployment rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      intent_json:
+        description: Reviewed bounded JSON intent; no credentials
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+
+concurrency:
+  group: mycel-amd64-restart-capture-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  rehearsal:
+    if: ${{ github.repository == 'MycelDB/mycel-lab' && github.ref == 'refs/heads/main' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    environment: amd64-restart-capture-rehearsal
+    timeout-minutes: 45
+    steps:
+      - name: Require explicitly armed setup scope for this run
+        env:
+          ENABLED_RUN_ID: ${{ vars.MYCEL_RESTART_CAPTURE_RUN_ID }}
+          ENABLED_INTENT_SHA256: ${{ vars.MYCEL_RESTART_CAPTURE_INTENT_SHA256 }}
+        run: |
+          set -euo pipefail
+          [[ "$ENABLED_RUN_ID" =~ ^[0-9]+$ && "$ENABLED_RUN_ID" == "$GITHUB_RUN_ID" ]]
+          [[ "$ENABLED_INTENT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          [[ "$RUNNER_ENVIRONMENT/$RUNNER_OS/$RUNNER_ARCH" == github-hosted/Linux/X64 && "$(uname -sm)" == 'Linux x86_64' ]]
+      - name: Check out exact reviewed workflow revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prepare, attest this VM, then require a separate one-shot approval
+        id: hosted
+        env:
+          ENABLED_RUN_ID: ${{ vars.MYCEL_RESTART_CAPTURE_RUN_ID }}
+          ENABLED_INTENT_SHA256: ${{ vars.MYCEL_RESTART_CAPTURE_INTENT_SHA256 }}
+          INTENT_JSON: ${{ inputs.intent_json }}
+          GH_REHEARSAL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          python3 -s -E -B .github/amd64-restart-capture-rehearsal/hosted.py
+      - name: Retain bounded and validated rehearsal evidence only
+        if: ${{ always() && steps.hosted.outputs.evidence_safe == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: amd64-restart-capture-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/amd64-restart-capture-evidence/receipt.json
+            ${{ runner.temp }}/amd64-restart-capture-evidence/native-preflight.json
+            ${{ runner.temp }}/amd64-restart-capture-evidence/capture-coverage.json
+          if-no-files-found: error
+          retention-days: 14
