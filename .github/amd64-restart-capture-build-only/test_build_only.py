@@ -2,8 +2,13 @@ import io
 import json
 import tarfile
 import tempfile
+import traceback
 import unittest
+import urllib.error
+from contextlib import nullcontext
+from email.message import Message
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import assemble_oci as oci
@@ -75,16 +80,56 @@ class BuildOnlyTests(unittest.TestCase):
                     job.verify_closure(transport.sha(manifest))
 
     def test_tool_download_digest_and_redirect_allowlist(self):
+        stage=transport.DownloadStage.JAVA
         with patch.object(transport,'request',side_effect=[(None,'https://CDN.example.invalid/x'),(b'good',None)]) as read:
             self.assertEqual(transport.fetch_public('https://tools.example.invalid/a',transport.sha(b'good'),500,
-                                                   {'tools.example.invalid','cdn.example.invalid'}),b'good')
-            self.assertTrue(all(call.args[1]=={} for call in read.call_args_list))
+                                                   {'tools.example.invalid','cdn.example.invalid'},stage=stage),b'good')
+            self.assertTrue(all(call.args[1]=={} and call.kwargs['stage']==stage for call in read.call_args_list))
+            self.assertEqual([call.kwargs['hop'] for call in read.call_args_list],
+                             [transport.DownloadHop.ORIGIN,transport.DownloadHop.REDIRECT])
         with patch.object(transport,'request',return_value=(None,'https://bad.example.invalid/')):
             with self.assertRaisesRegex(transport.Refused,'unexpected-tool-download-host'):
-                transport.fetch_public('https://tools.example.invalid/a','e'*64,500,{'tools.example.invalid'})
+                transport.fetch_public('https://tools.example.invalid/a','e'*64,500,{'tools.example.invalid'},stage=stage)
         with patch.object(transport,'request',return_value=(b'unpinned',None)):
             with self.assertRaisesRegex(transport.Refused,'tool-sha256-mismatch'):
-                transport.fetch_public('https://tools.example.invalid/a','e'*64,500,{'tools.example.invalid'})
+                transport.fetch_public('https://tools.example.invalid/a','e'*64,500,{'tools.example.invalid'},stage=stage)
+
+    def test_http_error_reports_only_reviewed_stage_hop_and_status(self):
+        url='https://downloads.example.invalid/layer?sig=never-render-url-secret'
+        headers=Message()
+        headers['X-Provider-Message']='never-render-response-header'
+        err=urllib.error.HTTPError(url,429,'never-render-provider-reason',headers,io.BytesIO(b'never-render-response-body'))
+        bearer={'Authorization':'Bearer never-render-authorization'}
+        with patch.object(transport.HTTP,'open',side_effect=err):
+            try:
+                transport.request(url,bearer,2048,stage=transport.DownloadStage.LAYER,hop=transport.DownloadHop.REDIRECT)
+            except transport.Refused as refused:
+                self.assertEqual(str(refused),'public-download-failed base-amd64-layer redirect http 429')
+                printed=''.join(traceback.format_exception(type(refused),refused,refused.__traceback__))
+                self.assertNotIn('never-render-',printed)
+            else:
+                self.fail('HTTP 429 was not refused')
+
+    def test_http_shape_keeps_redirect_semantics_and_refuses_non_200(self):
+        origin='https://downloads.example.invalid/package'
+        signed='https://storage.example.invalid/object?sig=signed-url-secret'
+        headers=Message()
+        headers['Location']=signed
+        redirect=urllib.error.HTTPError(origin,307,'Temporary Redirect',headers,io.BytesIO())
+        denial=urllib.error.HTTPError(signed,403,'Access denied',Message(),io.BytesIO())
+        with patch.object(transport.HTTP,'open',side_effect=[redirect,denial]) as open_request:
+            with self.assertRaises(transport.Refused) as error:
+                transport.fetch_public(origin,'e'*64,4096,{'downloads.example.invalid','storage.example.invalid'},
+                                       stage=transport.DownloadStage.JAVA)
+            self.assertEqual(str(error.exception),'public-download-failed java-runtime redirect http 403')
+            self.assertEqual(open_request.call_count,2)
+        # urllib may return HTTP 206 instead of raising HTTPError. It is still refused.
+        with patch.object(transport.HTTP,'open',return_value=nullcontext(SimpleNamespace(status=206))):
+            with self.assertRaises(transport.Refused) as error:
+                transport.request(origin,{},4096,stage=transport.DownloadStage.GO)
+            self.assertEqual(str(error.exception),'public-download-failed go-toolchain origin http 206')
+        self.assertEqual(str(transport.refused_status(transport.DownloadStage.TOKEN,transport.DownloadHop.ORIGIN,
+                                                     'provider text')),'public-download-failed registry-token origin http unknown')
 
     def test_registry_reads_only_pinned_amd64_objects_and_drops_bearer(self):
         config=b'pinned-config'
@@ -97,26 +142,31 @@ class BuildOnlyTests(unittest.TestCase):
         archive={row['digest']:blob for row,blob in zip([cfg,*descriptors],[config,*layers])}
         manifests={'sha256:'+transport.sha(index):index,amd['digest']:manifest}
         records=[]
-        def read(url, headers, limit):
-            records.append((url,headers))
+        def read(url, headers, limit, *, stage, hop=transport.DownloadHop.ORIGIN):
+            records.append((stage,hop))
             if url==transport.TOKEN_URL:
                 self.assertEqual(headers,{})
+                self.assertEqual(stage,transport.DownloadStage.TOKEN)
                 return b'{"token":"synthetic.pull-only"}',None
             pg=url.split('/')[-1]
             if url.startswith(transport.REGISTRY):
+                self.assertEqual(hop,transport.DownloadHop.ORIGIN)
                 self.assertEqual(headers['Authorization'],'Bearer synthetic.pull-only')
                 if '/manifests/' in url:
                     return manifests[pg],None
                 self.assertIn(pg,archive)
                 return None,'https://production.cloudfront.docker.com/object/'+pg
             self.assertEqual(headers,{})
+            self.assertEqual(hop,transport.DownloadHop.REDIRECT)
             self.assertEqual(limit,len(archive[pg]))
             return archive[pg],None
         with patch.object(transport,'request',side_effect=read),patch.object(oci,'BASE_INDEX','sha256:'+transport.sha(index)), \
              patch.object(oci,'BASE_AMD64',amd['digest']),patch.object(oci,'BASE_CONFIG',cfg['digest']):
             actual=transport.registry_objects()
             self.assertEqual(len(actual),8)
-            self.assertEqual(len(records),15)
+            stages=transport.DownloadStage
+            self.assertEqual([stage for stage,_ in records],
+                             [stages.TOKEN,stages.INDEX,stages.MANIFEST,stages.CONFIG,stages.CONFIG]+[stages.LAYER]*10)
             archive[cfg['digest']]=b'x'*len(config)
             with self.assertRaises(transport.Refused):
                 transport.registry_objects()

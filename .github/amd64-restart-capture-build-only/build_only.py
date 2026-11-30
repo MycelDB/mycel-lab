@@ -17,7 +17,7 @@ import zlib
 from pathlib import Path, PurePosixPath
 
 import assemble_oci as oci
-from build_io import Refused, decode, fetch_public, registry_objects, require, sha
+from build_io import DownloadStage, Refused, decode, fetch_public, registry_objects, require, sha
 
 ROOT = Path(__file__).resolve().parent
 REPO = 'MycelDB/mycel-lab'
@@ -91,10 +91,10 @@ def command(args, cwd, env, label, *, capture=False, seconds=120):
     return b''
 
 
-def tool_bytes(spec):
+def tool_bytes(spec, *, stage):
     ceiling=spec['bytes'] if 'bytes' in spec else spec['maxBytes']
     require(type(ceiling) is int and 0 < ceiling <= 96*1024**2, 'tool-archive-size-bound')
-    buf=fetch_public(spec['url'],spec['sha256'],ceiling,TOOLS_DOMAINS)
+    buf=fetch_public(spec['url'],spec['sha256'],ceiling,TOOLS_DOMAINS,stage=stage)
     require('bytes' not in spec or len(buf)==spec['bytes'], 'tool-archive-size-drift')
     return buf
 
@@ -119,8 +119,8 @@ def safe_archive_top(data, top):
     require(bool(entries), 'empty-tool-archive')
 
 
-def extract_tool(spec, alloc, env, top):
-    payload=tool_bytes(spec)
+def extract_tool(spec, alloc, env, top, *, stage):
+    payload=tool_bytes(spec,stage=stage)
     safe_archive_top(payload,top)
     alloc.mkdir(mode=0o700)
     tar=alloc/'pinned.tar.gz'
@@ -192,15 +192,15 @@ def build(work, host_kind, env):
         tool.write_text('#!/bin/sh\nprintf "%s\\n" forbidden-runtime-command >> "$MYCEL_BUILD_TRIPWIRE"\nexit 93\n',encoding='ascii')
         tool.chmod(0o700)
     env['MYCEL_BUILD_TRIPWIRE']=str(work/'runtime-attempted')
-    go_root=extract_tool(spec['go-'+host_kind],work/'go-dist',env,'go')
-    java_root=extract_tool(spec['java-'+host_kind],work/'jre-dist',env,JRE_ROOT)
+    go_root=extract_tool(spec['go-'+host_kind],work/'go-dist',env,'go',stage=DownloadStage.GO)
+    java_root=extract_tool(spec['java-'+host_kind],work/'jre-dist',env,JRE_ROOT,stage=DownloadStage.JAVA)
     go=go_root/'bin/go'
     java=java_root/('Contents/Home/bin/java' if host_kind=='darwin-arm64' else 'bin/java')
     require(go.is_file() and java.is_file() and command([go,'version'],work,env,'go-version',capture=True).strip()
             == ('go version go1.26.5 '+host_kind.replace('-','/')).encode(), 'unexpected-source-toolchain')
     jar=work/'antlr.jar'
     with jar.open('xb') as f:
-        f.write(tool_bytes(spec['antlr']))
+        f.write(tool_bytes(spec['antlr'],stage=DownloadStage.ANTLR))
     env.update(PATH=f'{bindir}:{go_root}/bin:'+env['PATH'], GOBIN=str(bindir), GOROOT=str(go_root),
                MYCEL_API_ROOT=str(api), GOFLAGS='-modcacherw')
     generated=generate(daemon,api,go,java,jar,bindir,env,config['generatorModules'])
@@ -218,7 +218,7 @@ def build(work, host_kind, env):
     pack_env={**env}
     if zlib.ZLIB_RUNTIME_VERSION != '1.2.12':
         require(host_kind=='linux-amd64','local-python-zlib-pin-mismatch')
-        zlib_src=extract_tool(spec['zlib'],work/'zlib-dist',env,'zlib-1.2.12')
+        zlib_src=extract_tool(spec['zlib'],work/'zlib-dist',env,'zlib-1.2.12',stage=DownloadStage.ZLIB)
         command(['/bin/sh',zlib_src/'configure','--shared'],zlib_src,env,'configure-pinned-compressor')
         command(['/usr/bin/make','-j2','libz.so.1.2.12'],zlib_src,env,'build-pinned-private-zlib',seconds=180)
         require((zlib_src/'libz.so.1.2.12').is_file(),'pinned-zlib-shared-object-missing')
