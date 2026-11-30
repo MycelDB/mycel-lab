@@ -2,7 +2,7 @@
   ".gitattributes": "75a0204e10ee4c47f7323e7437d7b12f0b1890dd895aca6fe0bd0262312fb526",
   "assemble_oci.py": "f04272e382b565c0273f482a6167b24a7e84f7ab94e43ba4fe71ba27c55b8923",
   "build_io.py": "44b556d9bc359bbc5efdef29d08d8c0b5525d7aea02cbb16b9a9d6d555e205f4",
-  "build_only.py": "9f0585422a82d0dc7256655241bc7b19375c0638beedca013f2b0019e2a6b058",
+  "build_only.py": "81efc5a23c14b0065d277cdd53dc62c1d6354bf72f649f2780c34fc68d052cc6",
   "bundle-pins.json": "c41f1e1b766532d28a413be3520c09c51841e63d0c4791ce7345d99a5b61e280",
   "diagnostic-source.patch": "0112f908ec2c7f1879e362d79d62a2f324aebcd51360c10b22bbb0420785f4fa",
   "generated-sha256.json": "c63cdc1c1097eed59f5748e4c5280f624d271fb2afd3806c104ec139bd0230ee",
@@ -14,7 +14,8 @@
   "inputs/plan.json": "0a6c46be853f727b6454f336578e255fb504bcff3c8757c9816f17c693e24bed",
   "inputs/prepare_bundle.py": "0ea9bb85d19be4fe44097f9c835686f56439d2ead97b5fb5ee5c400960251405",
   "inputs/statefulset-source.json": "20dff82bad2598a65922448a6eae2bdc3c0e91921251a76355d38c6d6bcc3e53",
-  "pack_bundle.py": "740de8e47274622ccb0a67edce1f6c35042e17c6fef896d0eebfa5d551baa777",
+  "pack_bundle.py": "5119917ed1af0a2bd2821507ee73610995c7fcf8a1e3484a8912224edd7aa49e",
+  "private_handoff.py": "0f5e1d52ce17424301806226d5d7e401f5306a74d7107440746db130e717d4b1",
   "source-tools.json": "229863f91f379e1f89ed65f6a3933628db57d3d076a0c37368ee2a5f5fba331a",
   "test_build_only.py": "9ca868d56d267fc1f4e635c81b00ffbd037b9d456c987bc6df3a9ded16600d5c"
 }

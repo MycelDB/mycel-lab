@@ -237,6 +237,20 @@ def build(work, host_kind, env):
             'zippedBundleUploaded':False,'buildOnly':True,'rehearsalAttempted':False,'releaseAcceptance':False}
 
 
+def build_in_scratch(work, kind):
+    info=work.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o700
+            and not any(work.iterdir()), 'build-scratch-not-private-and-empty')
+    require(shutil.disk_usage(work).free>=10*1024**3,'insufficient-private-build-space')
+    for name in ('home','tmp','cache','modules'):
+        (work/name).mkdir(mode=0o700)
+    env={'PATH':'/usr/bin:/bin:/usr/sbin:/sbin','LANG':'C','LC_ALL':'C','HOME':str(work/'home'),'TMPDIR':str(work/'tmp'),
+         'GOENV':'off','GOWORK':'off','GOTOOLCHAIN':'local','GOPROXY':'https://proxy.golang.org',
+         'GOSUMDB':'sum.golang.org','GOCACHE':str(work/'cache'),'GOMODCACHE':str(work/'modules'),
+         'GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
+    return build(work,kind,env)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--closure-sha256',required=True)
@@ -247,16 +261,8 @@ def main():
         kind=check_host(args.local_darwin_proof,os.environ)
         verify_closure(args.closure_sha256)
         parent=Path(tempfile.gettempdir()) if args.local_darwin_proof else Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
-        require(shutil.disk_usage(parent).free>=10*1024**3,'insufficient-private-build-space')
         with tempfile.TemporaryDirectory(prefix='mycel145-build-',dir=parent) as prefix:
-            work=Path(prefix).resolve()
-            for name in ('home','tmp','cache','modules'):
-                (work/name).mkdir(mode=0o700)
-            env={'PATH':'/usr/bin:/bin:/usr/sbin:/sbin','LANG':'C','LC_ALL':'C','HOME':str(work/'home'),'TMPDIR':str(work/'tmp'),
-                 'GOENV':'off','GOWORK':'off','GOTOOLCHAIN':'local','GOPROXY':'https://proxy.golang.org',
-                 'GOSUMDB':'sum.golang.org','GOCACHE':str(work/'cache'),'GOMODCACHE':str(work/'modules'),
-                 'GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
-            receipt=build(work,kind,env)
+            receipt=build_in_scratch(Path(prefix).resolve(),kind)
         print(json.dumps({**receipt,'hostPlatform':kind,'hostedGitHubProof':not args.local_darwin_proof,
                           'runnerImageVersion':None if args.local_darwin_proof else os.environ['REVIEWED_RUNNER_IMAGE'],
                           'workflowRevision':None if args.local_darwin_proof else os.environ['REVIEWED_WORKFLOW_REVISION'],
