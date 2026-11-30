@@ -1,0 +1,2 @@
+# Preserve the exact source overlay, including unified-diff blank context lines.
+diagnostic-source.patch -text -whitespace

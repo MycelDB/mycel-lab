@@ -1,0 +1,24 @@
+{
+  "bundleBytes": 47289969,
+  "bundleSha256": "58d5d50145fc881c3c8c81d79a1e2f63abfe31339a7dce2cf9a263032b70c87c",
+  "configDigest": "sha256:09ec6e4548bc3a26267f756e4583b98d89ea1a7801329e313718e62b9204f43f",
+  "fileNames": [
+    "collect.py",
+    "collectors.json",
+    "daemon.json",
+    "image-pin.json",
+    "join.py",
+    "known-native-pins.json",
+    "launch.py",
+    "namespace.json",
+    "native-import.oci.tar",
+    "plan.json",
+    "prepare_bundle.py",
+    "statefulset-source.json"
+  ],
+  "manifestDigest": "sha256:6b011f45733011cc974a4fbd3be11ef3c92fde9fb2b8513f7358c10e00735b35",
+  "nativeImportSha256": "2831483654f9b049f1d887b74a5a94191db175b7d4a403368b4716efbcb6001c",
+  "planSha256": "0a6c46be853f727b6454f336578e255fb504bcff3c8757c9816f17c693e24bed",
+  "reviewerAccountId": 1254178,
+  "scope": "lab145-native-amd64-deployment-rehearsal-only"
+}
