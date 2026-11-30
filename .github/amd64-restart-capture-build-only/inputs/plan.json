@@ -1,0 +1,42 @@
+{
+  "allowGitHubDispatch": false,
+  "apiPort": 39639,
+  "attempt": 1,
+  "cleanupSeconds": 120,
+  "cluster": "lab145rcap1",
+  "graphActors": 0,
+  "hostRequirement": "exclusive-ephemeral-native-linux-amd64-docker-engine",
+  "inputsSha256": {
+    "collect.py": "b359101c81116c34f549f1ed42582dd1c17159a138e43c860ad23c86ccf471dc",
+    "collectors.json": "2e53892bd9eea450e548b4d03537824219824275ab159ab0db5698cb25991a00",
+    "daemon.json": "b96c57cf4d3a807ab286222c7c91398396373850fcd4b938506debc927ba575b",
+    "image-pin.json": "21fac316505d9fafb5802ddb54b39b3b99f54032b0a5570151a64a68f6da2db6",
+    "join.py": "6496ab70ac24ac5b406c33460c21d9fcc15f445407757783ae0ff7beb6b2d4fc",
+    "known-native-pins.json": "bd3def10903d844615fef65031c534f12ba46b52194d49177d0455f71a9ca222",
+    "launch.py": "0bfce54aa1d13d27cdcebd2258ebff1c13b5e7b39cf3d1af7d866966ad21081d",
+    "namespace.json": "bc9704322ab3706462b0b186b30ddf85c186ff1da9d55ad0b7a99b3995a6e6bf",
+    "native-import.oci.tar": "2831483654f9b049f1d887b74a5a94191db175b7d4a403368b4716efbcb6001c",
+    "prepare_bundle.py": "0ea9bb85d19be4fe44097f9c835686f56439d2ead97b5fb5ee5c400960251405",
+    "statefulset-source.json": "20dff82bad2598a65922448a6eae2bdc3c0e91921251a76355d38c6d6bcc3e53"
+  },
+  "maximumSeconds": 900,
+  "mode": "standalone",
+  "namespace": "lab145rcap1",
+  "podImageConfig": "sha256:09ec6e4548bc3a26267f756e4583b98d89ea1a7801329e313718e62b9204f43f",
+  "podImageDigest": "sha256:6b011f45733011cc974a4fbd3be11ef3c92fde9fb2b8513f7358c10e00735b35",
+  "releaseAcceptance": false,
+  "replacements": 3,
+  "schemaVersion": 1,
+  "scope": "lab145-native-amd64-deployment-rehearsal-only",
+  "stages": [
+    "native-import",
+    "prove-image-reference",
+    "key-and-claims",
+    "three-ready-standalone-daemons",
+    "partitioned-replacement-2-1-0",
+    "graceful-stop",
+    "collect-six-generations",
+    "owned-teardown"
+  ],
+  "timedWorkload": false
+}

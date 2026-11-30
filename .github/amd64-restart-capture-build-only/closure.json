@@ -1,0 +1,20 @@
+{
+  ".gitattributes": "75a0204e10ee4c47f7323e7437d7b12f0b1890dd895aca6fe0bd0262312fb526",
+  "assemble_oci.py": "f04272e382b565c0273f482a6167b24a7e84f7ab94e43ba4fe71ba27c55b8923",
+  "build_io.py": "4f6471ee6fd2b95a02df29f5ecec5ddc28ff96312e03ac185bb6dd705f259163",
+  "build_only.py": "ca77dd85915ab89316d559538c693a16533d2cdf1bbb45b3856e7296e41fc2f2",
+  "bundle-pins.json": "c41f1e1b766532d28a413be3520c09c51841e63d0c4791ce7345d99a5b61e280",
+  "diagnostic-source.patch": "0112f908ec2c7f1879e362d79d62a2f324aebcd51360c10b22bbb0420785f4fa",
+  "generated-sha256.json": "c63cdc1c1097eed59f5748e4c5280f624d271fb2afd3806c104ec139bd0230ee",
+  "inputs/collect.py": "b359101c81116c34f549f1ed42582dd1c17159a138e43c860ad23c86ccf471dc",
+  "inputs/image-pin.json": "21fac316505d9fafb5802ddb54b39b3b99f54032b0a5570151a64a68f6da2db6",
+  "inputs/join.py": "6496ab70ac24ac5b406c33460c21d9fcc15f445407757783ae0ff7beb6b2d4fc",
+  "inputs/known-native-pins.json": "bd3def10903d844615fef65031c534f12ba46b52194d49177d0455f71a9ca222",
+  "inputs/launch.py": "0bfce54aa1d13d27cdcebd2258ebff1c13b5e7b39cf3d1af7d866966ad21081d",
+  "inputs/plan.json": "0a6c46be853f727b6454f336578e255fb504bcff3c8757c9816f17c693e24bed",
+  "inputs/prepare_bundle.py": "0ea9bb85d19be4fe44097f9c835686f56439d2ead97b5fb5ee5c400960251405",
+  "inputs/statefulset-source.json": "20dff82bad2598a65922448a6eae2bdc3c0e91921251a76355d38c6d6bcc3e53",
+  "pack_bundle.py": "740de8e47274622ccb0a67edce1f6c35042e17c6fef896d0eebfa5d551baa777",
+  "source-tools.json": "229863f91f379e1f89ed65f6a3933628db57d3d076a0c37368ee2a5f5fba331a",
+  "test_build_only.py": "c0ce4f62bba6b8ec5a1d77728c61c07f97c3f54021a83c1b2a0c54d3e146cf98"
+}

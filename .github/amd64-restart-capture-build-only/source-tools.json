@@ -1,0 +1,66 @@
+{
+  "sources": {
+    "daemon": {
+      "url": "https://github.com/MycelDB/mycel.git",
+      "revision": "3c60f943ab0d0cbbb06cda3c35ce8efca1dedd1f",
+      "tree": "909b2fbd4d11c75fcbcfe7a8dc5a95bc6f8f88a7"
+    },
+    "api": {
+      "url": "https://github.com/MycelDB/mycel-api.git",
+      "revision": "713d2f9c35c2c11af7c3fa95873d57760eb32202",
+      "tree": "85f00b45319961c8e52151490465db4f518e6e4f"
+    }
+  },
+  "tools": {
+    "go-linux-amd64": {
+      "url": "https://dl.google.com/go/go1.26.5.linux-amd64.tar.gz",
+      "bytes": 66879095,
+      "sha256": "5c2c3b16caefa1d968a94c1daca04a7ca301a496d9b086e17ad77bb81393f053"
+    },
+    "go-darwin-arm64": {
+      "url": "https://dl.google.com/go/go1.26.5.darwin-arm64.tar.gz",
+      "bytes": 64738542,
+      "sha256": "efb87ff28af9a188d0536ef5d42e63dd52ba8263cd7344a993cc48dd11dedb6a"
+    },
+    "java-linux-amd64": {
+      "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.17%2B10/OpenJDK17U-jre_x64_linux_hotspot_17.0.17_10.tar.gz",
+      "bytes": 46188250,
+      "sha256": "1c607fb19f153b23a7d62ff980eb55cff1a7d47ce565bbc44d14947c93bd33c9"
+    },
+    "java-darwin-arm64": {
+      "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.17%2B10/OpenJDK17U-jre_aarch64_mac_hotspot_17.0.17_10.tar.gz",
+      "bytes": 42646245,
+      "sha256": "b37759cce74d3104da243c5a4ca1f8a73d6d8811b4a1711028744ec5559f7eb0"
+    },
+    "antlr": {
+      "url": "https://www.antlr.org/download/antlr-4.13.1-complete.jar",
+      "maxBytes": 4194304,
+      "sha256": "bc13a9c57a8dd7d5196888211e5ede657cb64a3ce968608697e4f668251a8487"
+    },
+    "zlib": {
+      "url": "https://zlib.net/fossils/zlib-1.2.12.tar.gz",
+      "maxBytes": 4194304,
+      "sha256": "91844808532e5ce316b3c010929493c0244f3d37593afd6de04f71821d5136d9"
+    }
+  },
+  "generatorModules": {
+    "github.com/bufbuild/buf/cmd/buf": {
+      "path": "github.com/bufbuild/buf",
+      "version": "v1.50.1",
+      "sum": "h1:3sEaWLw6g7bSIJ+yKo6ERF3qpkaLNGd8SzImFpA5gUI=",
+      "goModSum": "h1:LqTlfsFs4RD3L+VoBudEWJzWi12Pa0+Q2vDQnY0YQv0="
+    },
+    "google.golang.org/protobuf/cmd/protoc-gen-go": {
+      "path": "google.golang.org/protobuf",
+      "version": "v1.36.11",
+      "sum": "h1:fV6ZwhNocDyBLK0dj+fg8ektcVegBBuEolpbTQyBNVE=",
+      "goModSum": "h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco="
+    },
+    "google.golang.org/grpc/cmd/protoc-gen-go-grpc": {
+      "path": "google.golang.org/grpc/cmd/protoc-gen-go-grpc",
+      "version": "v1.5.1",
+      "sum": "h1:F29+wU6Ee6qgu9TddPgooOdaqsxTMunOoj8KA5yuS5A=",
+      "goModSum": "h1:5KF+wpkbTSbGcR9zteSqZV6fqFOWBl4Yde8En8MryZA="
+    }
+  }
+}

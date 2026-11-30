@@ -1,0 +1,164 @@
+{
+    "apiVersion": "apps/v1",
+    "kind": "StatefulSet",
+    "metadata": {
+        "annotations": {
+            "diagnostic.myceldb.io/offline-only": "do-not-apply"
+        },
+        "name": "myceld",
+        "namespace": "diag145-offline-only"
+    },
+    "spec": {
+        "persistentVolumeClaimRetentionPolicy": {
+            "whenDeleted": "Retain",
+            "whenScaled": "Retain"
+        },
+        "replicas": 3,
+        "selector": {
+            "matchLabels": {
+                "app": "myceld"
+            }
+        },
+        "serviceName": "myceld",
+        "template": {
+            "metadata": {
+                "labels": {
+                    "app": "myceld"
+                }
+            },
+            "spec": {
+                "containers": [
+                    {
+                        "command": [
+                            "/bin/sh",
+                            "-ec",
+                            "ordinal=\"${HOSTNAME##*-}\"\nexport MYCELD_NODE_NAME=\"$HOSTNAME\"\nexport MYCELD_CLUSTER_RAFT_LOCAL_NODE_ID=\"$((ordinal + 1))\"\nexport MYCELD_CLUSTER_BACKEND_ADVERTISE_ADDR=\"$HOSTNAME.myceld.diag145-offline-only.svc.cluster.local:9091\"\nexec myceld\n"
+                        ],
+                        "env": [
+                            {
+                                "name": "MYCEL_COMMIT_DIAGNOSTIC_TRACE_DIR",
+                                "value": "/run/mycel-commit-trace/frames"
+                            },
+                            {
+                                "name": "MYCEL_COMMIT_DIAGNOSTIC_KEY_FILE",
+                                "value": "/run/mycel-commit-key/key"
+                            },
+                            {
+                                "name": "MYCEL_COMMIT_DIAGNOSTIC_POD_UID",
+                                "valueFrom": {
+                                    "fieldRef": {
+                                        "fieldPath": "metadata.uid"
+                                    }
+                                }
+                            }
+                        ],
+                        "envFrom": [
+                            {
+                                "configMapRef": {
+                                    "name": "myceld-config"
+                                }
+                            }
+                        ],
+                        "image": "diag.invalid/mycel/commit-capture@sha256:6b011f45733011cc974a4fbd3be11ef3c92fde9fb2b8513f7358c10e00735b35",
+                        "imagePullPolicy": "Never",
+                        "name": "myceld",
+                        "resources": {
+                            "limits": {
+                                "cpu": "2",
+                                "memory": "2Gi"
+                            },
+                            "requests": {
+                                "cpu": "500m",
+                                "memory": "512Mi"
+                            }
+                        },
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/data/mycel",
+                                "name": "data"
+                            },
+                            {
+                                "mountPath": "/run/mycel-commit-trace",
+                                "name": "commit-trace"
+                            },
+                            {
+                                "mountPath": "/run/mycel-commit-key/key",
+                                "name": "commit-trace-key",
+                                "readOnly": true,
+                                "subPath": "key"
+                            }
+                        ]
+                    }
+                ],
+                "initContainers": [
+                    {
+                        "command": [
+                            "/bin/sh",
+                            "-ec",
+                            "set -eu\np=\"/run/mycel-commit-trace/frames\"\ntest ! -L \"$p\"\nif [ ! -e \"$p\" ]; then mkdir -m 700 \"$p\"; fi\ntest -d \"$p\"\ntest \"$(stat -c %a \"$p\")\" = 700"
+                        ],
+                        "image": "diag.invalid/mycel/commit-capture@sha256:6b011f45733011cc974a4fbd3be11ef3c92fde9fb2b8513f7358c10e00735b35",
+                        "imagePullPolicy": "Never",
+                        "name": "prepare-commit-capture",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/run/mycel-commit-trace",
+                                "name": "commit-trace"
+                            }
+                        ]
+                    }
+                ],
+                "volumes": [
+                    {
+                        "name": "commit-trace-key",
+                        "secret": {
+                            "defaultMode": 256,
+                            "items": [
+                                {
+                                    "key": "key",
+                                    "path": "key"
+                                }
+                            ],
+                            "optional": false,
+                            "secretName": "commit-trace-key-offline-placeholder"
+                        }
+                    }
+                ]
+            }
+        },
+        "volumeClaimTemplates": [
+            {
+                "metadata": {
+                    "name": "data"
+                },
+                "spec": {
+                    "accessModes": [
+                        "ReadWriteOnce"
+                    ],
+                    "resources": {
+                        "requests": {
+                            "storage": "10Gi"
+                        }
+                    },
+                    "storageClassName": "local-path"
+                }
+            },
+            {
+                "metadata": {
+                    "name": "commit-trace"
+                },
+                "spec": {
+                    "accessModes": [
+                        "ReadWriteOnce"
+                    ],
+                    "resources": {
+                        "requests": {
+                            "storage": "256Mi"
+                        }
+                    },
+                    "storageClassName": "local-path"
+                }
+            }
+        ]
+    }
+}

@@ -1,0 +1,48 @@
+name: AMD64 restart-capture bundle reconstruction (build only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      workflow_revision:
+        description: Exact reviewed Lab main revision
+        required: true
+        type: string
+      closure_sha256:
+        description: SHA-256 of the reviewed build closure manifest
+        required: true
+        type: string
+      runner_image_version:
+        description: Reviewed ubuntu24 runner image version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mycel-amd64-restart-capture-build-only
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    if: ${{ github.repository == 'MycelDB/mycel-lab' && github.ref == 'refs/heads/main' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out the reviewed workflow revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check exact reconstruction bytes without provisioning or uploading
+        env:
+          REVIEWED_WORKFLOW_REVISION: ${{ inputs.workflow_revision }}
+          REVIEWED_RUNNER_IMAGE: ${{ inputs.runner_image_version }}
+          CLOSURE_SHA256: ${{ inputs.closure_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_WORKFLOW_REVISION" =~ ^[0-9a-f]{40}$ && "$REVIEWED_WORKFLOW_REVISION" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          [[ "$CLOSURE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test "$(git rev-parse HEAD)" = "$REVIEWED_WORKFLOW_REVISION"
+          test -z "$(git status --porcelain)"
+          /usr/bin/python3 -s -E -B .github/amd64-restart-capture-build-only/build_only.py --closure-sha256 "$CLOSURE_SHA256"
