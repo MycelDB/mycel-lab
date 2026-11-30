@@ -59,6 +59,7 @@ flowchart LR
 - `summary.md` gives a short human-readable run report suitable for PR comments.
 - `manifests/myceld.yaml`, `environment/kubernetes-resources.txt`, `environment/pods-describe.txt`, and pod logs explain k3d/Kubernetes failures.
 - `oracle/` artifacts, when present, contain final consistency and cluster-health evidence.
+- `oracle/graph-commit-evidence.json` is separate from the final oracle. After a live workload with an ambiguous commit, Lab can use the original actor's credentials and scope to look for a retained `WatchGraphChanges` event. A positive revision with the same space, domain, transaction ID, and operation ID proves the write committed; it does not prove the client received the response. A missing event, history gap, or exhausted probe is **unknown**. This artifact records only bounded outcomes and local timing, not the identities or credentials. It does not replay a write, change the 30-second operation budget, or change what the release gate accepts.
 
 ## Common failure modes
 

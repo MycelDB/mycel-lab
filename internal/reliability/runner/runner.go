@@ -740,6 +740,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
 	recorder := &runRecorder{store: opts.Store, sink: sink.Scoped(), runID: runID, budget: budgetLedger, budgetCancel: budgetCancel, harnessIdentity: buildIdentity}
+	if !provisionDryRun && environment.Driver == "k3d" && scenario.Metadata.Name == "k3d-cluster-validation" && scenario.ProviderProfile == nil {
+		recorder.graphCommitEvidence = &actors.GraphCommitEvidence{}
+	}
 	finalizationStages := []finalizationStageEvidence{}
 	persistFinalizationStages := func() error {
 		_, err := sink.WriteJSON("environment/finalization-stages.json", finalizationStages)
@@ -957,10 +960,15 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return failAfterEnvironmentCreate(RunFailed, stageErr)
 	}
 	oracleSink := sink.Scoped()
-	_, stageErr = runFinalizationStage("final-oracle", finalizationBounds.FinalOracle, func(stageCtx context.Context) error {
+	oracleRun, stageErr := runFinalizationStage("final-oracle", finalizationBounds.FinalOracle, func(stageCtx context.Context) error {
 		return writeFinalOracleReport(stageCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun)
 	})
 	oracleSink.DisableWrites()
+	if oracleRun.Completed && recorder.graphCommitEvidence != nil {
+		// The final oracle verdict is already fixed. Collect only bounded, read-only
+		// evidence before scenario cleanup removes the actor's disposable scope.
+		observeGraphCommitEvidence(ctx, sink, recorder.graphCommitEvidence, resources, endpointAddrs)
+	}
 	if stageErr != nil {
 		return failAfterEnvironmentCreate(RunFailed, stageErr)
 	}
@@ -1991,12 +1999,13 @@ func assertPhaseOracleProgress(assertions map[string]any, before, after phaseOra
 }
 
 type runRecorder struct {
-	store           store.Store
-	sink            *artifacts.Sink
-	runID           string
-	budget          *provider.Ledger
-	budgetCancel    context.CancelFunc
-	harnessIdentity harnessBuildIdentity
+	store               store.Store
+	sink                *artifacts.Sink
+	runID               string
+	budget              *provider.Ledger
+	budgetCancel        context.CancelFunc
+	harnessIdentity     harnessBuildIdentity
+	graphCommitEvidence *actors.GraphCommitEvidence
 
 	recordingGate sync.RWMutex
 	disabled      bool
@@ -2109,6 +2118,13 @@ func (r *runRecorder) beginRecording() bool {
 
 func (r *runRecorder) endRecording() {
 	r.recordingGate.RUnlock()
+}
+
+func (r *runRecorder) RecordAmbiguousGraphCommit(target actors.AmbiguousGraphCommit) {
+	if r.graphCommitEvidence != nil && r.beginRecording() {
+		defer r.endRecording()
+		r.graphCommitEvidence.Record(target)
+	}
 }
 
 func (r *runRecorder) RecordActorEvent(ctx context.Context, event actors.ActorEvent) error {
