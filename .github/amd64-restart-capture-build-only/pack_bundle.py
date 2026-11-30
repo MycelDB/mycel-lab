@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reconstruct the exact diagnostic ZIP; only a bounded digest receipt is returned."""
+"""Reconstruct the exact diagnostic ZIP in private scratch, never in a public artifact."""
 import io
 import json
 import re
@@ -14,6 +14,7 @@ from inputs import prepare_bundle as native
 
 ROOT = Path(__file__).resolve().parent
 PINNED_ZLIB = '1.2.12'
+BUNDLE_NAME = 'rehearsal-bundle.zip'
 
 
 def generate(base, elf, working_dir):
@@ -57,6 +58,8 @@ def generate(base, elf, working_dir):
             z.writestr(cfg,data)
     pinned_bytes=buffer.getvalue()
     require(len(pinned_bytes)==pins['bundleBytes'] and sha(pinned_bytes)==pins['bundleSha256'], 'frozen-zip-byte-drift')
+    with (working_dir/BUNDLE_NAME).open('xb') as f:
+        f.write(pinned_bytes)
     return {'bundleSha256':sha(pinned_bytes),'bundleBytes':len(pinned_bytes),'nativePlanSha256':pins['planSha256'],
             'diagnosticImageManifestDigest':pins['manifestDigest'],'diagnosticImageConfigDigest':pins['configDigest'],
             'diagnosticOCIArchiveSha256':image['archiveSha256'],'nativeImportSha256':sha(imported),

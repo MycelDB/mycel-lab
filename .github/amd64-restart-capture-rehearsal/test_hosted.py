@@ -2,13 +2,15 @@ import contextlib
 import datetime as dt
 import io
 import json
+import os
 import stat
+import subprocess
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import hosted as h
 
@@ -17,10 +19,10 @@ NOW = h.issue_time()
 
 def envelope(*, mode='rehearsal'):
     pins = {'scope':h.SCOPE,'planSha256':'a'*64, 'bundleSha256':'b'*64, 'reviewerAccountId':1254178,
-            'manifestDigest':'sha256:'+'1'*64,'configDigest':'sha256:'+'2'*64}
-    intent = {'schemaVersion':1,'scope':h.SCOPE,'repository':h.REPO,'mode':mode,
+            'manifestDigest':'sha256:'+'1'*64,'configDigest':'sha256:'+'2'*64,'buildClosureSha256':'d'*64}
+    intent = {'schemaVersion':2,'scope':h.SCOPE,'repository':h.REPO,'mode':mode,
               'workflowRevision':'c'*40, 'planSha256':pins['planSha256'], 'bundleSha256':pins['bundleSha256'],
-              'artifactId':3100,'artifactRunId':3101,'artifactZipSha256':'d'*64,'dockerBinarySha256':'e'*64,
+              'buildClosureSha256':pins['buildClosureSha256'],'dockerBinarySha256':'e'*64,
               'runnerImageVersion':'20261122.23.1','approvalIssue':9 if mode=='rehearsal' else 0,
               'reviewerAccountId':1254178,'environmentId':25,'environmentReviewerAccountId':812,
               'setupExpiresAt':h.wire_time(NOW+dt.timedelta(minutes=30))}
@@ -58,7 +60,7 @@ def zipped(items):
     return buf.getvalue()
 
 
-def artifact_fixture():
+def bundle_fixture():
     files={'launch.py':b'fixture-not-executable', 'native-import.oci.tar':b'fake-oci'}
     plan={'scope':h.SCOPE,'allowGitHubDispatch':False,'releaseAcceptance':False,'graphActors':0,'timedWorkload':False,
           'mode':'standalone','replacements':3,
@@ -70,6 +72,13 @@ def artifact_fixture():
           'planSha256':h.digest(files['plan.json']),'manifestDigest':plan['podImageDigest'],
           'configDigest':plan['podImageConfig'],'nativeImportSha256':h.digest(files['native-import.oci.tar'])}
     return files,inner,pins
+
+
+def build_receipt(pins):
+    return {'buildOnly':True,'zippedBundleUploaded':False,'rehearsalAttempted':False,'releaseAcceptance':False,
+            'generatedFilesVerified':75,'bundleSha256':pins['bundleSha256'],'bundleBytes':pins['bundleBytes'],
+            'nativePlanSha256':pins['planSha256'],'nativeImportSha256':pins['nativeImportSha256'],
+            'diagnosticImageManifestDigest':pins['manifestDigest'],'diagnosticImageConfigDigest':pins['configDigest']}
 
 
 def coverage_fixture(complete):
@@ -96,7 +105,8 @@ class HostedTests(unittest.TestCase):
                     ('GITHUB_REF','refs/heads/develop'),('GITHUB_API_URL','https://example.invalid')]:
             with self.subTest(field=k), self.assertRaises(h.Hold):
                 h.validate_intent(e['INTENT_JSON'].encode(),dict(e,**{k:v}),p)
-        for patch_values in ({'reviewerAccountId':13},{'environmentId':True},{'artifactRunId':3102},
+        for patch_values in ({'reviewerAccountId':13},{'environmentId':True},{'artifactId':3102},
+                             {'schemaVersion':1},{'buildClosureSha256':'f'*64},{'buildClosureSha256':False},
                              {'scope':'protected-release-gate'},{'mode':'preflight-only','approvalIssue':9},
                              {'setupExpiresAt':h.wire_time(NOW-dt.timedelta(seconds=1))}):
             mutated=dict(i,**patch_values)
@@ -153,46 +163,91 @@ class HostedTests(unittest.TestCase):
         with patch.object(h,'WAIT_SECONDS',0),self.assertRaisesRegex(h.Hold,'approval-window-expired'):
             h.wait_for_approval(gh,offer,i)
 
-    def test_artifact_redirect_drops_github_auth_and_rejects_wrong_bytes(self):
-        _,intent,_=envelope()
-        outer=b'bounded zip transport placeholder'
-        intent['artifactZipSha256']=h.digest(outer)
-        api='https://api.github.com/repos/'+h.REPO+'/actions/artifacts/3100/zip'
-        redirect='https://privateblob.blob.core.windows.net/x?sig=placeholder'
-        metadata={'id':3100,'name':h.ARTIFACT_NAME,'expired':False,'workflow_run':{'id':3101},
-                  'size_in_bytes':len(outer),'digest':'sha256:'+h.digest(outer)}
-        gh=h.GitHub('synthetic')
-        def cmd(url, headers, cap, wait):
-            if url == api:
-                self.assertEqual(headers['Authorization'],'Bearer synthetic')
-                return None,redirect,None
-            self.assertEqual((url,headers),(redirect,{}))
-            return outer,None,None
-        with patch.object(gh,'get',return_value=metadata),patch.object(h,'fetch_step',side_effect=cmd):
-            self.assertEqual(gh.download_artifact(intent),outer)
-        with patch.object(gh,'get',return_value=metadata),patch.object(h,'fetch_step',return_value=(None,'https://unverified.invalid/path',None)),self.assertRaises(h.Hold):
-            gh.download_artifact(intent)
-        with patch.object(gh,'get',return_value=metadata),patch.object(h,'fetch_step',side_effect=[(None,redirect,None),(b'not the same',None,None)]),self.assertRaises(h.Hold):
-            gh.download_artifact(intent)
-
-    def test_zip_members_and_plan_bytes_checked_before_output(self):
-        files,inner,pins=artifact_fixture()
+    def test_private_builder_uses_clean_env_and_kills_own_group_on_timeout(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
-            h.unpack_artifact(zipped([(h.BUNDLE_NAME,inner)]),pins,root/'ok')
+            child=MagicMock(pid=12345)
+            child.__enter__.return_value=child
+            def popen(args,**kw):
+                self.assertEqual(args[-3:],[h.BUILDER,root,'d'*64])
+                self.assertEqual(kw['cwd'],root)
+                self.assertTrue(kw['start_new_session'])
+                self.assertEqual(set(kw['env']),{'PATH','HOME','TMPDIR','LANG','LC_ALL'})
+                kw['stdout'].write(b'{"bounded":true}')
+                return child
+            with patch.dict(os.environ,{'GH_REHEARSAL_READ_TOKEN':'private','KUBECONFIG':'unrelated'}), \
+                    patch.object(h.subprocess,'Popen',side_effect=popen),patch.object(h.os,'killpg') as stop:
+                child.wait.return_value=0
+                self.assertEqual(h.run_builder(root,'d'*64,8),(0,b'{"bounded":true}'))
+                stop.assert_not_called()
+                child.wait.side_effect=[subprocess.TimeoutExpired('synthetic',8),0]
+                with self.assertRaisesRegex(h.Hold,'reconstruction-timed-out'):
+                    h.run_builder(root,'d'*64,8)
+                stop.assert_called_once_with(12345,h.signal.SIGKILL)
+
+    def test_private_bundle_handoff_pins_receipt_zip_and_cleans_build_scratch(self):
+        _,intent,_=envelope()
+        files,inner,pins=bundle_fixture()
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for body,snapshot,error in ((inner,build_receipt(pins),None),(inner+b'x',build_receipt(pins),'inner-bundle-digest-mismatch'),
+                    (inner,{**build_receipt(pins),'generatedFilesVerified':74},'bundle-reconstruction-receipt-mismatch')):
+                dest=root/'bundle'
+                def build(work,closure,wait):
+                    self.assertEqual(closure,intent['buildClosureSha256'])
+                    self.assertGreater(wait,0)
+                    self.assertLessEqual(wait,h.RECONSTRUCT_SECONDS)
+                    h.write(work/h.BUNDLE_NAME,body)
+                    return 0,h.json_bytes(snapshot)
+                with patch.object(h,'run_builder',side_effect=build):
+                    if error:
+                        with self.assertRaisesRegex(h.Hold,error):
+                            h.reconstruct_bundle(root,dest,pins,intent,h.time.monotonic()+30)
+                        self.assertFalse(dest.exists())
+                    else:
+                        h.reconstruct_bundle(root,dest,pins,intent,h.time.monotonic()+30)
+                        self.assertEqual((dest/'plan.json').read_bytes(),files['plan.json'])
+                        h.shutil.rmtree(dest)
+                    self.assertEqual(list(root.iterdir()),[])
+
+    def test_zip_members_and_plan_bytes_checked_before_output(self):
+        files,inner,pins=bundle_fixture()
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            h.unpack_bundle(inner,pins,root/'ok')
             self.assertEqual((root/'ok'/'plan.json').read_bytes(),files['plan.json'])
-            for bad in (zipped([(h.BUNDLE_NAME,inner),('../evil',b'x')]),zipped([('wrong.zip',inner)]),zipped([(h.BUNDLE_NAME,inner+b'x')])):
-                with self.assertRaises(h.Hold):
-                    h.unpack_artifact(bad,pins,root/'not-created')
-                self.assertFalse((root/'not-created').exists())
             buf=io.BytesIO()
             with zipfile.ZipFile(buf,'w') as z:
-                meta=zipfile.ZipInfo(h.BUNDLE_NAME)
+                meta=zipfile.ZipInfo('launch.py')
                 meta.create_system=3
                 meta.external_attr=((stat.S_IFLNK|0o777)<<16)
-                z.writestr(meta,inner)
-            with self.assertRaises(h.Hold):
-                h.unpack_artifact(buf.getvalue(),pins,root/'not-created')
+                z.writestr(meta,files['launch.py'])
+                for name in files.keys()-{'launch.py'}:
+                    z.writestr(name,files[name])
+            for bad in (zipped([*files.items(),('../evil',b'x')]),buf.getvalue(),
+                        zipped([(name,body+b'x' if name=='plan.json' else body) for name,body in files.items()])):
+                with self.assertRaises(h.Hold):
+                    h.unpack_bundle(bad,{**pins,'bundleSha256':h.digest(bad),'bundleBytes':len(bad)},root/'not-created')
+                self.assertFalse((root/'not-created').exists())
+
+    def test_denied_or_expired_setup_and_failed_rebuild_cannot_touch_runtime(self):
+        for mode in ('denied','expired','failed-build'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d:
+                root=Path(d); e,i,p=envelope()
+                stderr=io.StringIO()
+                with patch.object(h,'require_native_runner'), \
+                        patch.object(h,'require_setup_approval',side_effect=h.Hold('missing-approved-protected-environment-review') if mode=='denied' else None), \
+                        patch.object(h,'SETUP_SECONDS',0 if mode=='expired' else h.SETUP_SECONDS), \
+                        patch.object(h.shutil,'disk_usage',return_value=SimpleNamespace(free=20*1024**3)), \
+                        patch.object(h,'run_builder',return_value=(1,h.json_bytes({'failure':'public-download-failed java-runtime redirect http 403'}))) as builder, \
+                        patch.object(h,'prepare_helpers') as staging, patch.object(h,'run_cmd') as runtime, \
+                        patch.object(h,'wait_for_approval') as approval, contextlib.redirect_stderr(stderr):
+                    self.assertEqual(h.launch_rehearsal(object(),root,root/'evidence',e,p),1)
+                    self.assertEqual(builder.call_count,int(mode=='failed-build'))
+                    staging.assert_not_called(); runtime.assert_not_called(); approval.assert_not_called()
+                receipt=h.decode((root/'evidence'/'receipt.json').read_bytes())
+                self.assertFalse(receipt['rehearsalAttempted']); self.assertFalse(receipt['bundleReconstructed'])
+                self.assertEqual('reconstructionDownloadFailure' in receipt,mode=='failed-build')
 
     def test_preinstalled_binary_requires_exact_executable_bytes(self):
         with tempfile.TemporaryDirectory() as d:
@@ -229,15 +284,16 @@ class HostedTests(unittest.TestCase):
             else: raise AssertionError('unexpected test command')
             return SimpleNamespace(returncode=0,stdout=stdout)
         with patch.object(h,'run_cmd',side_effect=execute):
-            h.prepare_helpers({'docker':'never-an-executable'},pins,{})
+            stage=lambda: h.prepare_helpers({'docker':'never-an-executable'},pins,{},remaining=lambda:100)
+            stage()
             self.assertEqual(cached,set(matching))
             self.assertEqual(sum(c[0]=='pull' for c in calls),3)
-            h.prepare_helpers({'docker':'never-an-executable'},pins,{})
+            stage()
             self.assertEqual(sum(c[0]=='pull' for c in calls),3)
             # A drifting existing alias is not corrected or overwritten.
             matching[next(iter(cached))]='sha256:'+'0'*64
             with self.assertRaises(h.Hold):
-                h.prepare_helpers({'docker':'never-an-executable'},pins,{})
+                stage()
             self.assertEqual(sum(c[:2]==['image','tag'] for c in calls),3)
 
     def simulate_hosted_run(self, mode, *, approve=True, complete=True):
@@ -281,9 +337,9 @@ class HostedTests(unittest.TestCase):
                 if not approve:
                     raise h.Hold('same-vm-approval-window-expired')
                 return 49,{'approved':True,'expiresAt':h.wire_time(NOW+dt.timedelta(minutes=2)),**offer}
-            gh=SimpleNamespace(download_artifact=lambda _dummy: b'fake artefact')
+            gh=object()  # no artifact or optional download methods
             with patch.object(h,'require_native_runner'),patch.object(h,'require_setup_approval'), \
-                    patch.object(h,'unpack_artifact'),patch.object(h,'components',return_value=(tools,tool_pins)), \
+                    patch.object(h,'reconstruct_bundle'),patch.object(h,'components',return_value=(tools,tool_pins)), \
                     patch.object(h,'prepare_helpers'),patch.object(h,'run_cmd',side_effect=launch) as cli, \
                     patch.object(h.shutil,'disk_usage',return_value=SimpleNamespace(free=20*1024**3)), \
                     patch.object(h.socket,'socket'),patch.object(h,'wait_for_approval',side_effect=review), \
@@ -291,6 +347,8 @@ class HostedTests(unittest.TestCase):
                 code=h.launch_rehearsal(gh,scratch,out,e,p)
                 self.assertEqual(cli.call_count,2 if mode=='rehearsal' and approve else 1)
             stored=h.decode((out/'receipt.json').read_bytes())
+            self.assertTrue(stored['bundleReconstructed'])
+            self.assertEqual(stored['bundleTransport'],'same-vm-reconstruction')
             self.assertEqual(stored['nativePreflightSha256'],h.digest((out/'native-preflight.json').read_bytes()))
             captured=out/'capture-coverage.json'
             coverage=h.decode(captured.read_bytes()) if captured.exists() else None

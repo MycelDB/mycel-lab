@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       intent_json:
-        description: Reviewed bounded JSON intent; no credentials
+        description: Reviewed v2 intent with pinned private reconstruction; no credentials
         required: true
         type: string
 
@@ -39,7 +39,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Prepare, attest this VM, then require a separate one-shot approval
+      - name: Reconstruct privately, attest this VM, then require a separate one-shot approval
         id: hosted
         env:
           ENABLED_RUN_ID: ${{ vars.MYCEL_RESTART_CAPTURE_RUN_ID }}
@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
-          python3 -s -E -B .github/amd64-restart-capture-rehearsal/hosted.py
+          /usr/bin/python3 -s -E -B .github/amd64-restart-capture-rehearsal/hosted.py
       - name: Retain bounded and validated rehearsal evidence only
         if: ${{ always() && steps.hosted.outputs.evidence_safe == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

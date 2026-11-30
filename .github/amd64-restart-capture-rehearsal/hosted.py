@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Protected GitHub adapter: stage pins, attest one VM, then wait for its approval.
+"""Protected GitHub adapter: reconstruct, attest one VM, then wait for its approval.
 
-No GitHub writes; never forwards the Actions token to commands or storage.
+No input artifact or GitHub writes; never forwards the Actions token to commands.
 The local launcher still independently compares the host receipt and consumes
 an exclusive approval before its first Kubernetes/Docker rehearsal mutation.
 """
@@ -13,6 +13,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -26,26 +27,32 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+BUILDER = ROOT.parent/'amd64-restart-capture-build-only'/'private_handoff.py'
 REPO = 'MycelDB/mycel-lab'
 WORKFLOW = '.github/workflows/amd64-restart-capture-rehearsal.yml'
 SCOPE = 'lab145-native-amd64-deployment-rehearsal-only'
 ENVIRONMENT = 'amd64-restart-capture-rehearsal'
 BUNDLE_NAME = 'rehearsal-bundle.zip'
-ARTIFACT_NAME = 'lab145-rehearsal-inputs'
 HOSTED_MARKER = 'MYCEL_RESTART_CAPTURE_APPROVAL_V1\n'
 MAX_ZIP = 64 * 1024 * 1024
 WAIT_SECONDS = 540
+# 16 min setup + 9 min wait + 1040 s launcher < the existing 45 min job.
+SETUP_SECONDS = 16*60
+RECONSTRUCT_SECONDS = 12*60
 HEX = re.compile(r'[a-f0-9]{64}')
+BUILD_HTTP_FAILURE = re.compile(r'public-download-failed (go-toolchain|java-runtime|antlr|zlib|registry-token|base-index|'
+                                r'base-amd64-manifest|base-amd64-config|base-amd64-layer) (origin|redirect) http ([1-5][0-9]{2}|unknown)')
 K3D_URL = 'https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64'
 KUBECTL_PATHS = ('/usr/local/bin/kubectl', '/usr/bin/kubectl')
 SAFE_STAGES = {'native-import','prove-image-reference','key-and-claims','three-ready-standalone-daemons',
                'partitioned-replacement-2-1-0','graceful-stop','collect-six-generations'}
-SAFE_HOST_FAILURES = {'missing-approved-protected-environment-review','artifact-metadata-pin-mismatch',
-                      'downloaded-artifact-digest-mismatch','inner-bundle-digest-mismatch',
+SAFE_HOST_FAILURES = {'missing-approved-protected-environment-review','bundle-reconstruction-refused',
+                      'bundle-reconstruction-timed-out','bundle-reconstruction-receipt-mismatch','inner-bundle-digest-mismatch',
+                      'setup-budget-expired','setup-intent-expired',
                       'insufficient-private-disk-capacity','preinstalled-binary-pin-mismatch',
                       'native-tool-download-pin-mismatch','native-engine-pin-or-capacity-mismatch',
                       'helper-staging-needs-exclusive-empty-host','helper-image-pin-mismatch','native-preflight-refused',
-                      'setup-intent-expired-before-cache-staging','same-vm-approval-window-expired',
+                      'same-vm-approval-window-expired',
                       'same-vm-approval-changed-or-expired','ambiguous-one-shot-approvals',
                       'launcher-did-not-consume-approval','collector-receipt-does-not-match-launcher'}
 SAFE_REHEARSAL_FAILURES = {'incomplete-generation-capture','owned-pod-readiness-or-replacement-deadline',
@@ -60,6 +67,12 @@ HELPER_ALIASES = {'rancher/k3s:v1.35.5-k3s1':'docker.io/rancher/k3s',
 
 class Hold(RuntimeError):
     pass
+
+
+class ReconstructionDownloadFailure(Hold):
+    def __init__(self, message):
+        super().__init__('bundle-reconstruction-refused')
+        self.diagnostic = message
 
 
 def require(ok, reason):
@@ -114,10 +127,10 @@ def validate_intent(raw, env, pins):
     require(len(raw) <= 4096 and digest(raw) == env.get('ENABLED_INTENT_SHA256'), 'intent-pin-mismatch')
     intent = decode(raw)
     fields = {'schemaVersion','scope','repository','mode','workflowRevision','planSha256',
-              'bundleSha256','artifactId','artifactRunId','artifactZipSha256','runnerImageVersion',
+              'bundleSha256','buildClosureSha256','runnerImageVersion',
               'dockerBinarySha256','reviewerAccountId','approvalIssue','environmentId','environmentReviewerAccountId','setupExpiresAt'}
     require(set(intent) == fields, 'unexpected-intent-fields')
-    require(type(intent['schemaVersion']) is int and intent['schemaVersion'] == 1, 'bad-intent-version')
+    require(type(intent['schemaVersion']) is int and intent['schemaVersion'] == 2, 'bad-intent-version')
     require(intent['scope'] == SCOPE and intent['repository'] == env.get('GITHUB_REPOSITORY') == REPO, 'wrong-repository-or-scope')
     require(env.get('GITHUB_SERVER_URL') == 'https://github.com' and env.get('GITHUB_API_URL') == 'https://api.github.com', 'wrong-github-authority')
     require(env.get('GITHUB_REF') == 'refs/heads/main' and env.get('GITHUB_RUN_ATTEMPT') == '1' and env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch', 'wrong-protected-run-identity')
@@ -131,8 +144,9 @@ def validate_intent(raw, env, pins):
     require(isinstance(runner,str) and re.fullmatch(r'\d{8}\.\d+\.\d+', runner) and runner == env.get('ImageVersion') and env.get('ImageOS') == 'ubuntu24', 'runner-image-drift')
     require(intent['scope'] == pins['scope'] and intent['planSha256'] == pins['planSha256']
             and intent['bundleSha256'] == pins['bundleSha256'], 'bundle-or-plan-drift')
-    require(all(sha_ok(intent[key]) for key in ('artifactZipSha256','dockerBinarySha256')), 'missing-binary-or-artifact-pin')
-    require(positive_id(intent['artifactId']) and positive_id(intent['artifactRunId']) and intent['artifactRunId'] != int(run), 'invalid-source-artifact-identity')
+    require(sha_ok(intent['buildClosureSha256']) and intent['buildClosureSha256'] == pins['buildClosureSha256'],
+            'reconstruction-closure-pin-drift')
+    require(sha_ok(intent['dockerBinarySha256']), 'missing-native-docker-pin')
     now = issue_time()
     require(now < time_utc(intent['setupExpiresAt']) <= now + dt.timedelta(hours=1), 'setup-intent-not-time-bounded')
     require(positive_id(intent['environmentId']) and positive_id(intent['environmentReviewerAccountId']), 'missing-protected-environment-reviewer-pin')
@@ -200,20 +214,6 @@ class GitHub:
         require(link is None or 'rel="next"' not in link, 'github-api-pagination-bound')
         return decode(body)
 
-    def download_artifact(self, intent):
-        artifact = intent['artifactId']
-        path = f'/actions/artifacts/{artifact}'
-        before = self.get(path)
-        require(before['id'] == artifact and before['name'] == ARTIFACT_NAME and before['expired'] is False
-                and before['workflow_run']['id'] == intent['artifactRunId'] and before['digest'] == 'sha256:'+intent['artifactZipSha256'], 'artifact-metadata-pin-mismatch')
-        require(positive_id(before['size_in_bytes']) and before['size_in_bytes'] <= MAX_ZIP, 'artifact-size-bound')
-        _, location, _ = fetch_step('https://api.github.com/repos/'+REPO+path+'/zip', self.headers, 0, 12)
-        require(isinstance(location,str) and host_is(location, ('results-receiver.actions.githubusercontent.com',), ('.blob.core.windows.net',)), 'untrusted-artifact-redirect')
-        # Intentionally drop the API token and prohibit a second redirect.
-        blob, redirect, _ = fetch_step(location, {}, MAX_ZIP, 40)
-        require(redirect is None and blob is not None and digest(blob) == intent['artifactZipSha256'], 'downloaded-artifact-digest-mismatch')
-        return blob
-
 
 def require_setup_approval(gh, run_id, intent):
     # GitHub may auto-create an unprotected environment. Matching variables
@@ -250,8 +250,7 @@ def zip_entries(data, expected, caps):
     return out
 
 
-def unpack_artifact(outer, pins, dest):
-    (inner,) = zip_entries(outer, [BUNDLE_NAME], {BUNDLE_NAME:pins['bundleBytes']}).values()
+def unpack_bundle(inner, pins, dest):
     require(len(inner) == pins['bundleBytes'] and digest(inner) == pins['bundleSha256'], 'inner-bundle-digest-mismatch')
     contents = zip_entries(inner, pins['fileNames'], {'native-import.oci.tar':MAX_ZIP})
     require(digest(contents['plan.json']) == pins['planSha256'], 'plan-file-hash-mismatch')
@@ -266,6 +265,66 @@ def unpack_artifact(outer, pins, dest):
     dest.mkdir(mode=0o700)
     for name, body in contents.items():
         write(dest/name, body)
+
+
+def setup_remaining(intent, deadline):
+    remaining = deadline-time.monotonic()
+    expiry = (time_utc(intent['setupExpiresAt'])-issue_time()).total_seconds()
+    require(remaining > 0,'setup-budget-expired')
+    require(expiry > 0,'setup-intent-expired')
+    return min(remaining,expiry)
+
+
+def run_builder(work, closure, wait):
+    # A fresh session lets a timeout stop any still-running compiler or fetch.
+    # The GitHub token, runner env files, Docker and kube config are not passed.
+    env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C','HOME':str(work),'TMPDIR':str(work)}
+    args=[sys.executable,'-s','-E','-B',BUILDER,work,closure]
+    with tempfile.TemporaryFile(dir=work.parent) as out, subprocess.Popen(args,env=env,cwd=work,
+            start_new_session=True,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.DEVNULL) as child:
+        def stop_group():
+            try:
+                os.killpg(child.pid,signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        try:
+            status=child.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            stop_group()
+            child.wait()
+            raise Hold('bundle-reconstruction-timed-out') from None
+        if status != 0:
+            stop_group()
+        require(out.tell()<=8192,'bundle-reconstruction-receipt-mismatch')
+        out.seek(0)
+        return status,out.read(8193)
+
+
+def reconstruct_bundle(scratch, dest, pins, intent, deadline):
+    with tempfile.TemporaryDirectory(prefix='reconstruct-',dir=scratch) as folder:
+        work=Path(folder).resolve()
+        status,raw=run_builder(work,intent['buildClosureSha256'],min(RECONSTRUCT_SECONDS,setup_remaining(intent,deadline)))
+        try:
+            summary=decode(raw)
+        except (ValueError,Hold):
+            raise Hold('bundle-reconstruction-receipt-mismatch' if status==0 else 'bundle-reconstruction-refused') from None
+        if status != 0:
+            if (isinstance(summary,dict) and set(summary)=={'failure'} and isinstance(summary['failure'],str)
+                    and BUILD_HTTP_FAILURE.fullmatch(summary['failure'])):
+                raise ReconstructionDownloadFailure(summary['failure'])
+            raise Hold('bundle-reconstruction-refused')
+        require(isinstance(summary,dict) and summary.get('buildOnly') is True and summary.get('zippedBundleUploaded') is False
+                and summary.get('rehearsalAttempted') is False and summary.get('releaseAcceptance') is False
+                and type(summary.get('generatedFilesVerified')) is int and summary['generatedFilesVerified']==75
+                and summary.get('bundleSha256')==pins['bundleSha256'] and type(summary.get('bundleBytes')) is int
+                and summary['bundleBytes']==pins['bundleBytes'] and summary.get('nativePlanSha256')==pins['planSha256']
+                and summary.get('nativeImportSha256')==pins['nativeImportSha256']
+                and summary.get('diagnosticImageManifestDigest')==pins['manifestDigest']
+                and summary.get('diagnosticImageConfigDigest')==pins['configDigest'], 'bundle-reconstruction-receipt-mismatch')
+        setup_remaining(intent,deadline)
+        unpack_bundle(read_private(work/BUNDLE_NAME,MAX_ZIP),pins,dest)
+    # All compiler/tool/cache/base/bundle-zip paths from reconstruction are gone
+    # before we stage any runtime helper. Only the verified extracted bundle stays.
 
 
 def run_cmd(args, env, wait, *, capture=False):
@@ -304,10 +363,10 @@ def components(folder, bundle, intent):
     return {'docker':docker,'k3d':folder/'k3d','kubectl':kubectl}, pins
 
 
-def prepare_helpers(paths, pins, env):
+def prepare_helpers(paths, pins, env, *, remaining):
     docker = paths['docker']
     def invoke(*args, output=False, bound=50):
-        cmd = run_cmd([docker,*args], env, bound, capture=output)
+        cmd = run_cmd([docker,*args], env, min(bound,remaining()), capture=output)
         require(cmd.returncode == 0, 'isolated-helper-command-failed')
         return cmd.stdout
     def non_images():
@@ -458,16 +517,23 @@ def launch_rehearsal(gh, scratch, out, env, pins):
     require_native_runner()
     out.mkdir(mode=0o700)
     stage = 'verify-protected-environment-review'
-    receipt = {'schemaVersion':1, 'scope':SCOPE, 'releaseAcceptance':False, 'timedWorkload':False, 'rehearsalAttempted':False,
+    deadline=time.monotonic()+SETUP_SECONDS
+    receipt = {'schemaVersion':2, 'scope':SCOPE, 'releaseAcceptance':False, 'timedWorkload':False, 'rehearsalAttempted':False,
                'outcome':'inconclusive','planSha256':intent['planSha256'],'runId':env['GITHUB_RUN_ID'],'attempt':1,
-               'artifactId':intent['artifactId'],'workflowRevision':intent['workflowRevision'],'runnerImageVersion':intent['runnerImageVersion']}
+               'bundleTransport':'same-vm-reconstruction','bundleReconstructed':False,'bundleSha256':intent['bundleSha256'],
+               'buildClosureSha256':intent['buildClosureSha256'],'workflowRevision':intent['workflowRevision'],
+               'runnerImageVersion':intent['runnerImageVersion']}
     try:
         require_setup_approval(gh,env['GITHUB_RUN_ID'],intent)
         receipt['environmentApprovalVerified']=True
-        stage='verified-artifact-download'
+        stage='reconstruct-exact-bundle-in-private-scratch'
+        require(shutil.disk_usage(scratch).free >= 10*1024**3, 'insufficient-private-disk-capacity')
+        setup_remaining(intent,deadline)
         bundle=scratch/'bundle'
-        unpack_artifact(gh.download_artifact(intent), pins, bundle)
+        reconstruct_bundle(scratch,bundle,pins,intent,deadline)
+        receipt['bundleReconstructed']=True
         stage = 'pinned-native-tools-and-helper-cache'
+        setup_remaining(intent,deadline)
         require(shutil.disk_usage(scratch).free >= 10*1024**3, 'insufficient-private-disk-capacity')
         with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
             listener.bind(('127.0.0.1',39639))
@@ -478,20 +544,22 @@ def launch_rehearsal(gh, scratch, out, env, pins):
         write(kube,b'')
         clean={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C','HOME':str(scratch/'home'), 'TMPDIR':str(scratch/'tmp'),
                'DOCKER_CONFIG':str(scratch/'docker'),'DOCKER_HOST':'unix:///var/run/docker.sock','KUBECONFIG':str(kube)}
-        require(issue_time() < time_utc(intent['setupExpiresAt']), 'setup-intent-expired-before-cache-staging')
-        prepare_helpers(paths,tool_pins,clean)
+        setup_remaining(intent,deadline)
+        prepare_helpers(paths,tool_pins,clean,remaining=lambda: setup_remaining(intent,deadline))
         stage = 'same-vm-read-only-preflight'
+        setup_remaining(intent,deadline)
         run=scratch/'native-run'
         cmd=[sys.executable,'-s','-E','-B',bundle/'launch.py','--run-root',run]
         for n,p in paths.items():
             cmd.extend(['--'+n,p])
-        require(run_cmd([*cmd,'--native-preflight'],clean,80).returncode == 0,'native-preflight-refused')
+        require(run_cmd([*cmd,'--native-preflight'],clean,min(80,setup_remaining(intent,deadline))).returncode == 0,'native-preflight-refused')
         raw = read_private(run/'native-preflight.json',8192)
         v = native_proof(raw,intent['planSha256'],tool_pins,intent)
         require(json_bytes(v) == raw, 'native-preflight-retained-bytes-differ')
         write(out/'native-preflight.json',raw)
         same_vm_sha=digest(raw)
         receipt['nativePreflightSha256']=same_vm_sha
+        setup_remaining(intent,deadline)
         if intent['mode']=='preflight-only':
             receipt['outcome']='preflight-only'
             return 0
@@ -538,6 +606,8 @@ def launch_rehearsal(gh, scratch, out, env, pins):
     except (Hold,OSError,ValueError,KeyError,TypeError,AttributeError,RecursionError,zipfile.BadZipFile,subprocess.SubprocessError) as err:
         if isinstance(err,Hold) and str(err) in SAFE_HOST_FAILURES:
             receipt['hostFailure']=str(err)
+        if isinstance(err,ReconstructionDownloadFailure):
+            receipt['reconstructionDownloadFailure']=err.diagnostic
         print('Hosted rehearsal withheld or incomplete at stage '+stage+'; no retry.',file=sys.stderr)
         return 1
     finally:
