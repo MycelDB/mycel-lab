@@ -8,6 +8,7 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
+- Added bounded, read-only graph commit evidence to live `k3d-cluster-validation` runs. Exact committed events distinguish known effects from unknown outcomes without changing client retries, acknowledgements, or the release gate (#145).
 - Added the report-only `semantic-search-scaling` benchmark. It independently grows the indexed corpus and the graph with a fixed index, emits Markdown/JSON latency and throughput reports, and compares independent repetitions without a performance threshold (#138).
 - Added `k3d-graph-usage-upgrade`, a three-member Raft gate for `graph.logical_bytes`: writes before backfill, fail-closed usage reads, exact domain and space totals after reconciliation, and update/delete/restart coverage with separate physical diagnostics (#133).
 - Added machine-readable release lifecycle and one-shot approval controls to release execution bundles, protected workflow bundle construction, and coordinated release-manifest documentation so pre-candidate qualification, candidate acceptance, risk acceptance, and publication remain distinct (MycelDB/mycel#286).

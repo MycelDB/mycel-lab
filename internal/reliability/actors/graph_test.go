@@ -244,7 +244,7 @@ func TestGraphCommitRetriesCommittedResponseLossWithSameIdentity(t *testing.T) {
 func TestGraphCommitExhaustionRecordsUnresolvedTransaction(t *testing.T) {
 	profile := testGraphProfile()
 	profile.Retry = RetryProfile{MaxAttempts: 2, RetryOn: []string{"unavailable"}}
-	recorder := &actorRecorder{}
+	recorder := &commitObservingRecorder{}
 	actor := &GraphActor{ID: "graph-writers-1", GroupName: "graph-writers", Profile: profile, Recorder: recorder}
 	client := &ambiguousCommitGraphClient{exhaust: true}
 	tx := oracle.Transaction{Sequence: 211, Operations: []oracle.Operation{{Type: oracle.OperationCreateNode, NodeID: "node-211", Label: "Note"}}}
@@ -255,6 +255,19 @@ func TestGraphCommitExhaustionRecordsUnresolvedTransaction(t *testing.T) {
 	if recorder.unresolved != 1 || client.createNodeCalls != 1 || client.commitCalls != 2 {
 		t.Fatalf("unresolved=%d creates=%d commits=%d, want 1, 1, 2", recorder.unresolved, client.createNodeCalls, client.commitCalls)
 	}
+	if len(recorder.targets) != 1 || recorder.targets[0].transactionID != "tx-210" || recorder.targets[0].operationID != "op-210" ||
+		recorder.targets[0].spaceID != "space-1" || recorder.targets[0].domainID != "domain-1" {
+		t.Fatal("missing the original commit identity")
+	}
+}
+
+type commitObservingRecorder struct {
+	actorRecorder
+	targets []AmbiguousGraphCommit
+}
+
+func (r *commitObservingRecorder) RecordAmbiguousGraphCommit(target AmbiguousGraphCommit) {
+	r.targets = append(r.targets, target)
 }
 
 func TestGraphCommitRetryFailsClosedForUnconfiguredError(t *testing.T) {
@@ -353,7 +366,7 @@ func (c *ambiguousCommitGraphClient) BeginIdempotentReadWriteTransaction(_ conte
 	c.beginCalls++
 	c.idempotencyKey = key
 	return &mycel.IdempotentTransaction{
-		Transaction: &clientv1.GraphTransaction{TransactionId: "tx-210"},
+		Transaction: &clientv1.GraphTransaction{TransactionId: "tx-210", OperationId: "op-210"},
 		CommitOptions: mycel.CommitTransactionOptions{
 			IdempotencyKey: key,
 			SpaceID:        spaceID,
