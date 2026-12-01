@@ -25,6 +25,34 @@ func TestCanonicalSemanticScenariosPinV0214ForManifestAndCompose(t *testing.T) {
 	}
 }
 
+func TestSemanticRecoveryDeletionAssertionsExcludeUnrelatedLowScoreResults(t *testing.T) {
+	name := "compose-semantic-graph-recovery"
+	path := filepath.Join("..", "..", "..", "tests", "reliability", "scenarios", name, name+".yaml")
+	scenario, err := ResolveScenarioFile(path, ResolveOptions{ProviderDryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertions := 0
+	for _, phase := range scenario.Phases {
+		for _, event := range phase.Events {
+			if event.Type != "semantic-search-assert" || event.Target["expectedResultCount"] != 0 {
+				continue
+			}
+			if event.Target["query"] != "axis-delete" {
+				continue
+			}
+			minimum, ok := event.Target["minimumScore"].(float64)
+			if !ok || minimum < 0.99 {
+				t.Fatalf("deletion assertion in phase %s has minimumScore=%v", phase.Name, event.Target["minimumScore"])
+			}
+			assertions++
+		}
+	}
+	if assertions != 2 {
+		t.Fatalf("bounded deletion assertions = %d, want 2", assertions)
+	}
+}
+
 func TestPendingRestartScenarioCannotReconstructMissingWorkAfterRestart(t *testing.T) {
 	name := "compose-semantic-pending-restart"
 	path := filepath.Join("..", "..", "..", "tests", "reliability", "scenarios", name, name+".yaml")
