@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "phase": 2,
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "domainRevision": {
+    "consistencyDomainId": "00000000-0000-0000-0000-000000000002",
+    "revision": "18446744073709551615",
+    "raftIndex": null
+  },
+  "readContexts": [
+    { "selector": "latest" },
+    { "selector": "exactRevision", "revision": "41" },
+    { "selector": "minimumRevision", "revision": "40" },
+    { "selector": "readOnlyTransactionId", "transactionId": "tx-read-1" }
+  ],
+  "stableFieldIdentity": {
+    "fieldId": "dcf4bd8f-c2e7-5eb2-a70e-98013730dba6",
+    "currentName": "headline",
+    "previousNames": ["title"],
+    "identityPreserved": true
+  },
+  "pinnedMvcc": {
+    "revision": "41",
+    "entityRevision": "39",
+    "dataRevision": "40",
+    "ordinaryDeleteVisibleBeforeDelete": true,
+    "ordinaryDeleteVisibleAtDelete": false
+  },
+  "dependencyInvalidation": {
+    "source": "node/source/property/title",
+    "targets": ["node/summary/payload/text", "node/search-document/meta/document"],
+    "transitive": true,
+    "atomicWithSourceCommit": true
+  },
+  "securityEvidence": {
+    "authorizationRevision": "opaque-authenticated-bytes",
+    "clientMayParse": false,
+    "clientMayOrder": false
+  },
+  "securityOverlay": {
+    "invalidationOverridesPinnedSnapshots": true,
+    "erasureOverridesPinnedSnapshots": true,
+    "erasureMayBeCleared": false,
+    "derivedRepresentationsBecomeInvalid": true,
+    "revisionApplyIsReplayStable": true
+  },
+  "retention": {
+    "readOnlySnapshotLeaseSeconds": 120,
+    "expiredReason": "SNAPSHOT_EXPIRED",
+    "retryDisposition": "RETRY_DISPOSITION_NEW_IDENTITY"
+  },
+  "transactionLocalRetrieval": {
+    "code": "FAILED_PRECONDITION",
+    "domain": "myceldb.io",
+    "reason": "TRANSACTION_LOCAL_RETRIEVAL_UNSUPPORTED",
+    "retryDisposition": "RETRY_DISPOSITION_AFTER_STATE_CHANGE",
+    "mustPrecede": ["index", "provider", "budget", "mutation"]
+  },
+  "forbiddenServices": ["DerivedDataService", "RetrievalService"]
+}
