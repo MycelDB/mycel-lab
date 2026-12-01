@@ -1606,7 +1606,7 @@ func captureImageProvenance(ctx context.Context, runner executil.Runner, imageID
 	provenance.Source = allowlistedDiagnosticValue(labels["org.opencontainers.image.source"], "https://github.com/MycelDB/mycel", "https://github.com/MycelDB/mycel-lab")
 	provenance.Dirty = allowlistedDiagnosticValue(labels["io.myceldb.source.dirty"], "true", "false")
 	provenance.ContextDigest = safeSHA256(labels["io.myceldb.build.context-digest"])
-	provenance.BuildCommand = allowlistedDiagnosticValue(labels["io.myceldb.build.command"], "docker-buildx-local-linux-amd64", "docker-buildx-local-linux-arm64", "docker-buildx-local-linux-arm64-emulator", "github-actions-buildx-multiarch")
+	provenance.BuildCommand = allowlistedDiagnosticValue(labels["io.myceldb.build.command"], "docker-buildx-local-linux-amd64", "docker-buildx-local-linux-arm64", "docker-buildx-local-linux-arm64-emulator", "docker-buildx-local-multiarch", "github-actions-buildx-multiarch")
 	if provenance.Revision == "" || provenance.Source == "" || provenance.Dirty == "" || provenance.ContextDigest == "" || provenance.BuildCommand == "" {
 		provenance.CaptureStatus = "incomplete"
 	}
@@ -1827,7 +1827,7 @@ func runningImageResolutionStatus(commandErr error, expectedInstances, observedI
 
 func validImageProvenance(provenance imageSourceProvenance, expectedSource string) bool {
 	switch provenance.BuildCommand {
-	case "docker-buildx-local-linux-amd64", "docker-buildx-local-linux-arm64", "docker-buildx-local-linux-arm64-emulator", "github-actions-buildx-multiarch":
+	case "docker-buildx-local-linux-amd64", "docker-buildx-local-linux-arm64", "docker-buildx-local-linux-arm64-emulator", "docker-buildx-local-multiarch", "github-actions-buildx-multiarch":
 	default:
 		return false
 	}
