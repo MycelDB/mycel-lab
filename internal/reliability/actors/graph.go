@@ -579,6 +579,7 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 				observer.RecordAmbiguousGraphCommit(AmbiguousGraphCommit{
 					actorID: a.ID, spaceID: idempotentTx.CommitOptions.SpaceID, domainID: idempotentTx.CommitOptions.DomainID,
 					transactionID: graphTx, operationID: idempotentTx.Transaction.GetOperationId(),
+					principalID: assignment.PrincipalID, idempotencyKey: idempotentTx.CommitOptions.IdempotencyKey, ingressAddr: assignment.DaemonAddr,
 					commitMS: time.Since(commitStarted).Milliseconds(), budgetAtCommitMS: budgetMS,
 				})
 			}
