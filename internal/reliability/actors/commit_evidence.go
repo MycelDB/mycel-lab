@@ -22,6 +22,7 @@ const (
 // read. It is deliberately separate from actor events and never serialized.
 type AmbiguousGraphCommit struct {
 	actorID, spaceID, domainID, transactionID, operationID string
+	principalID, idempotencyKey, ingressAddr               string // Outcome probe only.
 	commitMS, budgetAtCommitMS                             int64
 }
 
@@ -39,6 +40,12 @@ type GraphCommitEvidence struct {
 }
 
 func (e *GraphCommitEvidence) Record(target AmbiguousGraphCommit) {
+	// The existing change-stream scan does not need the key or login identity.
+	target.principalID, target.idempotencyKey, target.ingressAddr = "", "", ""
+	e.record(target)
+}
+
+func (e *GraphCommitEvidence) record(target AmbiguousGraphCommit) {
 	if e == nil {
 		return
 	}
@@ -78,18 +85,7 @@ func (e *GraphCommitEvidence) Probe(ctx context.Context, scopes map[string]provi
 func (e *GraphCommitEvidence) probe(ctx context.Context, scopes map[string]provision.ActorAssignment, endpoints []string,
 	read func(context.Context, provision.ActorAssignment, AmbiguousGraphCommit) string,
 ) (GraphCommitEvidenceReport, bool) {
-	if e == nil {
-		return GraphCommitEvidenceReport{}, false
-	}
-	e.mu.Lock()
-	if e.sealed {
-		e.mu.Unlock()
-		return GraphCommitEvidenceReport{}, false
-	}
-	e.sealed = true
-	targets, omitted := e.targets, e.omitted
-	e.targets = nil
-	e.mu.Unlock()
+	targets, omitted, _ := e.drain()
 	if len(targets) == 0 {
 		return GraphCommitEvidenceReport{}, false
 	}
@@ -128,6 +124,21 @@ func (e *GraphCommitEvidence) probe(ctx context.Context, scopes map[string]provi
 		report.Checks = append(report.Checks, check)
 	}
 	return report, true
+}
+
+func (e *GraphCommitEvidence) drain() ([]AmbiguousGraphCommit, int, bool) {
+	if e == nil {
+		return nil, 0, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.sealed {
+		return nil, 0, false
+	}
+	e.sealed = true
+	targets, omitted := e.targets, e.omitted
+	e.targets = nil
+	return targets, omitted, true
 }
 
 func readGraphCommitEvidence(ctx context.Context, assignment provision.ActorAssignment, target AmbiguousGraphCommit) string {
