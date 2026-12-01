@@ -50,6 +50,32 @@ func TestSemanticRefactoringPhase0BaselineManifest(t *testing.T) {
 	}
 }
 
+func TestSemanticRefactoringPhase0OperationalDryRunManifest(t *testing.T) {
+	root := semanticRefactoringBaselineRoot(t)
+	schema := compileSemanticSchema(t, filepath.Join(root, "semantic-refactoring-phase-0-operational-dry-run-v1.schema.json"))
+	instance := readJSONValue(t, filepath.Join(root, "semantic-refactoring-phase-0-operational-dry-run-v1.json"))
+	if err := schema.Validate(instance); err != nil {
+		t.Fatalf("validate operational dry-run baseline: %v", err)
+	}
+	manifest := instance.(map[string]any)
+	if manifest["qualification"] != false || manifest["environmentMutated"] != false || manifest["daemonStarted"] != false {
+		t.Fatal("operational dry-run must not claim execution or qualification")
+	}
+	scenarios := manifest["scenarios"].([]any)
+	if len(scenarios) != 10 {
+		t.Fatalf("operational dry-run scenarios = %d, want 10", len(scenarios))
+	}
+	seen := make(map[string]bool, len(scenarios))
+	for _, raw := range scenarios {
+		scenario := raw.(map[string]any)
+		name := scenario["scenario"].(string)
+		if seen[name] {
+			t.Fatalf("duplicate operational dry-run scenario %q", name)
+		}
+		seen[name] = true
+	}
+}
+
 func TestSemanticRefactoringPhase0BaselineRejectsFloatingOrDirtySources(t *testing.T) {
 	root := semanticRefactoringBaselineRoot(t)
 	schema := compileSemanticSchema(t, filepath.Join(root, "semantic-refactoring-phase-0-v1.schema.json"))

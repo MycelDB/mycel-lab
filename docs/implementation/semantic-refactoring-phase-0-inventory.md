@@ -7,8 +7,11 @@ This inventory supports Technical Design Baseline 2.0. It records reusable
 harness machinery and legacy semantic ownership; it does not transfer acceptance
 from an earlier daemon/API contract to the replacement retrieval architecture.
 The machine-readable source and validation baseline is
-`tests/reliability/baselines/semantic-refactoring-phase-0-v1.json`. The target
-runner, dataset, protocol and release-gate contract is
+`tests/reliability/baselines/semantic-refactoring-phase-0-v1.json`. Operational
+restart, disruption, scaling and backup/restore suites have also been resolved
+without environment mutation in
+`tests/reliability/baselines/semantic-refactoring-phase-0-operational-dry-run-v1.json`.
+The target runner, dataset, protocol and release-gate contract is
 `tests/reliability/benchmarks/semantic-refactoring-qualification-v1.json`.
 
 ## Current harness ownership
