@@ -1,0 +1,148 @@
+{
+  "$schema": "./semantic-refactoring-phase-0-v1.schema.json",
+  "apiVersion": "myceldb.io/semantic-refactoring-baseline/v1",
+  "kind": "SemanticRefactoringBaseline",
+  "metadata": {
+    "name": "semantic-refactoring-phase-0-source-baseline",
+    "capturedAt": "2026-12-01T14:43:22Z",
+    "branch": "refactor_semantic",
+    "designBaseline": "2.0"
+  },
+  "environment": {
+    "os": "macOS 15.6.1 (24G90), Darwin 24.6.0",
+    "architecture": "arm64",
+    "cpu": "Apple M4 Max",
+    "memoryBytes": 68719476736,
+    "toolchains": {
+      "go": "go1.26.5 darwin/arm64",
+      "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+      "cargo": "cargo 1.97.0 (c980f4866 2026-06-30)",
+      "node": "v22.19.0",
+      "npm": "10.9.3",
+      "buf": "1.71.0"
+    }
+  },
+  "sources": [
+    {
+      "repository": "MycelDB/mycel-api",
+      "path": "../mycel-api",
+      "branch": "refactor_semantic",
+      "revision": "538a0808fd1b3ecae505ded84aa6e1ceb53d0c35",
+      "tree": "c1cdedc4d333f57536e70d36d86f8eba704c24b4",
+      "dirty": false
+    },
+    {
+      "repository": "MycelDB/mycel",
+      "path": "../mycel",
+      "branch": "refactor_semantic",
+      "revision": "c80ef201c5d15d6881dcd4b3886556a5b116347b",
+      "tree": "7ff3b7dfcb39cef8f46c83ed93d3169c8ba34b77",
+      "dirty": false
+    },
+    {
+      "repository": "MycelDB/mycel-go-sdk",
+      "path": "../mycel-go-sdk",
+      "branch": "refactor_semantic",
+      "revision": "5d022e6b80f5e8a673daaddc14325128ff120deb",
+      "tree": "bedbeebf1792b3b59f36be59f07acc901982599e",
+      "dirty": false
+    },
+    {
+      "repository": "MycelDB/mycel-rust-sdk",
+      "path": "../mycel-rust-sdk",
+      "branch": "refactor_semantic",
+      "revision": "67f202d27198e3f5b0d2e5e75a0bce78dbb21e63",
+      "tree": "3043dd3ee95207617bfbba6c9b1fcba29d4018f0",
+      "dirty": false
+    },
+    {
+      "repository": "MycelDB/mycel-console",
+      "path": "../mycel-console",
+      "branch": "refactor_semantic",
+      "revision": "ee12ff98872472765282a68e82fecc64a25f30bd",
+      "tree": "0572b6ba3ce351100596c27620459088c2fcac50",
+      "dirty": false
+    },
+    {
+      "repository": "MycelDB/mycel-lab",
+      "path": ".",
+      "branch": "refactor_semantic",
+      "revision": "5710bb13daa4024d9a1ceb8d91829127678b4167",
+      "tree": "67ea9189f7e62723c790dec7d3f4047429e19668",
+      "dirty": false
+    }
+  ],
+  "contracts": {
+    "apiLine": "0.26",
+    "daemonApiLine": "0.26",
+    "consoleRelease": "v0.26.0",
+    "rustSdkRelease": "v0.26.0",
+    "labGoSdkModule": "v0.25.0",
+    "generationApiRevision": "538a0808fd1b3ecae505ded84aa6e1ceb53d0c35",
+    "rustApiSubmoduleRevision": "713d2f9c35c2c11af7c3fa95873d57760eb32202"
+  },
+  "datasets": [
+    {
+      "name": "legacy-semantic-minimal-corpus-v1alpha1",
+      "path": "tests/reliability/testdata/semantic/v1alpha1/examples/minimal-corpus.json",
+      "sha256": "fd1ea762709557e67b473cc22f78dea6ffee4eb39b26daf0804526307cecf288",
+      "classification": "legacy-baseline"
+    },
+    {
+      "name": "legacy-semantic-token-basis-goldens-v1",
+      "path": "tests/reliability/testdata/semantic/v1alpha1/fixtures/token-basis-v1-goldens.json",
+      "sha256": "72407cff5663eb76e1e848d66b684118a5520ecad80047d12e448ad8c77e1e47",
+      "classification": "legacy-baseline"
+    }
+  ],
+  "images": [],
+  "validation": [
+    {
+      "repository": "MycelDB/mycel-api",
+      "command": "make test",
+      "result": "passed",
+      "notes": ["buf lint and format checks passed"]
+    },
+    {
+      "repository": "MycelDB/mycel",
+      "command": "GOWORK=off make test",
+      "result": "passed",
+      "notes": ["one initial semantic Raft no-leader failure passed on isolated and complete rerun"]
+    },
+    {
+      "repository": "MycelDB/mycel-go-sdk",
+      "command": "GOWORK=off MYCEL_API_ROOT=../mycel-api make test",
+      "result": "passed",
+      "notes": ["bindings were regenerated from the pinned API revision before the test"]
+    },
+    {
+      "repository": "MycelDB/mycel-rust-sdk",
+      "command": "MYCEL_API_ROOT=<absolute-mycel-api-path> make generate && make ci",
+      "result": "passed",
+      "notes": ["bindings were regenerated from the pinned API revision before CI"]
+    },
+    {
+      "repository": "MycelDB/mycel-console",
+      "command": "npm ci && npm run validate:mycel-compatibility && npm test -- --runInBand && npm run build && cargo test --manifest-path src-tauri/Cargo.toml",
+      "result": "passed",
+      "notes": ["85 Jest suites and 508 tests passed", "49 Tauri tests passed", "npm audit reported 23 dependency vulnerabilities", "Vite reported oversized production chunks"]
+    },
+    {
+      "repository": "MycelDB/mycel-lab",
+      "command": "GOWORK=off make test build check-docs check-workflows",
+      "result": "passed",
+      "notes": ["workflow policy and 36 workflow script tests passed"]
+    }
+  ],
+  "destructiveQualification": {
+    "status": "not-run",
+    "reason": "Phase 0 source baseline does not authorize destructive Compose or k3d execution; exact image digests and explicit operator approval are still required."
+  },
+  "knownDrift": [
+    "Mycel Lab still pins github.com/myceldb/mycel-go-sdk v0.25.0 rather than the source-aligned refactor branch.",
+    "The Rust SDK API submodule remains at 713d2f9c35c2c11af7c3fa95873d57760eb32202; generated bindings were refreshed from the external pinned API revision.",
+    "Mycel Console compatibility metadata still describes the v0.26 line and records an older source_revision than the pinned Console source.",
+    "Runtime compatibility discovery, target capability registry and target semantic-refactoring error registry are not implemented yet.",
+    "Target exact-vector, BM25F, GQL SEARCH and weighted-RRF reference datasets are not present yet; listed datasets are legacy baseline inputs only."
+  ]
+}
