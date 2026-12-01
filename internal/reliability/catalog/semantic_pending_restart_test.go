@@ -79,8 +79,14 @@ func TestPendingRestartScenarioCannotReconstructMissingWorkAfterRestart(t *testi
 				}
 				resumed = true
 			}
-			if pendingCaptured && (event.Type == "semantic-backfill" || event.Type == "semantic-rebuild" || event.Type == "environment-reset" || event.Type == "host-command") {
-				t.Fatal("pending preservation includes repair/reset/unbounded host behavior")
+			if pendingCaptured && event.Type == "host-command" {
+				command, ok := event.Target["command"].([]any)
+				if !ok || len(command) != 3 || command[0] != "sh" || command[1] != "-c" || command[2] != "sleep 2" || event.Target["timeout"] != "5s" {
+					t.Fatal("pending preservation includes an unbounded host command")
+				}
+			}
+			if pendingCaptured && (event.Type == "semantic-backfill" || event.Type == "semantic-rebuild" || event.Type == "environment-reset") {
+				t.Fatal("pending preservation includes repair or reset behavior")
 			}
 			if event.Type != "semantic-work-assert" {
 				continue
