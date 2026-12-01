@@ -1,0 +1,91 @@
+{
+  "acknowledgedTransactions": 35,
+  "assertionsOk": true,
+  "expectedCounts": {
+    "edges": 91,
+    "nodes": 200
+  },
+  "expectedCountsByActor": {
+    "graph-writers-0": {
+      "edges": 39,
+      "nodes": 84
+    },
+    "graph-writers-1": {
+      "edges": 33,
+      "nodes": 71
+    },
+    "graph-writers-2": {
+      "edges": 19,
+      "nodes": 45
+    }
+  },
+  "failedReads": 21,
+  "failedWrites": 0,
+  "liveChecks": [
+    {
+      "actorId": "graph-writers-0",
+      "actual": {
+        "edges": 39,
+        "nodes": 84
+      },
+      "daemonAddr": "127.0.0.1:19091",
+      "domainId": "63b34d63-661c-4c1c-954e-4525e154c62a",
+      "expected": {
+        "edges": 39,
+        "nodes": 84
+      },
+      "ok": true,
+      "possibleUnresolved": {
+        "edges": 0,
+        "nodes": 0
+      },
+      "spaceId": "8970abaf-08d3-49da-a719-5948e2063f68"
+    },
+    {
+      "actorId": "graph-writers-1",
+      "actual": {
+        "edges": 33,
+        "nodes": 71
+      },
+      "daemonAddr": "127.0.0.1:19092",
+      "domainId": "63405742-86c7-40d1-95b3-a3cfbc2771d2",
+      "expected": {
+        "edges": 33,
+        "nodes": 71
+      },
+      "ok": true,
+      "possibleUnresolved": {
+        "edges": 0,
+        "nodes": 0
+      },
+      "spaceId": "05b5bb2e-65b3-4818-bf7c-47520f7ab968"
+    },
+    {
+      "actorId": "graph-writers-2",
+      "actual": {
+        "edges": 19,
+        "nodes": 45
+      },
+      "daemonAddr": "127.0.0.1:19093",
+      "domainId": "7a57552b-ae55-4bc2-84e9-4938844087ce",
+      "expected": {
+        "edges": 19,
+        "nodes": 45
+      },
+      "ok": true,
+      "possibleUnresolved": {
+        "edges": 0,
+        "nodes": 0
+      },
+      "spaceId": "4df9eb78-dd2a-435d-bacf-7133948fede6"
+    }
+  ],
+  "ok": false,
+  "readChecks": 39,
+  "requiredAssertions": {
+    "requireConvergedCounts": true,
+    "requireNoAcknowledgedGraphTransactionLoss": true,
+    "requireNoUnresolvedGraphCommits": true
+  },
+  "unresolvedGraphCommits": 0
+}

@@ -1,0 +1,32 @@
+{
+  "artifactRoot": "artifacts/phase0-operational/compose-restart-rerun/compose-cluster-validation-20261201-164320",
+  "dryRun": false,
+  "finishedAt": "2026-12-01T16:43:54.382586Z",
+  "phases": [
+    {
+      "duration": 2000000000,
+      "finishedAt": "2026-12-01T16:43:46.367781Z",
+      "name": "bootstrap-and-write",
+      "startedAt": "2026-12-01T16:43:44.359405Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000000,
+      "finishedAt": "2026-12-01T16:43:49.713111Z",
+      "name": "rolling-restart",
+      "startedAt": "2026-12-01T16:43:46.367838Z",
+      "status": "passed"
+    },
+    {
+      "duration": 2000000000,
+      "finishedAt": "2026-12-01T16:43:51.721251Z",
+      "name": "post-restart-validation",
+      "startedAt": "2026-12-01T16:43:49.713223Z",
+      "status": "passed"
+    }
+  ],
+  "runId": "compose-cluster-validation-20261201-164320",
+  "scenarioName": "compose-cluster-validation",
+  "startedAt": "2026-12-01T16:43:20.470195Z",
+  "status": "passed"
+}

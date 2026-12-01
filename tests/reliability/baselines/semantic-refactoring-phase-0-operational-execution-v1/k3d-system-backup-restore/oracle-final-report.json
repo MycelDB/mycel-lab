@@ -1,0 +1,45 @@
+{
+  "acknowledgedTransactions": 0,
+  "assertionsOk": true,
+  "expectedCounts": {
+    "edges": 1,
+    "nodes": 3
+  },
+  "expectedCountsByActor": {
+    "system-backup-writers-0": {
+      "edges": 1,
+      "nodes": 3
+    }
+  },
+  "failedReads": 0,
+  "failedWrites": 0,
+  "liveChecks": [
+    {
+      "actorId": "system-backup-writers-0",
+      "actual": {
+        "edges": 1,
+        "nodes": 3
+      },
+      "daemonAddr": "127.0.0.1:29191",
+      "domainId": "637cd201-042d-4f13-8a6d-a1e45bc73a86",
+      "expected": {
+        "edges": 1,
+        "nodes": 3
+      },
+      "ok": true,
+      "possibleUnresolved": {
+        "edges": 0,
+        "nodes": 0
+      },
+      "spaceId": "e3d59bab-910d-4bd6-9bdc-20479403b5e0"
+    }
+  ],
+  "ok": true,
+  "readChecks": 0,
+  "requiredAssertions": {
+    "requireConvergedCounts": false,
+    "requireNoAcknowledgedGraphTransactionLoss": true,
+    "requireNoUnresolvedGraphCommits": true
+  },
+  "unresolvedGraphCommits": 0
+}

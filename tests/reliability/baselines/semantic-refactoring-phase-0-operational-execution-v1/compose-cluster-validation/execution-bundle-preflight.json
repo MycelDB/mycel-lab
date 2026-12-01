@@ -1,0 +1,136 @@
+{
+  "apiVersion": "myceldb.io/release-execution-bundle/v1",
+  "approval": {
+    "consumption": "one-shot",
+    "externalApprovalId": "operator-chat-phase0-20261201",
+    "reason": "Authorized destructive Phase 0 Compose/k3d qualification with temporary local registry/images and cleanup.",
+    "requiredScopes": [
+      "credential-free-qualification"
+    ]
+  },
+  "bundleName": "release-execution-phase0-semantic",
+  "bundlePath": "/Users/martinbeauvais/Projects/knotbase/Knotbase/myceldb/mycel-semantic/phase0-cluster-release-bundle.yaml",
+  "bundleSHA256": "c24acaf5a84943eaf021e51552e49b4b1ccd450f5c34c85a979d4f8fd2b824f5",
+  "candidateId": "phase0-semantic",
+  "checkedAt": "2026-12-01T16:43:20.526649Z",
+  "kind": "ReleaseExecutionBundlePreflight",
+  "lifecycle": {
+    "candidateNumbering": "unnumbered",
+    "phase": "qualification"
+  },
+  "ok": true,
+  "resolvedImages": [
+    {
+      "indexDigest": "sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "name": "daemon",
+      "platforms": [
+        {
+          "architecture": "amd64",
+          "configDigest": "sha256:e70d8883748f040d4d7a3910610d84722d2c78d494672d936cd183286a1c6fe8",
+          "labels": {
+            "io.myceldb.build.command": "docker-buildx-local-multiarch",
+            "io.myceldb.build.context-digest": "d6d8dd18cc8a230194a2a0b88e88f04b07eb147c723297b750b0620e52172a3d",
+            "io.myceldb.source.dirty": "false",
+            "org.opencontainers.image.revision": "ec64877ab1bf54aa36a3080dc95d9223a822cb12",
+            "org.opencontainers.image.source": "https://github.com/MycelDB/mycel"
+          },
+          "manifestDigest": "sha256:1869836207a8f79921e3eeb7cbc6d6d3af2af2ed68cd26097b906df06ee4d569",
+          "os": "linux"
+        },
+        {
+          "architecture": "arm64",
+          "configDigest": "sha256:a3dc946a01ab65643d726e074eb46696605fd1ffef1c56501ba8c908381e6fde",
+          "labels": {
+            "io.myceldb.build.command": "docker-buildx-local-multiarch",
+            "io.myceldb.build.context-digest": "d6d8dd18cc8a230194a2a0b88e88f04b07eb147c723297b750b0620e52172a3d",
+            "io.myceldb.source.dirty": "false",
+            "org.opencontainers.image.revision": "ec64877ab1bf54aa36a3080dc95d9223a822cb12",
+            "org.opencontainers.image.source": "https://github.com/MycelDB/mycel"
+          },
+          "manifestDigest": "sha256:b4663f8e97f9459ede04fa5e3a760d6984d56dfaabf1f7a2db2116550ae3dd0f",
+          "os": "linux"
+        }
+      ],
+      "reference": "localhost:5001/mycel@sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "sideManifests": [
+        "sha256:8fc86214cdf9cb7b468ca2b611720bf40074a28de30decaf8acd25f73cba4480",
+        "sha256:9dc65f3faae372a8a1e5dcbf1480521a3d4c9c69169cbc01808461109adc7f85"
+      ]
+    },
+    {
+      "indexDigest": "sha256:f33b406adb70891f722e0465ec085056b036f8f5494e4eff33317a9612cf24ff",
+      "name": "minio",
+      "platforms": [
+        {
+          "architecture": "amd64",
+          "configDigest": "sha256:9fa54dafdb4268d8dcb49727be7db12fb1ae250112aad6aa00068d91289a79d6",
+          "labels": {
+            "io.myceldb.release-purpose": "test-helper",
+            "io.myceldb.source.context-sha256": "2677442afc49325a7a7646326ede3c57089c9c5f59ee82ea043987a3d654d953",
+            "io.myceldb.source.dirty": "false",
+            "org.opencontainers.image.licenses": "AGPL-3.0-only",
+            "org.opencontainers.image.revision": "07c3a429bfed433e49018cb0f78a52145d4bedeb",
+            "org.opencontainers.image.source": "https://github.com/minio/minio",
+            "org.opencontainers.image.version": "RELEASE.2025-09-07T16-13-09Z"
+          },
+          "manifestDigest": "sha256:721ce806b39c12fdaf30b9080964559204c5661c2f19a541e5a8f8c1d8e9a980",
+          "os": "linux"
+        },
+        {
+          "architecture": "arm64",
+          "configDigest": "sha256:58d74f9371c0ba774a729d9d52cfc6c2d80592556f7b062cc6e1f245688c5eec",
+          "labels": {
+            "io.myceldb.release-purpose": "test-helper",
+            "io.myceldb.source.context-sha256": "2677442afc49325a7a7646326ede3c57089c9c5f59ee82ea043987a3d654d953",
+            "io.myceldb.source.dirty": "false",
+            "org.opencontainers.image.licenses": "AGPL-3.0-only",
+            "org.opencontainers.image.revision": "07c3a429bfed433e49018cb0f78a52145d4bedeb",
+            "org.opencontainers.image.source": "https://github.com/minio/minio",
+            "org.opencontainers.image.version": "RELEASE.2025-09-07T16-13-09Z"
+          },
+          "manifestDigest": "sha256:ad94071c205f592004b441f75518d57c65a45b651f735fcae251f0b4d3a74179",
+          "os": "linux"
+        }
+      ],
+      "reference": "docker.io/myceldb/mycel-minio-test-helper@sha256:f33b406adb70891f722e0465ec085056b036f8f5494e4eff33317a9612cf24ff"
+    },
+    {
+      "indexDigest": "sha256:9646d8b5d019fd20e8f4e1d782b29a56581d51c5a367e7c43156c0faac1a69f0",
+      "name": "minio-mc",
+      "platforms": [
+        {
+          "architecture": "amd64",
+          "configDigest": "sha256:e32ce8e25e04a2f3202e751fbb8958698b07d31d6c9119048ee506cfd6319d53",
+          "labels": {
+            "io.myceldb.release-purpose": "test-helper",
+            "io.myceldb.source.context-sha256": "10fb6ff5345e3ac15cf4c93a791bf690185c9449225d7d2cdea9e3120572d70b",
+            "io.myceldb.source.dirty": "false",
+            "org.opencontainers.image.licenses": "AGPL-3.0-only",
+            "org.opencontainers.image.revision": "7394ce0dd2a80935aded936b09fa12cbb3cb8096",
+            "org.opencontainers.image.source": "https://github.com/minio/mc",
+            "org.opencontainers.image.version": "RELEASE.2025-08-13T08-35-41Z"
+          },
+          "manifestDigest": "sha256:a6e4453275684aa01ee4462f2e3a912228ca26c799a4a90cb1e0e9800cf9f724",
+          "os": "linux"
+        },
+        {
+          "architecture": "arm64",
+          "configDigest": "sha256:b5624222e4e8f27aab194a854ae74c435bc8287d2e326d2bd8ddccb2b2345b51",
+          "labels": {
+            "io.myceldb.release-purpose": "test-helper",
+            "io.myceldb.source.context-sha256": "10fb6ff5345e3ac15cf4c93a791bf690185c9449225d7d2cdea9e3120572d70b",
+            "io.myceldb.source.dirty": "false",
+            "org.opencontainers.image.licenses": "AGPL-3.0-only",
+            "org.opencontainers.image.revision": "7394ce0dd2a80935aded936b09fa12cbb3cb8096",
+            "org.opencontainers.image.source": "https://github.com/minio/mc",
+            "org.opencontainers.image.version": "RELEASE.2025-08-13T08-35-41Z"
+          },
+          "manifestDigest": "sha256:237e68eb09a1fadcbfb96923290025f6cba5c2bb8345d9ea9a0744d452b38834",
+          "os": "linux"
+        }
+      ],
+      "reference": "docker.io/myceldb/mycel-mc-test-helper@sha256:9646d8b5d019fd20e8f4e1d782b29a56581d51c5a367e7c43156c0faac1a69f0"
+    }
+  ],
+  "sourceRoot": "/Users/martinbeauvais/Projects/knotbase/Knotbase/myceldb/mycel-semantic"
+}

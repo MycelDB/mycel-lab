@@ -1,17 +1,22 @@
 # Semantic refactoring Phase 0 Lab inventory
 
 Status: baseline inventory for `refactor_semantic` at Lab revision
-`5710bb13daa4024d9a1ceb8d91829127678b4167`.
+`5710bb13daa4024d9a1ceb8d91829127678b4167`, with approved operational follow-up
+through `7dddddfee89833741aa5c79e0b73b1fef5309d32`.
 
 This inventory supports Technical Design Baseline 2.0. It records reusable
 harness machinery and legacy semantic ownership; it does not transfer acceptance
 from an earlier daemon/API contract to the replacement retrieval architecture.
 The machine-readable source and validation baseline is
 `tests/reliability/baselines/semantic-refactoring-phase-0-v1.json`. Operational
-restart, disruption, scaling and backup/restore suites have also been resolved
+restart, disruption, scaling and backup/restore suites were first resolved
 without environment mutation in
 `tests/reliability/baselines/semantic-refactoring-phase-0-operational-dry-run-v1.json`.
-The target runner, dataset, protocol and release-gate contract is
+Approved digest-pinned execution reports, findings, checksums and sanitized
+review artifacts are recorded in
+`tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1.json`
+and its evidence directory. The target runner, dataset, protocol and
+release-gate contract is
 `tests/reliability/benchmarks/semantic-refactoring-qualification-v1.json`.
 
 ## Current harness ownership
@@ -95,9 +100,10 @@ replacement source/image identities is mandatory.
   source.
 - Existing draft release bundles and qualified reports pin older daemon images;
   they must not be relabeled for the refactor.
-- The Phase 0 source baseline intentionally contains no image digest because no
-  destructive run was authorized. A Compose/k3d run is invalid without an exact
-  digest.
+- The original Phase 0 source baseline intentionally contains no image digest.
+  The separate operational execution manifest now records the exact ARM64 and
+  multiarch daemon digests, provider-emulator digest, helper-image digests and
+  release-bundle hashes used after explicit authorization.
 - Existing semantic test data is classified as `legacy-baseline`. Target
   runner and dataset identities now have deterministic checksums, and daemon
   reference fixtures cover Float32, BM25F, GQL `SEARCH`, RRF and coverage
@@ -113,5 +119,7 @@ replacement source/image identities is mandatory.
    deleting legacy inputs before differential review.
 3. Extend dry-run validation to reject old RPC/resource symbols as each owning
    API phase lands.
-4. Run destructive scenarios only with explicit approval and a digest-pinned
-   daemon/provider configuration.
+4. Continue to run destructive scenarios only with explicit approval and a
+   digest-pinned daemon/provider configuration. The Phase 0 operational tranche
+   satisfied this requirement; later replacement and release qualification runs
+   require fresh approval and evidence.

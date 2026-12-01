@@ -1,0 +1,18 @@
+{
+  "acknowledgedTransactions": 0,
+  "assertionsOk": true,
+  "expectedCounts": {
+    "edges": 0,
+    "nodes": 0
+  },
+  "failedReads": 0,
+  "failedWrites": 0,
+  "ok": true,
+  "readChecks": 0,
+  "requiredAssertions": {
+    "requireConvergedCounts": false,
+    "requireNoAcknowledgedGraphTransactionLoss": false,
+    "requireNoUnresolvedGraphCommits": false
+  },
+  "unresolvedGraphCommits": 0
+}

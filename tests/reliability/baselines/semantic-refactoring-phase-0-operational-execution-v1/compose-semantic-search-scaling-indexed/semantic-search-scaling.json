@@ -1,0 +1,192 @@
+{
+  "corpusVersion": "axis-documents-v1",
+  "environment": {
+    "clientCpus": 16,
+    "clientPlatform": "darwin/arm64",
+    "composeSha256": [
+      "b6def35f575593c639c3f553d210a632486e982bdf87f6d1cc12f2d921ef3803",
+      "53c3b45dbe1960f6f54c550f25c0a6839b2be473541287ae76fdeac8d9cb1db7"
+    ],
+    "daemonCount": 3,
+    "daemonImage": "localhost:5001/mycel@sha256:de0ea761c8c34d5c605249ddd7aa8bcb5d54d2dc726bcae620d73933d170c412",
+    "dockerArchitecture": "aarch64",
+    "dockerCpus": 16,
+    "dockerEngineSha256": "2dcb499e1e7112380081ff64a4eaf22ab88829fc480c4f4b9dfe686c63f47355",
+    "dockerMemoryBytes": 8216539136,
+    "dockerVersion": "29.1.5",
+    "driver": "compose",
+    "embeddingFixture": "deterministic-semantic-scaling-v1",
+    "embeddingFixtureSha256": "sha256:69cc8bbbc9098b230d7900035bb94c60e6c541fa9def46211cbde5e007d187c8",
+    "harnessSha256": "d95b67ef454d5b7bdba51cb503828da737b8b7f4a82d84fc0dc5504f0a4a3c1b",
+    "labModified": false,
+    "labRevision": "",
+    "raftPartitions": 16,
+    "raftReplicaFactor": 3,
+    "vectorBackend": "mycel-file/exact",
+    "vectorDimension": 8
+  },
+  "minimumScore": 0.5,
+  "plan": {
+    "requestTimeout": "10s",
+    "samples": 1024,
+    "setupTimeout": "12m0s",
+    "sizes": [
+      1000,
+      3000,
+      10000,
+      30000
+    ],
+    "sweep": "indexed",
+    "timeout": "1h15m0s",
+    "workloadTimeout": "3m0s"
+  },
+  "points": [
+    {
+      "observedCounts": {
+        "graphEdges": 0,
+        "graphNodes": 1000,
+        "indexedRecords": 1000,
+        "indexedVectors": 1000
+      },
+      "plannedSize": 1000,
+      "setupMs": 199012.061458,
+      "workloads": [
+        {
+          "attempts": 920,
+          "clients": 1,
+          "durationMs": 178475.457875,
+          "errors": 0,
+          "failureReasons": {
+            "rpc-DeadlineExceeded": 1
+          },
+          "p50Ms": 153.063167,
+          "p95Ms": 329.305958,
+          "reason": "measurement-budget-expired",
+          "status": "inconclusive",
+          "successes": 919,
+          "successfulQueriesPerSecond": 5.1491673473875945,
+          "timeouts": 1,
+          "unexpectedResponses": 0,
+          "warmup": {
+            "attempts": 8
+          }
+        },
+        {
+          "attempts": 1024,
+          "clients": 8,
+          "durationMs": 102525.054583,
+          "errors": 0,
+          "p50Ms": 664.955833,
+          "p95Ms": 1602.79325,
+          "p99Ms": 1813.40225,
+          "status": "measurement-complete",
+          "successes": 1024,
+          "successfulQueriesPerSecond": 9.987802534365025,
+          "timeouts": 0,
+          "unexpectedResponses": 0,
+          "warmup": {
+            "attempts": 64
+          }
+        }
+      ]
+    },
+    {
+      "plannedSize": 3000,
+      "reason": "point-setup-budget-expired",
+      "setupMs": 720000.781125,
+      "workloads": [
+        {
+          "attempts": 0,
+          "clients": 1,
+          "durationMs": 0,
+          "errors": 0,
+          "reason": "not-reached",
+          "status": "inconclusive",
+          "successes": 0,
+          "successfulQueriesPerSecond": 0,
+          "timeouts": 0,
+          "unexpectedResponses": 0
+        },
+        {
+          "attempts": 0,
+          "clients": 8,
+          "durationMs": 0,
+          "errors": 0,
+          "reason": "not-reached",
+          "status": "inconclusive",
+          "successes": 0,
+          "successfulQueriesPerSecond": 0,
+          "timeouts": 0,
+          "unexpectedResponses": 0
+        }
+      ]
+    },
+    {
+      "plannedSize": 10000,
+      "reason": "not-reached",
+      "workloads": [
+        {
+          "attempts": 0,
+          "clients": 1,
+          "durationMs": 0,
+          "errors": 0,
+          "reason": "not-reached",
+          "status": "inconclusive",
+          "successes": 0,
+          "successfulQueriesPerSecond": 0,
+          "timeouts": 0,
+          "unexpectedResponses": 0
+        },
+        {
+          "attempts": 0,
+          "clients": 8,
+          "durationMs": 0,
+          "errors": 0,
+          "reason": "not-reached",
+          "status": "inconclusive",
+          "successes": 0,
+          "successfulQueriesPerSecond": 0,
+          "timeouts": 0,
+          "unexpectedResponses": 0
+        }
+      ]
+    },
+    {
+      "plannedSize": 30000,
+      "reason": "not-reached",
+      "workloads": [
+        {
+          "attempts": 0,
+          "clients": 1,
+          "durationMs": 0,
+          "errors": 0,
+          "reason": "not-reached",
+          "status": "inconclusive",
+          "successes": 0,
+          "successfulQueriesPerSecond": 0,
+          "timeouts": 0,
+          "unexpectedResponses": 0
+        },
+        {
+          "attempts": 0,
+          "clients": 8,
+          "durationMs": 0,
+          "errors": 0,
+          "reason": "not-reached",
+          "status": "inconclusive",
+          "successes": 0,
+          "successfulQueriesPerSecond": 0,
+          "timeouts": 0,
+          "unexpectedResponses": 0
+        }
+      ]
+    }
+  ],
+  "queryMixVersion": "four-axis-top10-v1",
+  "reason": "one-or-more-points-inconclusive",
+  "runId": "compose-semantic-search-scaling-indexed-20261201-161102",
+  "schemaVersion": 1,
+  "status": "inconclusive",
+  "topK": 10,
+  "warmupsPerClient": 8
+}

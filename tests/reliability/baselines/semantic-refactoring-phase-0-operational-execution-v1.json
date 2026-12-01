@@ -1,0 +1,792 @@
+{
+  "apiVersion": "myceldb.io/semantic-refactoring-operational-execution/v1",
+  "kind": "SemanticRefactoringOperationalExecution",
+  "capturedAt": "2026-12-01T18:10:00Z",
+  "designBaseline": "2.0",
+  "classification": "phase-0-operational-baseline",
+  "qualification": false,
+  "releaseLatencyClaim": false,
+  "environmentMutated": true,
+  "authorization": {
+    "approved": true,
+    "approvalId": "operator-chat-phase0-20261201",
+    "scope": "Destructive Phase 0 Compose/k3d runs, temporary local registry/image creation, cluster and volume deletion, rolling/all-node restarts, fresh-PVC backup restore, sanitized evidence retention, and infrastructure cleanup."
+  },
+  "sourceSnapshots": {
+    "api": {
+      "repository": "MycelDB/mycel-api",
+      "revision": "4b29a9b3f69f60a3f50fd9bd17868b5a4152bb1a",
+      "tree": "5f774f27a1b424e474b47a81626cd67fb8b1c44d"
+    },
+    "daemon": {
+      "repository": "MycelDB/mycel",
+      "revision": "ec64877ab1bf54aa36a3080dc95d9223a822cb12",
+      "tree": "3329e6fc814997c168f952c86d12700cf691e397"
+    },
+    "labRevisions": [
+      {
+        "revision": "0cc57a3404fb58061d60c05abbf45572dfe8aa38",
+        "tree": "7265fcf5311260fdca3fd35ebfc2e652c1095dc3",
+        "purpose": "bounded semantic deletion assertions"
+      },
+      {
+        "revision": "c0aeb72cee11caaaa71f4853220c48e015ca943d",
+        "tree": "31dd2f5af915a0e8a9c7b642aa9eba7b7bbe65b3",
+        "purpose": "bounded restart endpoint settle"
+      },
+      {
+        "revision": "1b2c73431008a8dd8ae7a52f8f92eb997b9c34c6",
+        "tree": "f74f79544bbd4f6c52fad942fadb856563282db1",
+        "purpose": "local multiarch provenance"
+      },
+      {
+        "revision": "7dddddfee89833741aa5c79e0b73b1fef5309d32",
+        "tree": "dc04048db15882f37a87a7d6833f75b69e35feed",
+        "purpose": "digest alias preservation for k3d local imports"
+      }
+    ]
+  },
+  "images": [
+    {
+      "name": "daemon-arm64",
+      "reference": "localhost:5001/mycel@sha256:de0ea761c8c34d5c605249ddd7aa8bcb5d54d2dc726bcae620d73933d170c412",
+      "sourceRevision": "ec64877ab1bf54aa36a3080dc95d9223a822cb12",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "contextSha256": "d6d8dd18cc8a230194a2a0b88e88f04b07eb147c723297b750b0620e52172a3d"
+    },
+    {
+      "name": "daemon-multiarch",
+      "reference": "localhost:5001/mycel@sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "sourceRevision": "ec64877ab1bf54aa36a3080dc95d9223a822cb12",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "contextSha256": "d6d8dd18cc8a230194a2a0b88e88f04b07eb147c723297b750b0620e52172a3d"
+    },
+    {
+      "name": "provider-emulator",
+      "reference": "localhost:5001/mycel-provider-emulator@sha256:9147cfe4ddb69c71119dadd6895d467786157295f80d7bcd055368ea42ee2c23",
+      "sourceRevision": "0cc57a3404fb58061d60c05abbf45572dfe8aa38",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "contextSha256": "2da94d77882db63811d59b0bdce2c73c6f108fb2a227572aa9bf88dce715c646"
+    },
+    {
+      "name": "minio-helper",
+      "reference": "docker.io/myceldb/mycel-minio-test-helper@sha256:f33b406adb70891f722e0465ec085056b036f8f5494e4eff33317a9612cf24ff",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "name": "minio-mc-helper",
+      "reference": "docker.io/myceldb/mycel-mc-test-helper@sha256:9646d8b5d019fd20e8f4e1d782b29a56581d51c5a367e7c43156c0faac1a69f0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    }
+  ],
+  "releaseBundles": [
+    {
+      "purpose": "compose restart",
+      "sha256": "c24acaf5a84943eaf021e51552e49b4b1ccd450f5c34c85a979d4f8fd2b824f5"
+    },
+    {
+      "purpose": "k3d fresh-PVC backup restore",
+      "sha256": "69708b1f6a6c2308d4e71e72a349a6a041cf363d356634149a01ecf0d2f21fca"
+    }
+  ],
+  "scenarios": [
+    {
+      "evidenceId": "P0-OPS-RECOVERY-001",
+      "suite": "semantic-graph-index-recovery",
+      "scenario": "compose-semantic-graph-recovery",
+      "runId": "compose-semantic-graph-recovery-20261201-160517",
+      "runStatus": "passed",
+      "operationalOutcome": "passed",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "b75b1ec188edbbc6cba7ac8c3c1f75dfe3742fadf7626100c97543af0f6688aa",
+      "harness": {
+        "revision": "0cc57a3404fb58061d60c05abbf45572dfe8aa38",
+        "tree": "7265fcf5311260fdca3fd35ebfc2e652c1095dc3",
+        "executableSha256": "d95b67ef454d5b7bdba51cb503828da737b8b7f4a82d84fc0dc5504f0a4a3c1b",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:de0ea761c8c34d5c605249ddd7aa8bcb5d54d2dc726bcae620d73933d170c412",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 39,
+        "bytesScanned": 363323
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": true,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-graph-recovery/harness-build.json",
+          "sha256": "6f34f3fbec562df364081ea6689a9e0d09552ebeed6cb57effbf80ea98b62e33"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-graph-recovery/result.json",
+          "sha256": "9120374909ad4ac2d68773d519f644a1bdcbe400650e69a6ad1cb9a6b62b00e8"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-graph-recovery/oracle-final-report.json",
+          "sha256": "1b74b020fadf6a13a191f561f54735ee3300e0067920f046bf0f11cf5d669fa2"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-graph-recovery/post-run-cleanup.json",
+          "sha256": "ac7006776d58d7fad21c0680ea89cf61fe5e7f1e2a1a0280d4565d1ed9676200"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-graph-recovery/redaction-scan.json",
+          "sha256": "30523194e34e8adc9e9e37af5327e3134b6b788d22135dca2c4b329b3924ce72"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-graph-recovery/resolved-scenario.sha256",
+          "sha256": "8d18da25b8dd913e7632c86e0e7347b4b5fa7362e18cab4971299ec4b8c87199"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-graph-recovery/summary.md",
+          "sha256": "0b2629acb6ee52132e517d6e46fe9188d1853ea3b8a2e3fbaf0903c007367dbc"
+        }
+      ],
+      "providerImage": "localhost:5001/mycel-provider-emulator@sha256:9147cfe4ddb69c71119dadd6895d467786157295f80d7bcd055368ea42ee2c23",
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-RECOVERY-001",
+      "suite": "semantic-graph-index-recovery",
+      "scenario": "compose-semantic-pending-restart",
+      "runId": "compose-semantic-pending-restart-20261201-160927",
+      "runStatus": "passed",
+      "operationalOutcome": "passed",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "f5dc180bc523764e4ac422c6a0bbbdf1f51244bd3a84a1f026115e8937d73a7b",
+      "harness": {
+        "revision": "c0aeb72cee11caaaa71f4853220c48e015ca943d",
+        "tree": "31dd2f5af915a0e8a9c7b642aa9eba7b7bbe65b3",
+        "executableSha256": "d95b67ef454d5b7bdba51cb503828da737b8b7f4a82d84fc0dc5504f0a4a3c1b",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:de0ea761c8c34d5c605249ddd7aa8bcb5d54d2dc726bcae620d73933d170c412",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 39,
+        "bytesScanned": 210254
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": true,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-pending-restart/harness-build.json",
+          "sha256": "6f34f3fbec562df364081ea6689a9e0d09552ebeed6cb57effbf80ea98b62e33"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-pending-restart/result.json",
+          "sha256": "50f45f281552c297c80346f15b086bf46a9c35b84c6c455a52d4394a920ba03f"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-pending-restart/oracle-final-report.json",
+          "sha256": "1b74b020fadf6a13a191f561f54735ee3300e0067920f046bf0f11cf5d669fa2"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-pending-restart/post-run-cleanup.json",
+          "sha256": "ac7006776d58d7fad21c0680ea89cf61fe5e7f1e2a1a0280d4565d1ed9676200"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-pending-restart/redaction-scan.json",
+          "sha256": "ac0013c18b09d3c2201e03c6d4d1e6905fc01a415bfa352d3dbdf9560971e848"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-pending-restart/resolved-scenario.sha256",
+          "sha256": "ed2fc95408b61132ad67aadf2a89ee4f2d41f6e0e5c04d671a98485f694e0e17"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-pending-restart/summary.md",
+          "sha256": "20aaf12fc39e46e6e14dd02bf72d97b47167b43cf118ccb115d05d8b57638f12"
+        }
+      ],
+      "providerImage": "localhost:5001/mycel-provider-emulator@sha256:9147cfe4ddb69c71119dadd6895d467786157295f80d7bcd055368ea42ee2c23",
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-RECOVERY-001",
+      "suite": "semantic-graph-index-recovery",
+      "scenario": "compose-semantic-out-of-order",
+      "runId": "compose-semantic-out-of-order-20261201-161030",
+      "runStatus": "passed",
+      "operationalOutcome": "passed",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "6f5c0806c861bc046689e96990ee6d0b08985c1e76735d490c5ccc7d900d388a",
+      "harness": {
+        "revision": "c0aeb72cee11caaaa71f4853220c48e015ca943d",
+        "tree": "31dd2f5af915a0e8a9c7b642aa9eba7b7bbe65b3",
+        "executableSha256": "d95b67ef454d5b7bdba51cb503828da737b8b7f4a82d84fc0dc5504f0a4a3c1b",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:de0ea761c8c34d5c605249ddd7aa8bcb5d54d2dc726bcae620d73933d170c412",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 41,
+        "bytesScanned": 181838
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": true,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-out-of-order/harness-build.json",
+          "sha256": "6f34f3fbec562df364081ea6689a9e0d09552ebeed6cb57effbf80ea98b62e33"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-out-of-order/result.json",
+          "sha256": "b9adbcd4d3bcd50398530d950f5b9752ad8cb75b5516b086677d6803e1b665c4"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-out-of-order/oracle-final-report.json",
+          "sha256": "1b74b020fadf6a13a191f561f54735ee3300e0067920f046bf0f11cf5d669fa2"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-out-of-order/post-run-cleanup.json",
+          "sha256": "ac7006776d58d7fad21c0680ea89cf61fe5e7f1e2a1a0280d4565d1ed9676200"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-out-of-order/redaction-scan.json",
+          "sha256": "9012970786d3245435e0a54169ca8ac6497ce8d8485134c9a0653f4f526f3a00"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-out-of-order/resolved-scenario.sha256",
+          "sha256": "8a3966ecc2c715d8fa63ffc5af2c719557bc7b7886360dd9c5acf935a8f7a082"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-out-of-order/summary.md",
+          "sha256": "1e832c030391b1c4ee0a3e1d438596a1f2965611794d4af198637149cc399a07"
+        }
+      ],
+      "providerImage": "localhost:5001/mycel-provider-emulator@sha256:9147cfe4ddb69c71119dadd6895d467786157295f80d7bcd055368ea42ee2c23",
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-SCALING-001",
+      "suite": "semantic-search-scaling",
+      "scenario": "compose-semantic-search-scaling-indexed",
+      "runId": "compose-semantic-search-scaling-indexed-20261201-161102",
+      "runStatus": "failed",
+      "operationalOutcome": "baseline-recorded-with-findings",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "c9ec46048aaaaee32049431895a8f059a91c74dc72bfeadf6e50335d92c4d972",
+      "harness": {
+        "revision": "c0aeb72cee11caaaa71f4853220c48e015ca943d",
+        "tree": "31dd2f5af915a0e8a9c7b642aa9eba7b7bbe65b3",
+        "executableSha256": "d95b67ef454d5b7bdba51cb503828da737b8b7f4a82d84fc0dc5504f0a4a3c1b",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:de0ea761c8c34d5c605249ddd7aa8bcb5d54d2dc726bcae620d73933d170c412",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 38,
+        "bytesScanned": 164189
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": false,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-indexed/harness-build.json",
+          "sha256": "6f34f3fbec562df364081ea6689a9e0d09552ebeed6cb57effbf80ea98b62e33"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-indexed/result.json",
+          "sha256": "02cff5ee4a08f17ae4ab8be7178d8c8c586f979787b469904252a3f1fa80020d"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-indexed/oracle-final-report.json",
+          "sha256": "1b74b020fadf6a13a191f561f54735ee3300e0067920f046bf0f11cf5d669fa2"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-indexed/post-run-cleanup.json",
+          "sha256": "105f5256420651193f11906017375cb951fdb825853190cf7c4d309504f4e36a"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-indexed/redaction-scan.json",
+          "sha256": "3e556185427c613ea43b963f5a30c1a044a37448dde34abf4aff42299193cf99"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-indexed/resolved-scenario.sha256",
+          "sha256": "3247e72f32c34f4d6ec02c877f3d6f7473e7a568dc8dc241f1c74248a907cdb6"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-indexed/summary.md",
+          "sha256": "36ac3900d3bbe50863d4b06989f3768411a64383f8e8bf02e1d28faf610a8bc2"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-indexed/semantic-search-scaling.json",
+          "sha256": "9755cb5523b27a27d9ed0da862aa8529452c4d3d4c1b7cab0d2330dc01069369"
+        }
+      ],
+      "providerImage": "localhost:5001/mycel-provider-emulator@sha256:9147cfe4ddb69c71119dadd6895d467786157295f80d7bcd055368ea42ee2c23",
+      "benchmark": {
+        "status": "inconclusive",
+        "reason": "one-or-more-points-inconclusive",
+        "sizes": [
+          1000,
+          3000,
+          10000,
+          30000
+        ],
+        "report": "semantic-search-scaling.json"
+      },
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-SCALING-001",
+      "suite": "semantic-search-scaling",
+      "scenario": "compose-semantic-search-scaling-graph-only",
+      "runId": "compose-semantic-search-scaling-graph-only-20261201-173627",
+      "runStatus": "failed",
+      "operationalOutcome": "baseline-recorded-with-findings",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "ef1ec4a74066fe7d6b2aa01358cad1cdff3d09ae91bf6141c7b228d92ee9e118",
+      "harness": {
+        "revision": "7dddddfee89833741aa5c79e0b73b1fef5309d32",
+        "tree": "dc04048db15882f37a87a7d6833f75b69e35feed",
+        "executableSha256": "4aac4293264965c5c1a834b3cb3713f69b82ad0bf1a2c916bc78b771b0107f3c",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 38,
+        "bytesScanned": 162800
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": false,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-graph-only/harness-build.json",
+          "sha256": "b48c10f20d421dbdea3adef128b54530bc5b324fbcb7b8f2bde96c0ee6bfe154"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-graph-only/result.json",
+          "sha256": "e0e4d03329434887c3378eed2a0f23607019b3b1feff77e48b8845c69d9dea8f"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-graph-only/oracle-final-report.json",
+          "sha256": "1b74b020fadf6a13a191f561f54735ee3300e0067920f046bf0f11cf5d669fa2"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-graph-only/post-run-cleanup.json",
+          "sha256": "105f5256420651193f11906017375cb951fdb825853190cf7c4d309504f4e36a"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-graph-only/redaction-scan.json",
+          "sha256": "8edf93adc25c81eb348ab9fa604ebd6b2edda3bb2fa0a9dbbb87a5699202bca9"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-graph-only/resolved-scenario.sha256",
+          "sha256": "d11d34e3091647bed2234e8670d42090828609cc272c6fe21de2996c1a771a45"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-graph-only/summary.md",
+          "sha256": "c20bd6d0d7ceb498e2a5719df4241d4a5d91d3594e1855563670df51b0ae5648"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-semantic-search-scaling-graph-only/semantic-search-scaling.json",
+          "sha256": "31f03775bfb25bf1977bbbd93707150197624147237c4ee973e5e64fe2ab90a1"
+        }
+      ],
+      "providerImage": "localhost:5001/mycel-provider-emulator@sha256:9147cfe4ddb69c71119dadd6895d467786157295f80d7bcd055368ea42ee2c23",
+      "benchmark": {
+        "status": "inconclusive",
+        "reason": "one-or-more-points-inconclusive",
+        "sizes": [
+          1000,
+          3000,
+          10000,
+          30000
+        ],
+        "report": "semantic-search-scaling.json"
+      },
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-RESTART-001",
+      "suite": "compose-cluster-validation",
+      "scenario": "compose-cluster-validation",
+      "runId": "compose-cluster-validation-20261201-164320",
+      "runStatus": "passed",
+      "operationalOutcome": "passed",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "03ddfded83842338dfc7a11a10f20fd566e3af544df6bd3e850af6c751ec9c5a",
+      "harness": {
+        "revision": "1b2c73431008a8dd8ae7a52f8f92eb997b9c34c6",
+        "tree": "f74f79544bbd4f6c52fad942fadb856563282db1",
+        "executableSha256": "236271c7aaf4f56a4059dbbd8dbdc08a6fb57fda7fc410aa122c8f8e0df5974e",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 41,
+        "bytesScanned": 338405
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": true,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-cluster-validation/harness-build.json",
+          "sha256": "db5fbbffcb37562a704d67e33351b62464a318cf3cf40233335783128a7449f1"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-cluster-validation/result.json",
+          "sha256": "6434c9180d5fd5dcac4e122036645dc80760c302663049c91208eed2d140255e"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-cluster-validation/oracle-final-report.json",
+          "sha256": "35e212675cd3c7871c9ee196a1266a8968f9c15df138df79ea06d3d0e69a1fb8"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-cluster-validation/post-run-cleanup.json",
+          "sha256": "ac7006776d58d7fad21c0680ea89cf61fe5e7f1e2a1a0280d4565d1ed9676200"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-cluster-validation/redaction-scan.json",
+          "sha256": "f4058f8a875b4d661be1f320e6dd910bf2a37a2b6cfe2e9687b134be76bc080c"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-cluster-validation/resolved-scenario.sha256",
+          "sha256": "7236bb33009d13bb8b35b39e66a6b10330113bbf098f59837fde8ff61e3759f4"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-cluster-validation/summary.md",
+          "sha256": "8c76b5071004b1699c0e954faadfa44e14561dcd9c4cf0dd13746c31073899f1"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/compose-cluster-validation/execution-bundle-preflight.json",
+          "sha256": "5ae971ba4d43f6c30f3ccece4e9f483fb217b223933cf30a1e56726b51eb5621"
+        }
+      ],
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-FAILOVER-001",
+      "suite": "k3d-raft-disruption",
+      "scenario": "k3d-raft-disruption-smoke",
+      "runId": "k3d-raft-disruption-smoke-20261201-172607",
+      "runStatus": "passed",
+      "operationalOutcome": "passed",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "57aa8c9eb0db055f986c5af5c75cb36496c7b5098ba301b7e9a97245bf88e38a",
+      "harness": {
+        "revision": "7dddddfee89833741aa5c79e0b73b1fef5309d32",
+        "tree": "dc04048db15882f37a87a7d6833f75b69e35feed",
+        "executableSha256": "4aac4293264965c5c1a834b3cb3713f69b82ad0bf1a2c916bc78b771b0107f3c",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 30,
+        "bytesScanned": 316508
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": true,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-smoke/harness-build.json",
+          "sha256": "b48c10f20d421dbdea3adef128b54530bc5b324fbcb7b8f2bde96c0ee6bfe154"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-smoke/result.json",
+          "sha256": "61bbe2ad6bef4e11a9ccfb62d96cd2cb8dde188b0f9d1835f71a7ae43b3537eb"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-smoke/oracle-final-report.json",
+          "sha256": "7b4b2dfdff7cbf30e3d407b2c1b983b649fb8e1fee11b471f8483d5408b00143"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-smoke/post-run-cleanup.json",
+          "sha256": "ac7006776d58d7fad21c0680ea89cf61fe5e7f1e2a1a0280d4565d1ed9676200"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-smoke/redaction-scan.json",
+          "sha256": "f88f3b6e150abbcfb41e44043f5284db711acdf9fa406544f2937cf573dec327"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-smoke/resolved-scenario.sha256",
+          "sha256": "9773eeab8c76d5fbd7edcd10b45804bfe48283b7b33e4c147791010c4a4f8e40"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-smoke/summary.md",
+          "sha256": "fb5c9f23488633054e6f37d02be3c8d5b2f255ef18c1eea52c1f01eb8e4af0cb"
+        }
+      ],
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-FAILOVER-001",
+      "suite": "k3d-raft-disruption",
+      "scenario": "k3d-raft-disruption-all-nodes",
+      "runId": "k3d-raft-disruption-all-nodes-20261201-172746",
+      "runStatus": "passed",
+      "operationalOutcome": "passed",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "4e3d7b873590102ac7ea05915b6b4f77d6dfa957d3366d1e46154fa90c4eb913",
+      "harness": {
+        "revision": "7dddddfee89833741aa5c79e0b73b1fef5309d32",
+        "tree": "dc04048db15882f37a87a7d6833f75b69e35feed",
+        "executableSha256": "4aac4293264965c5c1a834b3cb3713f69b82ad0bf1a2c916bc78b771b0107f3c",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 30,
+        "bytesScanned": 1722927
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": true,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-all-nodes/harness-build.json",
+          "sha256": "b48c10f20d421dbdea3adef128b54530bc5b324fbcb7b8f2bde96c0ee6bfe154"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-all-nodes/result.json",
+          "sha256": "be7a732f41efe62b2b7fb3d5ba7541792411c4d2218b9ac8e6f2506c16d09e4b"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-all-nodes/oracle-final-report.json",
+          "sha256": "c95fdb6f15044c7351024ad56399aa54584f2983408c67235d439719cc12d54b"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-all-nodes/post-run-cleanup.json",
+          "sha256": "ac7006776d58d7fad21c0680ea89cf61fe5e7f1e2a1a0280d4565d1ed9676200"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-all-nodes/redaction-scan.json",
+          "sha256": "e653240b0e61d1e456e7ac09b4788d8a94a431db9b478e1d4edac8834c90600f"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-all-nodes/resolved-scenario.sha256",
+          "sha256": "90a086f890ee66ec0c20caf0788a9dac2cbf0e44960be873c9d417c5a92768f1"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-all-nodes/summary.md",
+          "sha256": "df583f4fadcb2b3a7f781875ec70927d1e861ed30ca0f6766b9bbea86fa9f2bc"
+        }
+      ],
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-FAILOVER-001",
+      "suite": "k3d-raft-disruption",
+      "scenario": "k3d-raft-disruption-edges",
+      "runId": "k3d-raft-disruption-edges-20261201-172942",
+      "runStatus": "passed",
+      "operationalOutcome": "passed",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "18f7be1a624a23a0c8a89c938b470c858a11c6165326ff8f36bd43e7db9c9183",
+      "harness": {
+        "revision": "7dddddfee89833741aa5c79e0b73b1fef5309d32",
+        "tree": "dc04048db15882f37a87a7d6833f75b69e35feed",
+        "executableSha256": "4aac4293264965c5c1a834b3cb3713f69b82ad0bf1a2c916bc78b771b0107f3c",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 31,
+        "bytesScanned": 2154060
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": true,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-edges/harness-build.json",
+          "sha256": "b48c10f20d421dbdea3adef128b54530bc5b324fbcb7b8f2bde96c0ee6bfe154"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-edges/result.json",
+          "sha256": "ecdb206a4d9e1a0f2966ff60d51803ea208edd13831f9dd37a5a5df4b47dc352"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-edges/oracle-final-report.json",
+          "sha256": "f5c9b6234578cadbec5770a62a119f534005c2316442856f7005abb067548742"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-edges/post-run-cleanup.json",
+          "sha256": "ac7006776d58d7fad21c0680ea89cf61fe5e7f1e2a1a0280d4565d1ed9676200"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-edges/redaction-scan.json",
+          "sha256": "93f8d10a44a49c06d197d66fa810dc770bfe5e6f7d0a991ed7daffcdec231f8f"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-edges/resolved-scenario.sha256",
+          "sha256": "90290af9eabd073322a0cc9149a489a66b9fe1aefe7baa4e8faec4372b919fc8"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-raft-disruption-edges/summary.md",
+          "sha256": "7e4cf246c6ebff0258524bd26740cebbd369d58003d9fa2894c975ff44384c67"
+        }
+      ],
+      "requiredAssertionsOk": true
+    },
+    {
+      "evidenceId": "P0-OPS-BACKUP-001",
+      "suite": "k3d-system-backup-restore",
+      "scenario": "k3d-system-backup-restore",
+      "runId": "k3d-system-backup-restore-20261201-173223",
+      "runStatus": "passed",
+      "operationalOutcome": "passed",
+      "phaseExecution": "passed",
+      "resolvedScenarioSha256": "9e52b7a285c97453f4ba3008d6e91feadf1798bd9f4095e8c0635a9333a3b5df",
+      "harness": {
+        "revision": "7dddddfee89833741aa5c79e0b73b1fef5309d32",
+        "tree": "dc04048db15882f37a87a7d6833f75b69e35feed",
+        "executableSha256": "4aac4293264965c5c1a834b3cb3713f69b82ad0bf1a2c916bc78b771b0107f3c",
+        "goVersion": "go1.26.5"
+      },
+      "daemonImage": "localhost:5001/mycel@sha256:7c7793b0b317a5c27f6cca5014f5563832d1e9960b1937118b2fbf93fe5e2555",
+      "noDataLossOrRecoveryViolationObserved": true,
+      "redaction": {
+        "ok": true,
+        "filesScanned": 30,
+        "bytesScanned": 333541
+      },
+      "cleanup": {
+        "scenarioResourcesCompleted": true,
+        "driverDeleteCompleted": true,
+        "absenceCheckCompleted": true,
+        "temporaryInfrastructureAbsent": true
+      },
+      "evidenceFiles": [
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/harness-build.json",
+          "sha256": "b48c10f20d421dbdea3adef128b54530bc5b324fbcb7b8f2bde96c0ee6bfe154"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/result.json",
+          "sha256": "55e99852082fc350c9083b268a6c83c657fafa70cd6dce5e0349d1622ffa9b29"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/oracle-final-report.json",
+          "sha256": "28867638198c80780e3b4608f3a86a06b9ef073ea18d06555ec3ffbe7de6268b"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/post-run-cleanup.json",
+          "sha256": "ac7006776d58d7fad21c0680ea89cf61fe5e7f1e2a1a0280d4565d1ed9676200"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/redaction-scan.json",
+          "sha256": "fcb56eccf3d667fe1d3cdcf5789a4a256d8463084697e63ea27a7e8ca0405a3f"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/resolved-scenario.sha256",
+          "sha256": "5314c5192d85ea35303c005014bb96670c4ae546f28f0a3a712eeabedb27083d"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/summary.md",
+          "sha256": "0e7304a5be32a1636e46c757c0ae8b2c9cb6cc241f378e234c5222dc840e4d01"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/execution-bundle-preflight.json",
+          "sha256": "a4a503d96dcc8f4662c345ee6db91ecd639d3d5caf7a33fb264ee3352c8f5dac"
+        },
+        {
+          "path": "tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/k3d-system-backup-restore/backup-restore-evidence.json",
+          "sha256": "726c093c0943452cfd8b2386ff34981bc3bf663427d070f9533c7fe6996c33b2"
+        }
+      ],
+      "requiredAssertionsOk": true
+    }
+  ],
+  "findings": [
+    {
+      "id": "P0-FINDING-SCALING-BUDGET",
+      "blocking": false,
+      "summary": "Both scaling workloads executed, but the development ARM64 host produced inconclusive benchmark status because one-client measurement budgets expired; indexed setup also exhausted its 12-minute point budget after 1,000 records. No release latency claim is made."
+    },
+    {
+      "id": "P0-FINDING-SCALING-CLEANUP",
+      "blocking": false,
+      "summary": "Scaling scenario logical inference-resource cleanup returned FailedPrecondition after the measured phase. Compose project, containers, networks and volumes were nevertheless deleted and absence checks passed."
+    },
+    {
+      "id": "P0-FINDING-HARNESS-CORRECTIONS",
+      "blocking": false,
+      "summary": "Execution exposed bounded harness issues in deletion assertions, post-restart endpoint settling, local multiarch provenance and k3d digest imports. Fixes were committed with regression coverage, and affected correctness/recovery scenarios passed on rerun."
+    }
+  ],
+  "securityAndCorrectness": {
+    "acknowledgedDataLossObserved": false,
+    "authorizationViolationObserved": false,
+    "recoveryViolationObserved": false,
+    "unredactedArtifactObserved": false
+  },
+  "cleanup": {
+    "allTemporaryInfrastructureRemoved": true,
+    "clustersRemaining": 0,
+    "containersRemaining": 0,
+    "networksRemaining": 0,
+    "volumesRemaining": 0,
+    "localEvidenceRetained": true
+  },
+  "phase0ExitRecommendation": "approved",
+  "limitations": [
+    "This is Phase 0 operational baseline evidence, not release qualification.",
+    "The scaling measurements are development-only and establish no release latency or capacity claim.",
+    "The provider emulator image is ARM64-only because only ARM64 emulator scenarios were executed.",
+    "Raw sanitized run artifacts remain in the dedicated local artifact root; this checked-in evidence set retains the review reports and their SHA-256 digests."
+  ]
+}

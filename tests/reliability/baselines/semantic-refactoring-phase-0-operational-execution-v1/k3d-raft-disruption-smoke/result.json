@@ -1,0 +1,32 @@
+{
+  "artifactRoot": "artifacts/phase0-operational/k3d-raft-fixed/k3d-raft-disruption-smoke-20261201-172607",
+  "dryRun": false,
+  "finishedAt": "2026-12-01T17:27:46.884999Z",
+  "phases": [
+    {
+      "duration": 2000000000,
+      "finishedAt": "2026-12-01T17:27:07.337639Z",
+      "name": "warmup",
+      "startedAt": "2026-12-01T17:27:05.328539Z",
+      "status": "passed"
+    },
+    {
+      "duration": 2000000000,
+      "finishedAt": "2026-12-01T17:27:34.52635Z",
+      "name": "restart-node-0",
+      "startedAt": "2026-12-01T17:27:07.33783Z",
+      "status": "passed"
+    },
+    {
+      "duration": 2000000000,
+      "finishedAt": "2026-12-01T17:27:36.540046Z",
+      "name": "recovery",
+      "startedAt": "2026-12-01T17:27:34.53233Z",
+      "status": "passed"
+    }
+  ],
+  "runId": "k3d-raft-disruption-smoke-20261201-172607",
+  "scenarioName": "k3d-raft-disruption-smoke",
+  "startedAt": "2026-12-01T17:26:07.764858Z",
+  "status": "passed"
+}
