@@ -7,7 +7,9 @@ This inventory supports Technical Design Baseline 2.0. It records reusable
 harness machinery and legacy semantic ownership; it does not transfer acceptance
 from an earlier daemon/API contract to the replacement retrieval architecture.
 The machine-readable source and validation baseline is
-`tests/reliability/baselines/semantic-refactoring-phase-0-v1.json`.
+`tests/reliability/baselines/semantic-refactoring-phase-0-v1.json`. The target
+runner, dataset, protocol and release-gate contract is
+`tests/reliability/benchmarks/semantic-refactoring-qualification-v1.json`.
 
 ## Current harness ownership
 
@@ -84,25 +86,29 @@ replacement source/image identities is mandatory.
 
 ## Provenance findings
 
-- `go.mod` pins `github.com/myceldb/mycel-go-sdk v0.25.0`; target runs must pin
-  the exact replacement SDK source or released module.
+- The captured source baseline used `github.com/myceldb/mycel-go-sdk v0.25.0`.
+  The Phase 0 follow-up branch now pins released module `v0.26.0`; replacement
+  runs must additionally record its exact module checksum and generated API
+  source.
 - Existing draft release bundles and qualified reports pin older daemon images;
   they must not be relabeled for the refactor.
 - The Phase 0 source baseline intentionally contains no image digest because no
   destructive run was authorized. A Compose/k3d run is invalid without an exact
   digest.
 - Existing semantic test data is classified as `legacy-baseline`. Target
-  Float32, BM25F, GQL `SEARCH`, RRF and resource-boundary datasets remain to be
-  added with checksums.
+  runner and dataset identities now have deterministic checksums, and daemon
+  reference fixtures cover Float32, BM25F, GQL `SEARCH`, RRF and coverage
+  boundaries. Large materialized benchmark artifacts are not checked in; every
+  qualification report must record its verified content SHA-256 and generator
+  revision.
 
 ## Phase 0 follow-up
 
-1. Add target reference datasets and checksums.
-2. Replace the Go SDK module pin only after the replacement API/generated SDK
-   tranche lands.
-3. Add replacement suite/scenario definitions under the IDs above without
+1. Add benchmark materializers and pinned BEIR/MS MARCO and LDBC selection
+   manifests before the first large qualification run.
+2. Add replacement suite/scenario definitions under the IDs above without
    deleting legacy inputs before differential review.
-4. Add dry-run validation that rejects floating images, missing source trees,
-   old RPC/resource symbols and incomplete target provenance.
-5. Run destructive scenarios only with explicit approval and a digest-pinned
+3. Extend dry-run validation to reject old RPC/resource symbols as each owning
+   API phase lands.
+4. Run destructive scenarios only with explicit approval and a digest-pinned
    daemon/provider configuration.

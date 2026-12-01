@@ -1,9 +1,12 @@
-.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows
+.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests
 
 PROVIDER_EMULATOR_IMAGE ?= local/mycel-provider-emulator:dev
 
-test:
+test: check-semantic-refactoring-manifests
 	go test ./...
+
+check-semantic-refactoring-manifests:
+	python3 scripts/generateSemanticRefactoringBenchmarkManifest.py --check
 
 build: build-mycel-lab
 
