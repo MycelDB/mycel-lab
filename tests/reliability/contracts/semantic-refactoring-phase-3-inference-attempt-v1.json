@@ -18,6 +18,7 @@
     "route_contracts",
     "credential_grant",
     "authorization_policies",
+    "authoritative_price_definition",
     "budget_reservation",
     "provider_start_fence",
     "credential_secret_resolution",
@@ -31,6 +32,16 @@
     "exactVersionDependencies": true,
     "authorizationRevisionOpaque": true,
     "costLimitWithoutPriceAuthorityFailsClosed": true
+  },
+  "pricing": {
+    "immutableVersionedDefinitions": true,
+    "exactCapabilityVersionBindings": true,
+    "integerCurrencyMicros": true,
+    "tokenRatesRoundUp": true,
+    "admissionReservesEstimatedCost": true,
+    "knownUsageReplacesReservedCost": true,
+    "unknownUsageRetainsReservedCost": true,
+    "referencedVersionsFenceRetirement": true
   },
   "transitionalAdapters": {
     "exactManagedProfileVersionSelectsAuthority": true,

@@ -38,6 +38,16 @@ func TestSemanticRefactoringPhase3InferenceAttemptContractFixture(t *testing.T) 
 			AuthorizationRevisionOpaque            bool `json:"authorizationRevisionOpaque"`
 			CostWithoutPriceFailsClosed            bool `json:"costLimitWithoutPriceAuthorityFailsClosed"`
 		} `json:"admission"`
+		Pricing struct {
+			ImmutableVersionedDefinitions     bool `json:"immutableVersionedDefinitions"`
+			ExactCapabilityVersionBindings    bool `json:"exactCapabilityVersionBindings"`
+			IntegerCurrencyMicros             bool `json:"integerCurrencyMicros"`
+			TokenRatesRoundUp                 bool `json:"tokenRatesRoundUp"`
+			AdmissionReservesEstimatedCost    bool `json:"admissionReservesEstimatedCost"`
+			KnownUsageReplacesReservedCost    bool `json:"knownUsageReplacesReservedCost"`
+			UnknownUsageRetainsReservedCost   bool `json:"unknownUsageRetainsReservedCost"`
+			ReferencedVersionsFenceRetirement bool `json:"referencedVersionsFenceRetirement"`
+		} `json:"pricing"`
 		TransitionalAdapters struct {
 			ExactManagedProfileVersionSelectsAuthority      bool `json:"exactManagedProfileVersionSelectsAuthority"`
 			SemanticManagedProfilesBypassLegacyBudgetScopes bool `json:"semanticManagedProfilesBypassLegacyBudgetScopes"`
@@ -78,12 +88,16 @@ func TestSemanticRefactoringPhase3InferenceAttemptContractFixture(t *testing.T) 
 	if authority.Scope != "dbms" || authority.ConsensusGroup != "system" || authority.StateMachine != "inference.control-plane" || !authority.LinearizableReads || authority.ProviderCallsDuringApply || authority.PartitionCallsDuringApply || authority.RemoteCallsDuringApply {
 		t.Fatal("inference attempt authority boundary drifted")
 	}
-	if !reflect.DeepEqual(fixture.AdmissionOrder, []string{"profile_version", "route_contracts", "credential_grant", "authorization_policies", "budget_reservation", "provider_start_fence", "credential_secret_resolution", "provider_access"}) {
+	if !reflect.DeepEqual(fixture.AdmissionOrder, []string{"profile_version", "route_contracts", "credential_grant", "authorization_policies", "authoritative_price_definition", "budget_reservation", "provider_start_fence", "credential_secret_resolution", "provider_access"}) {
 		t.Fatal("inference attempt admission order drifted")
 	}
 	admission := fixture.Admission
 	if !admission.AtomicBudgetReservation || !admission.DeniedAttemptsConsumeNoProviderEffects || !admission.IdempotentByAttemptID || !admission.DuplicateProviderExecutionSuppressed || !admission.ExactVersionDependencies || !admission.AuthorizationRevisionOpaque || !admission.CostWithoutPriceFailsClosed {
 		t.Fatal("inference attempt admission guarantees drifted")
+	}
+	pricing := fixture.Pricing
+	if !pricing.ImmutableVersionedDefinitions || !pricing.ExactCapabilityVersionBindings || !pricing.IntegerCurrencyMicros || !pricing.TokenRatesRoundUp || !pricing.AdmissionReservesEstimatedCost || !pricing.KnownUsageReplacesReservedCost || !pricing.UnknownUsageRetainsReservedCost || !pricing.ReferencedVersionsFenceRetirement {
+		t.Fatal("authoritative inference pricing contract drifted")
 	}
 	adapters := fixture.TransitionalAdapters
 	if !adapters.ExactManagedProfileVersionSelectsAuthority || !adapters.SemanticManagedProfilesBypassLegacyBudgetScopes || !adapters.LegacyProjectionsAreNonAuthoritative {
