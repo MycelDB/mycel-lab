@@ -32,6 +32,11 @@
     "authorizationRevisionOpaque": true,
     "costLimitWithoutPriceAuthorityFailsClosed": true
   },
+  "transitionalAdapters": {
+    "exactManagedProfileVersionSelectsAuthority": true,
+    "semanticManagedProfilesBypassLegacyBudgetScopes": true,
+    "legacyPolicyAndUsageProjectionsAreNonAuthoritative": true
+  },
   "providerStart": {
     "durableFenceRequired": true,
     "authorizationRechecked": true,

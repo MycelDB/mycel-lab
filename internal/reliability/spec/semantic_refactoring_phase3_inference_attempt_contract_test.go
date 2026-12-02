@@ -38,6 +38,11 @@ func TestSemanticRefactoringPhase3InferenceAttemptContractFixture(t *testing.T) 
 			AuthorizationRevisionOpaque            bool `json:"authorizationRevisionOpaque"`
 			CostWithoutPriceFailsClosed            bool `json:"costLimitWithoutPriceAuthorityFailsClosed"`
 		} `json:"admission"`
+		TransitionalAdapters struct {
+			ExactManagedProfileVersionSelectsAuthority      bool `json:"exactManagedProfileVersionSelectsAuthority"`
+			SemanticManagedProfilesBypassLegacyBudgetScopes bool `json:"semanticManagedProfilesBypassLegacyBudgetScopes"`
+			LegacyProjectionsAreNonAuthoritative            bool `json:"legacyPolicyAndUsageProjectionsAreNonAuthoritative"`
+		} `json:"transitionalAdapters"`
 		ProviderStart struct {
 			DurableFenceRequired            bool `json:"durableFenceRequired"`
 			AuthorizationRechecked          bool `json:"authorizationRechecked"`
@@ -79,6 +84,10 @@ func TestSemanticRefactoringPhase3InferenceAttemptContractFixture(t *testing.T) 
 	admission := fixture.Admission
 	if !admission.AtomicBudgetReservation || !admission.DeniedAttemptsConsumeNoProviderEffects || !admission.IdempotentByAttemptID || !admission.DuplicateProviderExecutionSuppressed || !admission.ExactVersionDependencies || !admission.AuthorizationRevisionOpaque || !admission.CostWithoutPriceFailsClosed {
 		t.Fatal("inference attempt admission guarantees drifted")
+	}
+	adapters := fixture.TransitionalAdapters
+	if !adapters.ExactManagedProfileVersionSelectsAuthority || !adapters.SemanticManagedProfilesBypassLegacyBudgetScopes || !adapters.LegacyProjectionsAreNonAuthoritative {
+		t.Fatal("managed inference transitional adapter contract drifted")
 	}
 	providerStart := fixture.ProviderStart
 	if !providerStart.DurableFenceRequired || !providerStart.AuthorizationRechecked || !providerStart.CredentialRechecked || !providerStart.SecretDecryptedAfterFence || !providerStart.SecretErasedFromAttemptEvidence {
