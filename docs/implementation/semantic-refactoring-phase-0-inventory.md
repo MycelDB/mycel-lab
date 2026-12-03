@@ -111,6 +111,16 @@ replacement source/image identities is mandatory.
   qualification report must record its verified content SHA-256 and generator
   revision.
 
+## Phase 3 non-destructive contract coverage
+
+The Phase 3 client-operability, recovery, and migration matrix is now captured in
+`tests/reliability/contracts/semantic-refactoring-phase-3-client-operability-v1.json`.
+It reserves four stable scenario identities and validates SDK pagination/opaque
+evidence, Console capability and write-only secret behavior, catalog/schema
+recovery, watch resumption, and fail-closed legacy migration blockers. This is
+credential-free contract evidence only; it does not claim an approved Compose or
+k3d execution run.
+
 ## Phase 0 follow-up
 
 1. Add benchmark materializers and pinned BEIR/MS MARCO and LDBC selection
