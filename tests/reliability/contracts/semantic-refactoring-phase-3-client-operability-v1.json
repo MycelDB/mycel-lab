@@ -19,7 +19,9 @@
     "attemptAuthorizationRevisionOpaque": true,
     "watchCursorOpaqueExpiringAndReconnectable": true,
     "effectiveCapabilitiesTyped": true,
-    "credentialSecretWriteOnly": true
+    "credentialSecretWriteOnly": true,
+    "credentialStatusAndDeletionTyped": true,
+    "credentialMutationsFetchCurrentMetadata": true
   },
   "consoleContracts": {
     "capabilityGatedWrites": true,
@@ -27,7 +29,10 @@
     "attemptEvidenceSanitized": true,
     "unresolvedClaimsVisible": true,
     "credentialSecretClearedAfterSubmit": true,
+    "credentialSecretClearedAfterCancel": true,
+    "credentialLifecycleRequiresExplicitReview": true,
     "credentialSecretSerializedToPersistentState": false,
+    "credentialEtagOrAuthorizationEvidenceExposed": false,
     "etagClientConstructed": false
   },
   "contractScenarios": [
@@ -78,7 +83,9 @@
         "expired-cursor-requires-new-identity",
         "wrong-scope-cursor-invalid-argument",
         "console-capability-gating",
-        "credential-secret-redaction-scan"
+        "credential-secret-redaction-scan",
+        "credential-status-delete-fresh-etag",
+        "credential-delete-secret-erasure"
       ]
     }
   ],
