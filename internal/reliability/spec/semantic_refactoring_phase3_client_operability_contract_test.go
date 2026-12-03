@@ -21,17 +21,20 @@ func TestSemanticRefactoringPhase3ClientOperabilityContractFixture(t *testing.T)
 		APIContractID string   `json:"apiContractId"`
 		ScenarioIDs   []string `json:"scenarioIds"`
 		Client        struct {
-			Languages                               []string `json:"languages"`
-			LifecycleTyped                          bool     `json:"lifecycleTyped"`
-			PaginationPreservesOriginalRequest      bool     `json:"paginationPreservesOriginalRequest"`
-			EtagOpaque                              bool     `json:"etagOpaque"`
-			DomainRevisionStringSafe                bool     `json:"domainRevisionStringSafe"`
-			AttemptAuthorizationRevisionOpaque      bool     `json:"attemptAuthorizationRevisionOpaque"`
-			WatchCursorOpaqueExpiringReconnect      bool     `json:"watchCursorOpaqueExpiringAndReconnectable"`
-			EffectiveCapabilitiesTyped              bool     `json:"effectiveCapabilitiesTyped"`
-			CredentialSecretWriteOnly               bool     `json:"credentialSecretWriteOnly"`
-			CredentialStatusAndDeletionTyped        bool     `json:"credentialStatusAndDeletionTyped"`
-			CredentialMutationsFetchCurrentMetadata bool     `json:"credentialMutationsFetchCurrentMetadata"`
+			Languages                                     []string `json:"languages"`
+			LifecycleTyped                                bool     `json:"lifecycleTyped"`
+			PaginationPreservesOriginalRequest            bool     `json:"paginationPreservesOriginalRequest"`
+			EtagOpaque                                    bool     `json:"etagOpaque"`
+			DomainRevisionStringSafe                      bool     `json:"domainRevisionStringSafe"`
+			AttemptAuthorizationRevisionOpaque            bool     `json:"attemptAuthorizationRevisionOpaque"`
+			WatchCursorOpaqueExpiringReconnect            bool     `json:"watchCursorOpaqueExpiringAndReconnectable"`
+			EffectiveCapabilitiesTyped                    bool     `json:"effectiveCapabilitiesTyped"`
+			CredentialSecretWriteOnly                     bool     `json:"credentialSecretWriteOnly"`
+			CredentialStatusAndDeletionTyped              bool     `json:"credentialStatusAndDeletionTyped"`
+			CredentialMutationsFetchCurrentMetadata       bool     `json:"credentialMutationsFetchCurrentMetadata"`
+			CatalogVersionLifecycleTyped                  bool     `json:"catalogVersionLifecycleTyped"`
+			CatalogMutationsFetchCurrentMetadata          bool     `json:"catalogMutationsFetchCurrentMetadata"`
+			ModelContractsInstalledFromExactServerVersion bool     `json:"modelContractsInstalledFromExactServerVersion"`
 		} `json:"clientContracts"`
 		Console struct {
 			CapabilityGatedWrites                     bool `json:"capabilityGatedWrites"`
@@ -43,6 +46,8 @@ func TestSemanticRefactoringPhase3ClientOperabilityContractFixture(t *testing.T)
 			CredentialLifecycleRequiresExplicitReview bool `json:"credentialLifecycleRequiresExplicitReview"`
 			SecretPersisted                           bool `json:"credentialSecretSerializedToPersistentState"`
 			CredentialEvidenceExposed                 bool `json:"credentialEtagOrAuthorizationEvidenceExposed"`
+			CatalogEvidenceExposed                    bool `json:"catalogEtagOrFingerprintExposed"`
+			CatalogLifecycleRequiresExplicitReview    bool `json:"catalogLifecycleRequiresExplicitReview"`
 			EtagClientConstructed                     bool `json:"etagClientConstructed"`
 		} `json:"consoleContracts"`
 		Scenarios []struct {
@@ -87,11 +92,11 @@ func TestSemanticRefactoringPhase3ClientOperabilityContractFixture(t *testing.T)
 		}
 	}
 	client := fixture.Client
-	if !reflect.DeepEqual(client.Languages, []string{"go", "rust"}) || !client.LifecycleTyped || !client.PaginationPreservesOriginalRequest || !client.EtagOpaque || !client.DomainRevisionStringSafe || !client.AttemptAuthorizationRevisionOpaque || !client.WatchCursorOpaqueExpiringReconnect || !client.EffectiveCapabilitiesTyped || !client.CredentialSecretWriteOnly || !client.CredentialStatusAndDeletionTyped || !client.CredentialMutationsFetchCurrentMetadata {
+	if !reflect.DeepEqual(client.Languages, []string{"go", "rust"}) || !client.LifecycleTyped || !client.PaginationPreservesOriginalRequest || !client.EtagOpaque || !client.DomainRevisionStringSafe || !client.AttemptAuthorizationRevisionOpaque || !client.WatchCursorOpaqueExpiringReconnect || !client.EffectiveCapabilitiesTyped || !client.CredentialSecretWriteOnly || !client.CredentialStatusAndDeletionTyped || !client.CredentialMutationsFetchCurrentMetadata || !client.CatalogVersionLifecycleTyped || !client.CatalogMutationsFetchCurrentMetadata || !client.ModelContractsInstalledFromExactServerVersion {
 		t.Fatal("SDK client operability contract drifted")
 	}
 	console := fixture.Console
-	if !console.CapabilityGatedWrites || !console.ReplacementControlPlaneVisible || !console.AttemptEvidenceSanitized || !console.UnresolvedClaimsVisible || !console.CredentialSecretClearedAfterSubmit || !console.CredentialSecretClearedAfterCancel || !console.CredentialLifecycleRequiresExplicitReview || console.SecretPersisted || console.CredentialEvidenceExposed || console.EtagClientConstructed {
+	if !console.CapabilityGatedWrites || !console.ReplacementControlPlaneVisible || !console.AttemptEvidenceSanitized || !console.UnresolvedClaimsVisible || !console.CredentialSecretClearedAfterSubmit || !console.CredentialSecretClearedAfterCancel || !console.CredentialLifecycleRequiresExplicitReview || console.SecretPersisted || console.CredentialEvidenceExposed || console.CatalogEvidenceExposed || !console.CatalogLifecycleRequiresExplicitReview || console.EtagClientConstructed {
 		t.Fatal("console safety contract drifted")
 	}
 	if expired := fixture.ExpectedErrors["expiredCursor"]; expired.Code != "FAILED_PRECONDITION" || expired.Reason != "SNAPSHOT_EXPIRED" || expired.RetryDisposition != "NEW_IDENTITY" {
