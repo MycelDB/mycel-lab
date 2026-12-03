@@ -21,6 +21,7 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/deploy"
 	"github.com/MycelDB/mycel-lab/internal/reliability/emulator"
 	"github.com/MycelDB/mycel-lab/internal/reliability/executil"
+	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 	"github.com/distribution/reference"
 )
@@ -86,6 +87,10 @@ type Environment struct {
 	Namespace string            `json:"namespace,omitempty"`
 	Context   string            `json:"context,omitempty"`
 	Metadata  map[string]string `json:"metadata,omitempty"`
+
+	// Set by the cluster release gate from its verified bundle, never from
+	// driver metadata or an independent scenario option.
+	BoundDaemonImage *releasebundle.ImageIdentity `json:"-"`
 }
 
 type Node struct {
@@ -1203,6 +1208,9 @@ func (d K3DDriver) CaptureState(ctx context.Context, environment Environment, si
 	daemonImage.ExpectedInstances = expectedDaemonImages
 	daemonImage.ObservedInstances = observedDaemonImages
 	daemonImage.ResolutionStatus = runningImageResolutionStatus(daemonImageErr, expectedDaemonImages, observedDaemonImages, daemonImage, "https://github.com/MycelDB/mycel")
+	if pin := environment.BoundDaemonImage; pin != nil && daemonImage.ResolutionStatus == "completed" {
+		daemonImage.ResolutionStatus = boundK3DDaemonImageStatus(daemonImage, daemonImageIDs.Stdout, *pin)
+	}
 	if _, err := sink.WriteJSON("environment/daemon-image.json", daemonImage); err != nil {
 		return err
 	}
@@ -1241,8 +1249,13 @@ func (d K3DDriver) CaptureState(ctx context.Context, environment Environment, si
 	// incomplete image provenance. Unready pods may not have a running image ID,
 	// and returning before these captures made the original readiness failure
 	// impossible to diagnose after mandatory environment cleanup.
-	if requireClosedEvidence && daemonImage.ResolutionStatus != "completed" {
-		return errors.New("daemon running image provenance is incomplete or heterogeneous")
+	if daemonImage.ResolutionStatus != "completed" {
+		if environment.BoundDaemonImage != nil {
+			return errors.New("k3d daemon runtime provenance does not match the release bundle")
+		}
+		if requireClosedEvidence {
+			return errors.New("daemon running image provenance is incomplete or heterogeneous")
+		}
 	}
 	if requireClosedEvidence {
 		if err := captureK3DDaemonDiagnostics(ctx, runner, environment, sink); err != nil {
@@ -1664,7 +1677,11 @@ func captureImageProvenance(ctx context.Context, runner executil.Runner, imageID
 	provenance.Source = allowlistedDiagnosticValue(labels["org.opencontainers.image.source"], "https://github.com/MycelDB/mycel", "https://github.com/MycelDB/mycel-lab")
 	provenance.Dirty = allowlistedDiagnosticValue(labels["io.myceldb.source.dirty"], "true", "false")
 	provenance.ContextDigest = safeSHA256(labels["io.myceldb.build.context-digest"])
-	provenance.BuildCommand = allowlistedDiagnosticValue(labels["io.myceldb.build.command"], "docker-buildx-local-linux-amd64", "docker-buildx-local-linux-arm64", "docker-buildx-local-linux-arm64-emulator", "docker-buildx-local-multiarch", "github-actions-buildx-multiarch")
+	if method := labels["io.myceldb.build.command"]; releasebundle.RecognizedImageBuildMethod(method) {
+		provenance.BuildCommand = method
+	} else if method != "" {
+		provenance.BuildCommand = "invalid"
+	}
 	if provenance.Revision == "" || provenance.Source == "" || provenance.Dirty == "" || provenance.ContextDigest == "" || provenance.BuildCommand == "" {
 		provenance.CaptureStatus = "incomplete"
 	}
@@ -1884,12 +1901,8 @@ func runningImageResolutionStatus(commandErr error, expectedInstances, observedI
 }
 
 func validImageProvenance(provenance imageSourceProvenance, expectedSource string) bool {
-	switch provenance.BuildCommand {
-	case "docker-buildx-local-linux-amd64", "docker-buildx-local-linux-arm64", "docker-buildx-local-linux-arm64-emulator", "docker-buildx-local-multiarch", "github-actions-buildx-multiarch":
-	default:
-		return false
-	}
-	return provenance.CaptureStatus == "completed" && provenance.Source == expectedSource && provenance.Dirty == "false" && provenance.Revision != "" && provenance.ContextDigest != ""
+	return releasebundle.RecognizedImageBuildMethod(provenance.BuildCommand) && provenance.CaptureStatus == "completed" &&
+		provenance.Source == expectedSource && provenance.Dirty == "false" && provenance.Revision != "" && provenance.ContextDigest != ""
 }
 
 func runningImageMatchesConfigured(evidence composeImageEvidence) bool {
@@ -1935,6 +1948,7 @@ func (d ComposeDriver) CaptureState(ctx context.Context, environment Environment
 	}
 	services := composeServiceNames(environment)
 	imageEvidence := make([]composeImageEvidence, 0, len(services))
+	boundImageMismatch := false
 	for _, service := range services {
 		result, err := d.compose(ctx, environment, "images", "--format", "json", service)
 		if _, writeErr := sink.WriteText(filepath.Join("environment", "images", service+".txt"), formatCommandResult(result, err)); writeErr != nil {
@@ -1954,12 +1968,15 @@ func (d ComposeDriver) CaptureState(ctx context.Context, environment Environment
 		image.Service = service
 		image.ImageOverride = environment.Metadata["imageOverride"]
 		image.Provenance = d.imageProvenance(ctx, image.ID)
-		if environment.Metadata["requireImageProvenance"] == "true" && !validImageProvenance(image.Provenance, "https://github.com/MycelDB/mycel") {
+		if pin := environment.BoundDaemonImage; pin != nil {
+			image.ResolutionStatus = boundComposeDaemonImageStatus(image, *pin)
+			boundImageMismatch = boundImageMismatch || image.ResolutionStatus != "completed"
+		} else if environment.Metadata["requireImageProvenance"] == "true" && !validImageProvenance(image.Provenance, "https://github.com/MycelDB/mycel") {
 			return errors.New("daemon image provenance is incomplete")
 		}
 		imageEvidence = append(imageEvidence, image)
 	}
-	if len(imageEvidence) != len(services) {
+	if len(imageEvidence) == 0 || len(imageEvidence) != len(services) {
 		return fmt.Errorf("compose image evidence is incomplete")
 	}
 	var encodedEvidence strings.Builder
@@ -1973,6 +1990,9 @@ func (d ComposeDriver) CaptureState(ctx context.Context, environment Environment
 	}
 	if _, err := sink.WriteText("environment/compose-images.jsonl", encodedEvidence.String()); err != nil {
 		return err
+	}
+	if boundImageMismatch {
+		return errors.New("Compose daemon runtime provenance does not match the release bundle")
 	}
 	if environment.Metadata["providerEmulator"] == "true" {
 		result, err := d.compose(ctx, environment, "images", "--format", "json", "mycel-provider-emulator")
