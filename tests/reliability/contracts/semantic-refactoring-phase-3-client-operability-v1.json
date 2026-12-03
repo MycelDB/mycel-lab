@@ -10,6 +10,17 @@
     "SR-INFERENCE-MIGRATION-001",
     "SR-CLIENT-OPERABILITY-001"
   ],
+  "executionContract": {
+    "driver": "mycel-lab phase3",
+    "allowlistedCommandsOnly": true,
+    "requireCleanSupported": true,
+    "createsClusterEnvironment": false,
+    "usesHostedProviderCredentials": false,
+    "recordsSourceRevisions": true,
+    "recordsOutputDigests": true,
+    "recordsCompletedChecks": true,
+    "redactionFailsClosed": true
+  },
   "clientContracts": {
     "languages": ["go", "rust"],
     "lifecycleTyped": true,

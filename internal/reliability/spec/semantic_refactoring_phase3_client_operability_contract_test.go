@@ -20,7 +20,18 @@ func TestSemanticRefactoringPhase3ClientOperabilityContractFixture(t *testing.T)
 		Destructive   bool     `json:"destructive"`
 		APIContractID string   `json:"apiContractId"`
 		ScenarioIDs   []string `json:"scenarioIds"`
-		Client        struct {
+		Execution     struct {
+			Driver                        string `json:"driver"`
+			AllowlistedCommandsOnly       bool   `json:"allowlistedCommandsOnly"`
+			RequireCleanSupported         bool   `json:"requireCleanSupported"`
+			CreatesClusterEnvironment     bool   `json:"createsClusterEnvironment"`
+			UsesHostedProviderCredentials bool   `json:"usesHostedProviderCredentials"`
+			RecordsSourceRevisions        bool   `json:"recordsSourceRevisions"`
+			RecordsOutputDigests          bool   `json:"recordsOutputDigests"`
+			RecordsCompletedChecks        bool   `json:"recordsCompletedChecks"`
+			RedactionFailsClosed          bool   `json:"redactionFailsClosed"`
+		} `json:"executionContract"`
+		Client struct {
 			Languages                                     []string `json:"languages"`
 			LifecycleTyped                                bool     `json:"lifecycleTyped"`
 			PaginationPreservesOriginalRequest            bool     `json:"paginationPreservesOriginalRequest"`
@@ -90,6 +101,10 @@ func TestSemanticRefactoringPhase3ClientOperabilityContractFixture(t *testing.T)
 		if scenario.ID != expectedScenarios[index] || scenario.Name == "" || !scenario.NonDestructive || len(scenario.Checks) < 5 {
 			t.Fatalf("invalid phase 3 contract scenario: %+v", scenario)
 		}
+	}
+	execution := fixture.Execution
+	if execution.Driver != "mycel-lab phase3" || !execution.AllowlistedCommandsOnly || !execution.RequireCleanSupported || execution.CreatesClusterEnvironment || execution.UsesHostedProviderCredentials || !execution.RecordsSourceRevisions || !execution.RecordsOutputDigests || !execution.RecordsCompletedChecks || !execution.RedactionFailsClosed {
+		t.Fatal("phase 3 executable scenario contract drifted")
 	}
 	client := fixture.Client
 	if !reflect.DeepEqual(client.Languages, []string{"go", "rust"}) || !client.LifecycleTyped || !client.PaginationPreservesOriginalRequest || !client.EtagOpaque || !client.DomainRevisionStringSafe || !client.AttemptAuthorizationRevisionOpaque || !client.WatchCursorOpaqueExpiringReconnect || !client.EffectiveCapabilitiesTyped || !client.CredentialSecretWriteOnly || !client.CredentialStatusAndDeletionTyped || !client.CredentialMutationsFetchCurrentMetadata || !client.CatalogVersionLifecycleTyped || !client.CatalogMutationsFetchCurrentMetadata || !client.ModelContractsInstalledFromExactServerVersion {

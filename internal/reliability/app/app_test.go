@@ -92,6 +92,7 @@ func TestSubcommandSkeletons(t *testing.T) {
 		{"show", "--help"},
 		{"delete", "--help"},
 		{"run", "scenario-file", scenarioPath, "--dry-run", "--image", "myceldb/mycel:test", "--artifact-root", artifactRoot},
+		{"phase3", "list"},
 		{"version"},
 	}
 	for _, args := range tests {
@@ -133,6 +134,27 @@ func TestRunDryRunWritesResolvedProviderArtifact(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"sourceSHA256": "sha256:`) || !strings.Contains(string(raw), `"selection": "cli-override"`) {
 		t.Fatalf("unexpected provider artifact: %s", raw)
+	}
+}
+
+func TestPhase3ListExposesStableScenarioIDs(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase3", "list"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-CATALOG-001", "SR-CATALOG-RECOVERY-001", "SR-INFERENCE-MIGRATION-001", "SR-CLIENT-OPERABILITY-001"} {
+		if !strings.Contains(stdout.String(), id) {
+			t.Fatalf("phase3 list missing %s: %q", id, stdout.String())
+		}
+	}
+}
+
+func TestPhase3RunRejectsInvalidTimeout(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase3", "run", "SR-CATALOG-001", "--timeout", "never"}, &stdout, &stderr)
+	if code == 0 || !strings.Contains(stderr.String(), "invalid --timeout") {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
 }
 

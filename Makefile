@@ -1,4 +1,4 @@
-.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests
+.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts
 
 PROVIDER_EMULATOR_IMAGE ?= local/mycel-provider-emulator:dev
 
@@ -15,6 +15,9 @@ build-mycel-lab:
 
 build-provider-emulator:
 	docker build -f Dockerfile.emulator -t $(PROVIDER_EMULATOR_IMAGE) .
+
+phase3-contracts:
+	GOWORK=off go run ./cmd/mycel-lab phase3 run-all --workspace-root .. --require-clean
 
 fmt:
 	gofmt -w $$(find . -name '*.go')

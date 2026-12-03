@@ -117,8 +117,13 @@ The Phase 3 client-operability, recovery, and migration matrix is now captured i
 `tests/reliability/contracts/semantic-refactoring-phase-3-client-operability-v1.json`.
 It reserves four stable scenario identities and validates SDK pagination/opaque
 evidence, Console capability and write-only secret behavior, catalog/schema
-recovery, watch resumption, and fail-closed legacy migration blockers. This is
-credential-free contract evidence only; it does not claim an approved Compose or
+recovery, watch resumption, and fail-closed legacy migration blockers. The
+allowlisted `mycel-lab phase3 run` and `run-all` drivers now execute those four
+stable IDs across the API contracts, daemon in-process qualification tests, both
+SDKs, Console, and Lab. Reports bind exact Git revisions, command-output digests,
+completed checks, and redaction results; `--require-clean` fails before execution
+when a participating checkout is dirty. This remains credential-free,
+non-destructive source evidence only and does not claim an approved Compose or
 k3d execution run.
 
 ## Phase 0 follow-up

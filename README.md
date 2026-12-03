@@ -40,6 +40,13 @@ make test
 make build-mycel-lab
 
 mycel-lab import --dry-run tests/reliability/
+# Execute credential-free, non-destructive Phase 3 contract scenarios against
+# clean sibling source checkouts. No Compose or k3d environment is created.
+mycel-lab phase3 list
+mycel-lab phase3 run SR-CATALOG-001 --workspace-root .. --require-clean
+mycel-lab phase3 run-all --workspace-root .. --require-clean
+# Equivalent repository target:
+make phase3-contracts
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
@@ -108,6 +115,15 @@ publication, nine protocol-failure cases, same-space domain isolation, and indep
 configured model/dimension/vector-space migration. It requires fresh approved execution; the
 previous v0.21.3 pass is not qualification for this new baseline. Dry-runs do not
 authorize destructive or hosted-provider execution.
+
+Phase 3 contract scenarios execute allowlisted unit/contract test commands in
+`mycel-api`, `mycel`, both SDKs, Console, and Lab. They record exact Git source
+revisions, command-output digests, bounded redacted logs, completed contract
+checks, and a machine-readable report under
+`artifacts/phase3-contract/` by default. `--require-clean` fails before executing
+checks if any participating repository has uncommitted changes. These drivers are
+non-destructive source qualification and do not authorize Compose, k3d, or
+hosted-provider runs.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:
