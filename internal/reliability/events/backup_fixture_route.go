@@ -13,13 +13,115 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/env"
 )
 
-var backupFixtureUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+const (
+	backupFixtureInspectionTimeout = 15 * time.Second
+	backupFixtureMembershipPoll    = 500 * time.Millisecond
+)
+
+var (
+	backupFixtureUUID                 = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	errBackupFixtureMembershipPending = errors.New("backup fixture membership pending")
+)
+
+// Kubernetes pod readiness does not prove Mycel admission. Poll only the
+// read-only membership check, and only before any fixture session is opened.
+func waitForBackupFixtureMembership(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, entry env.NodeRef, expectedNodes int) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, backupFixtureInspectionTimeout)
+	defer cancel()
+	var pending error
+	for {
+		clusterID, _, err := inspectBackupFixtureMembership(ctx, driver, environment, entry, expectedNodes)
+		if errors.Is(err, errBackupFixtureMembershipPending) {
+			pending = err
+			err = sleepContext(ctx, backupFixtureMembershipPoll)
+			if err == nil {
+				continue
+			}
+		}
+		if pending != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			return "", fmt.Errorf("wait for backup fixture membership: %w (%v)", err, pending)
+		}
+		return clusterID, err
+	}
+}
+
+// An empty cluster ID on success denotes a verified single standalone daemon.
+// The entry is also checked directly: drivers may resolve a fixture target by
+// name or ordinal independently of the inventory used to reach its peers.
+func inspectBackupFixtureMembership(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, entry env.NodeRef, expectedNodes int) (string, []env.NodeRef, error) {
+	if err := ctx.Err(); err != nil {
+		return "", nil, err
+	}
+	if expectedNodes < 1 {
+		return "", nil, errors.New("backup fixture requires an expected daemon count")
+	}
+	nodes, err := driver.Nodes(ctx, environment)
+	if ctx.Err() != nil {
+		return "", nil, ctx.Err()
+	}
+	if err != nil {
+		return "", nil, errors.New("could not list backup fixture members")
+	}
+	members := make([]env.NodeRef, 0, len(nodes))
+	ordinals, names := make(map[int]bool), make(map[string]bool)
+	for _, node := range nodes {
+		if node.Name == "" || node.Ordinal < 0 || node.Ordinal >= expectedNodes || ordinals[node.Ordinal] || names[node.Name] {
+			return "", nil, errors.New("invalid backup fixture member in environment inventory")
+		}
+		ordinals[node.Ordinal], names[node.Name] = true, true
+		members = append(members, env.NodeRef{Name: node.Name, Ordinal: node.Ordinal})
+	}
+	if len(members) < expectedNodes {
+		return "", nil, fmt.Errorf("%w: inventory has %d of %d expected members", errBackupFixtureMembershipPending, len(members), expectedNodes)
+	}
+
+	var clusterID string
+	var standalone bool
+	var pending error
+	refs := []env.NodeRef{entry}
+	for _, member := range members {
+		if member != entry {
+			refs = append(refs, member)
+		}
+	}
+	for _, ref := range refs {
+		status, err := inspectBackupFixtureCluster(ctx, driver, environment, ref)
+		if err != nil {
+			return "", nil, err
+		}
+		switch {
+		case status.admitted():
+			if standalone || (clusterID != "" && clusterID != status.Cluster.ID) {
+				return "", nil, fmt.Errorf("backup fixture member ordinal %d reports a different cluster identity", ref.Ordinal)
+			}
+			clusterID = status.Cluster.ID
+		case status.Cluster.Mode == "standalone" && status.Node.State == "standalone":
+			if expectedNodes != 1 || clusterID != "" {
+				return "", nil, fmt.Errorf("backup fixture member ordinal %d unexpectedly reports standalone mode", ref.Ordinal)
+			}
+			standalone = true
+		case status.Cluster.Mode == "clustered" && (status.Node.State == "initializing" || status.Node.State == "clustered"):
+			if pending == nil {
+				pending = fmt.Errorf("%w: member ordinal %d does not report admitted cluster status", errBackupFixtureMembershipPending, ref.Ordinal)
+			}
+		default:
+			return "", nil, fmt.Errorf("backup fixture member ordinal %d reported an invalid cluster state", ref.Ordinal)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", nil, err
+	}
+	if pending != nil {
+		return "", nil, pending
+	}
+	return clusterID, members, nil
+}
 
 // backupFixtureTransactionHome is for the controlled CLI fixtures, not a general
 // client routing policy. The daemon encodes a clustered transaction as
 // tx.<raft-node-id>.<uuid> and does not forward the CreateBlobNode stream.
 // An ordinal or the currently elected leader is not proof of the transaction home.
-func backupFixtureTransactionHome(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, entry env.NodeRef, txID string) (env.NodeRef, error) {
+func backupFixtureTransactionHome(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, entry env.NodeRef, expectedNodes int, expectedClusterID, txID string) (env.NodeRef, error) {
 	var homeID uint64
 	if !backupFixtureUUID.MatchString(txID) {
 		parts := strings.Split(txID, ".")
@@ -33,43 +135,29 @@ func backupFixtureTransactionHome(ctx context.Context, driver env.EnvironmentDri
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, backupFixtureInspectionTimeout)
 	defer cancel()
-	status, err := inspectBackupFixtureCluster(ctx, driver, environment, entry)
+	// Recheck once after BeginTransaction; never wait for or replay the fixture
+	// if the expected cluster can no longer be verified.
+	clusterID, members, err := inspectBackupFixtureMembership(ctx, driver, environment, entry, expectedNodes)
 	if err != nil {
 		return env.NodeRef{}, err
 	}
+	if clusterID != expectedClusterID {
+		return env.NodeRef{}, errors.New("backup fixture cluster identity changed after membership check")
+	}
 	if homeID == 0 {
-		if status.Cluster.Mode == "standalone" && status.Node.State == "standalone" {
+		if clusterID == "" {
 			return entry, nil
 		}
 		return env.NodeRef{}, errors.New("backup fixture transaction does not encode a home in clustered mode")
 	}
-	if !status.admitted() {
-		return env.NodeRef{}, errors.New("backup fixture entry member is not in an admitted cluster")
-	}
-
-	members, err := driver.Nodes(ctx, environment)
-	if err != nil {
-		if ctx.Err() != nil {
-			return env.NodeRef{}, ctx.Err()
-		}
-		return env.NodeRef{}, errors.New("could not list backup fixture members")
+	if clusterID == "" {
+		return env.NodeRef{}, errors.New("backup fixture transaction encodes a cluster home in standalone mode")
 	}
 	seen := make(map[uint64]bool, len(members))
 	var home env.NodeRef
-	for _, member := range members {
-		if member.Name == "" || member.Ordinal < 0 {
-			return env.NodeRef{}, errors.New("invalid backup fixture member in environment inventory")
-		}
-		ref := env.NodeRef{Name: member.Name, Ordinal: member.Ordinal}
-		peer, err := inspectBackupFixtureCluster(ctx, driver, environment, ref)
-		if err != nil {
-			return env.NodeRef{}, err
-		}
-		if !peer.admitted() || peer.Cluster.ID != status.Cluster.ID {
-			return env.NodeRef{}, errors.New("backup fixture members do not report the same admitted cluster")
-		}
+	for _, ref := range members {
 		var raft struct {
 			Groups []struct {
 				ID          string `json:"group_id"`
@@ -121,7 +209,7 @@ type backupFixtureClusterStatus struct {
 }
 
 func (s backupFixtureClusterStatus) admitted() bool {
-	return s.Cluster.Mode == "clustered" && s.Cluster.ID != "" && s.Node.State == "clustered" && s.Node.Admitted
+	return s.Cluster.Mode == "clustered" && strings.TrimSpace(s.Cluster.ID) != "" && s.Node.State == "clustered" && s.Node.Admitted
 }
 
 func inspectBackupFixtureCluster(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, ref env.NodeRef) (backupFixtureClusterStatus, error) {
