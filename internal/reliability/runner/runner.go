@@ -248,8 +248,13 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if opts.ReleaseBundle == nil && !opts.DryRun && (opts.releaseCandidateGate || hermeticCandidateScenario(scenario.Metadata.Name)) {
 		return finalize(parentCtx, opts.Store, sink, result, RunFailed, errors.New("destructive release-candidate suite requires a hermetic release execution bundle before provisioning"))
 	}
+	var boundDaemonImage *releasebundle.ImageIdentity
 	if opts.ReleaseBundle != nil {
 		if err := rejectIndependentReleaseOverrides(opts); err != nil {
+			return finalize(parentCtx, opts.Store, sink, result, RunFailed, err)
+		}
+		boundDaemonImage, err = clusterGateDaemonImage(opts.ReleaseBundle, scenario.Metadata.Name)
+		if err != nil {
 			return finalize(parentCtx, opts.Store, sink, result, RunFailed, err)
 		}
 		binding, ok := opts.ReleaseBundle.Binding(scenario.Metadata.Name)
@@ -429,6 +434,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	} else if opts.DryRun {
 		effectiveEnvironment.Driver = "dry-run"
 	}
+	if boundDaemonImage != nil && !opts.DryRun && driver.Name() != "compose" && driver.Name() != "k3d" {
+		return finish(RunFailed, errors.New("cluster release gate requires a Compose or k3d driver for runtime daemon provenance"))
+	}
 	applyComposeImageOverride(&effectiveEnvironment, imageOverride)
 	scenario.Environment = effectiveEnvironment
 	buildIdentity := currentHarnessBuildIdentity()
@@ -472,6 +480,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if createErr != nil && strings.TrimSpace(environment.Name) == "" {
 		return finish(RunFailed, createErr)
 	}
+	environment.BoundDaemonImage = boundDaemonImage
 	if environment.Metadata == nil {
 		environment.Metadata = map[string]string{}
 	}

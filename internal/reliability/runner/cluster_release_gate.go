@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
 )
 
 const clusterReleaseGateSuite = "cluster-release-gate"
@@ -24,6 +26,18 @@ var clusterReleaseGateMembers = []string{
 	"k3d-cluster-validation",
 	"k3d-system-backup-restore",
 	"k3d-cluster-repository-restore",
+}
+
+// The same build-method policy used to capture runtime evidence must pass
+// before a canonical cluster gate member can allocate anything.
+func clusterGateDaemonImage(bundle *releasebundle.Bundle, scenarioName string) (*releasebundle.ImageIdentity, error) {
+	if !slices.Contains(clusterReleaseGateMembers, scenarioName) {
+		return nil, nil
+	}
+	if !releasebundle.RecognizedImageBuildMethod(bundle.Images.Daemon.Provenance.BuildMethod) {
+		return nil, errors.New("cluster release gate daemon build method is not recognized for runtime provenance")
+	}
+	return &bundle.Images.Daemon, nil
 }
 
 func validateClusterReleaseGateMembers(names []string) error {
