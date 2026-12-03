@@ -537,6 +537,7 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 		}
 	}
 	var retryErr error
+	commitStarted := time.Now()
 	_, err = client.CommitIdempotentTransactionWithRetry(ctx, idempotentTx, mycel.IdempotentCommitRetryPolicy{
 		MaxAttempts: a.Profile.Retry.MaxAttempts,
 		Retryable: func(commitErr error) bool {
@@ -570,6 +571,17 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 	})
 	if err != nil {
 		if mycel.IsAmbiguousCommitError(err) && a.Recorder != nil {
+			if observer, ok := a.Recorder.(ambiguousGraphCommitRecorder); ok {
+				budgetMS := int64(-1)
+				if deadline, ok := ctx.Deadline(); ok {
+					budgetMS = max(0, deadline.Sub(commitStarted).Milliseconds())
+				}
+				observer.RecordAmbiguousGraphCommit(AmbiguousGraphCommit{
+					actorID: a.ID, spaceID: idempotentTx.CommitOptions.SpaceID, domainID: idempotentTx.CommitOptions.DomainID,
+					transactionID: graphTx, operationID: idempotentTx.Transaction.GetOperationId(),
+					commitMS: time.Since(commitStarted).Milliseconds(), budgetAtCommitMS: budgetMS,
+				})
+			}
 			unresolved := tx
 			unresolved.ErrorClass = graphCommitRetryCategory(err)
 			_ = a.Recorder.RecordActorEvent(ctx, ActorEvent{

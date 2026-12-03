@@ -28,6 +28,7 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
 	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
 	"github.com/MycelDB/mycel-lab/internal/reliability/report"
+	"github.com/MycelDB/mycel-lab/internal/reliability/semanticbench"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 	"github.com/MycelDB/mycel-lab/internal/reliability/store"
 	mycel "github.com/myceldb/mycel-go-sdk"
@@ -247,8 +248,13 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if opts.ReleaseBundle == nil && !opts.DryRun && (opts.releaseCandidateGate || hermeticCandidateScenario(scenario.Metadata.Name)) {
 		return finalize(parentCtx, opts.Store, sink, result, RunFailed, errors.New("destructive release-candidate suite requires a hermetic release execution bundle before provisioning"))
 	}
+	var boundDaemonImage *releasebundle.ImageIdentity
 	if opts.ReleaseBundle != nil {
 		if err := rejectIndependentReleaseOverrides(opts); err != nil {
+			return finalize(parentCtx, opts.Store, sink, result, RunFailed, err)
+		}
+		boundDaemonImage, err = clusterGateDaemonImage(opts.ReleaseBundle, scenario.Metadata.Name)
+		if err != nil {
 			return finalize(parentCtx, opts.Store, sink, result, RunFailed, err)
 		}
 		binding, ok := opts.ReleaseBundle.Binding(scenario.Metadata.Name)
@@ -411,6 +417,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if imageOverride != "" {
 		scenario.Cluster.Image = imageOverride
 	}
+	if err := validateSemanticScalingScenario(scenario, scenario.Cluster.Image, opts.ReleaseBundle != nil); err != nil {
+		return finish(RunFailed, err)
+	}
 	if !opts.DryRun && graphCommitRestartQualificationScenario(scenario) && !env.IsDigestPinnedImageReference(scenario.Cluster.Image) {
 		return finish(RunFailed, errors.New("graph commit restart qualification requires --image with a named digest-pinned daemon image or an authoritative release bundle image"))
 	}
@@ -424,6 +433,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		}
 	} else if opts.DryRun {
 		effectiveEnvironment.Driver = "dry-run"
+	}
+	if boundDaemonImage != nil && !opts.DryRun && driver.Name() != "compose" && driver.Name() != "k3d" {
+		return finish(RunFailed, errors.New("cluster release gate requires a Compose or k3d driver for runtime daemon provenance"))
 	}
 	applyComposeImageOverride(&effectiveEnvironment, imageOverride)
 	scenario.Environment = effectiveEnvironment
@@ -468,6 +480,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if createErr != nil && strings.TrimSpace(environment.Name) == "" {
 		return finish(RunFailed, createErr)
 	}
+	environment.BoundDaemonImage = boundDaemonImage
 	if environment.Metadata == nil {
 		environment.Metadata = map[string]string{}
 	}
@@ -735,7 +748,10 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if _, err := sink.WriteJSON("actors/assignments.json", resources.Assignments); err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
-	recorder := &runRecorder{store: opts.Store, sink: sink.Scoped(), runID: runID, budget: budgetLedger, budgetCancel: budgetCancel}
+	recorder := &runRecorder{store: opts.Store, sink: sink.Scoped(), runID: runID, budget: budgetLedger, budgetCancel: budgetCancel, harnessIdentity: buildIdentity}
+	if !provisionDryRun && environment.Driver == "k3d" && scenario.Metadata.Name == "k3d-cluster-validation" && scenario.ProviderProfile == nil {
+		recorder.graphCommitEvidence = &actors.GraphCommitEvidence{}
+	}
 	finalizationStages := []finalizationStageEvidence{}
 	persistFinalizationStages := func() error {
 		_, err := sink.WriteJSON("environment/finalization-stages.json", finalizationStages)
@@ -953,10 +969,15 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return failAfterEnvironmentCreate(RunFailed, stageErr)
 	}
 	oracleSink := sink.Scoped()
-	_, stageErr = runFinalizationStage("final-oracle", finalizationBounds.FinalOracle, func(stageCtx context.Context) error {
+	oracleRun, stageErr := runFinalizationStage("final-oracle", finalizationBounds.FinalOracle, func(stageCtx context.Context) error {
 		return writeFinalOracleReport(stageCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun)
 	})
 	oracleSink.DisableWrites()
+	if oracleRun.Completed && recorder.graphCommitEvidence != nil {
+		// The final oracle verdict is already fixed. Collect only bounded, read-only
+		// evidence before scenario cleanup removes the actor's disposable scope.
+		observeGraphCommitEvidence(ctx, sink, recorder.graphCommitEvidence, resources, endpointAddrs)
+	}
 	if stageErr != nil {
 		return failAfterEnvironmentCreate(RunFailed, stageErr)
 	}
@@ -1229,6 +1250,13 @@ func RunSuiteFile(ctx context.Context, path string, opts Options) (SuiteResult, 
 			return out, err
 		}
 		if err := validateOperationTimeoutBudget(candidate); err != nil {
+			return out, err
+		}
+		image := candidate.Cluster.Image
+		if strings.TrimSpace(opts.ImageOverride) != "" {
+			image = strings.TrimSpace(opts.ImageOverride)
+		}
+		if err := validateSemanticScalingScenario(candidate, image, opts.ReleaseBundle != nil); err != nil {
 			return out, err
 		}
 	}
@@ -1980,11 +2008,13 @@ func assertPhaseOracleProgress(assertions map[string]any, before, after phaseOra
 }
 
 type runRecorder struct {
-	store        store.Store
-	sink         *artifacts.Sink
-	runID        string
-	budget       *provider.Ledger
-	budgetCancel context.CancelFunc
+	store               store.Store
+	sink                *artifacts.Sink
+	runID               string
+	budget              *provider.Ledger
+	budgetCancel        context.CancelFunc
+	harnessIdentity     harnessBuildIdentity
+	graphCommitEvidence *actors.GraphCommitEvidence
 
 	recordingGate sync.RWMutex
 	disabled      bool
@@ -2099,6 +2129,13 @@ func (r *runRecorder) endRecording() {
 	r.recordingGate.RUnlock()
 }
 
+func (r *runRecorder) RecordAmbiguousGraphCommit(target actors.AmbiguousGraphCommit) {
+	if r.graphCommitEvidence != nil && r.beginRecording() {
+		defer r.endRecording()
+		r.graphCommitEvidence.Record(target)
+	}
+}
+
 func (r *runRecorder) RecordActorEvent(ctx context.Context, event actors.ActorEvent) error {
 	if !r.beginRecording() {
 		return errors.New("run recorder is disabled")
@@ -2174,6 +2211,16 @@ func (r *runRecorder) RecordRuntimeEvent(ctx context.Context, record events.Reco
 		return errors.New("run recorder is disabled")
 	}
 	defer r.endRecording()
+	if record.EventType == spec.SemanticScalingEvent {
+		if report, ok := record.Payload["semanticSearchScaling"].(semanticbench.Report); ok && report.RunID != "" {
+			if err := r.writeSemanticScalingReport(report); err != nil {
+				return err
+			}
+			delete(record.Payload, "semanticSearchScaling")
+			record.Payload["measurementStatus"] = report.Status
+			record.Payload["measurementReason"] = report.Reason
+		}
+	}
 	if err := appendEvent(ctx, r.store, r.sink, r.runID, events.ArtifactEvent(record)); err != nil {
 		return err
 	}
