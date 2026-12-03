@@ -196,7 +196,7 @@ func executeSystemBackupEvent(ctx context.Context, driver env.EnvironmentDriver,
 	}
 	switch eventType {
 	case "system-backup-fixture":
-		fixture, _, _, err := executeUserBackupFixture(ctx, driver, environment, env.NodeRef{Ordinal: intTarget(target, "ordinal", 0)}, resources, target)
+		fixture, _, _, err := executeUserBackupFixture(ctx, driver, environment, env.NodeRef{Ordinal: intTarget(target, "ordinal", 0)}, scenario.Cluster.Nodes, resources, target)
 		result.FixtureNodes, result.FixtureEdges, result.fixture = int64(fixture.NodesCreated), int64(fixture.EdgesCreated), &fixture
 		return result, err
 	case "cluster-backup-repository-create":

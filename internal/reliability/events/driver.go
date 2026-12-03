@@ -294,7 +294,7 @@ func (r *DriverRuntime) applyEvent(ctx context.Context, event spec.EventSpec) (m
 		}
 		return nil, resetter.Reset(ctx, r.Environment)
 	case "user-backup-export", "user-backup-validate", "user-backup-import", "user-backup-fixture", "user-backup-verify-restored", "user-backup-assert-safety":
-		result, err := executeUserBackupEvent(ctx, r.Driver, r.Environment, r.Resources, event.Type, event.Target, r.userBackups)
+		result, err := executeUserBackupEvent(ctx, r.Driver, r.Environment, r.Scenario.Cluster.Nodes, r.Resources, event.Type, event.Target, r.userBackups)
 		if event.Type == "user-backup-export" || event.Type == "user-backup-import" {
 			r.userBackups[userBackupKey(event.Target)] = result
 		}

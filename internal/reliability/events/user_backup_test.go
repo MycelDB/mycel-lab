@@ -7,9 +7,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/env"
 	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
+	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 )
 
 const backupFixtureTestUUID = "00000000-0000-4000-8000-000000000149"
@@ -43,6 +46,93 @@ func TestBackupFixtureRoutesBlobToVerifiedTransactionHome(t *testing.T) {
 	}
 }
 
+func TestBackupFixtureWaitsForExpectedMembersBeforeOpeningSession(t *testing.T) {
+	for _, eventType := range []string{"user-backup-fixture", "system-backup-fixture"} {
+		t.Run(eventType, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				driver := newBackupFixtureDriver(t, "tx.42."+backupFixtureTestUUID, "clustered", 2)
+				driver.onInventory = func(d *backupFixtureDriver) {
+					switch d.inventoryReads {
+					case 1: // The inventory is incomplete, not a smaller cluster.
+						d.inventory = d.inventory[1:]
+					case 2: // That member is reachable, but not yet admitted.
+						d.inventory = append(d.inventory, env.Node{Name: "peer-c", Ordinal: 2})
+						d.unadmitted = 2
+					case 3:
+						d.unadmitted = -1
+					}
+				}
+				runtime := NewDriverRuntimeWithScenario(driver, env.Environment{}, spec.ResolvedScenario{Cluster: spec.ClusterSpec{Nodes: 3}}, backupFixtureResources())
+				_, err := runtime.applyEvent(context.Background(), spec.EventSpec{Type: eventType, Target: map[string]any{"actorId": "writer"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(driver.sessionOpenRounds, []int{3}) || driver.begins != 1 || !slices.Equal(driver.uploads, []int{2}) || driver.commits != 1 {
+					t.Fatalf("opened at rounds %v, begins %d, uploads %v, commits %d", driver.sessionOpenRounds, driver.begins, driver.uploads, driver.commits)
+				}
+			})
+		})
+	}
+}
+
+func TestBackupFixtureRejectsConflictingMembershipBeforeOpeningSession(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		configure  func(*backupFixtureDriver)
+	}{
+		{"different cluster despite pending peer", "different cluster identity", func(d *backupFixtureDriver) {
+			d.unadmitted, d.clusterIDs[1] = 2, "private-other-cluster"
+		}},
+		{"standalone among expected cluster members", "unexpectedly reports standalone", func(d *backupFixtureDriver) { d.mode = "standalone" }},
+		{"duplicate inventory member", "invalid backup fixture member", func(d *backupFixtureDriver) { d.inventory[0] = d.inventory[1] }},
+		{"status inspection failed", "cluster status failed", func(d *backupFixtureDriver) { d.statusUnavailable = 2 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			driver := newBackupFixtureDriver(t, "tx.42."+backupFixtureTestUUID, "clustered", 2)
+			tc.configure(driver)
+			_, err := runBackupFixtureTest(driver)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private") {
+				t.Fatalf("expected a bounded %q error, got %v", tc.want, err)
+			}
+			if driver.inventoryReads != 1 || len(driver.sessionOpenRounds) != 0 || driver.begins != 0 {
+				t.Fatal("retried a hard failure or opened a transaction without verified membership")
+			}
+			driver.assertNoFixtureWrites(t)
+		})
+	}
+}
+
+func TestBackupFixtureMembershipWaitIsBounded(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cancel bool
+		want   error
+	}{
+		{"parent cancellation", true, context.Canceled},
+		{"inspection deadline", false, context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				if tc.cancel {
+					time.AfterFunc(backupFixtureMembershipPoll/2, cancel)
+				}
+				driver := newBackupFixtureDriver(t, "tx.42."+backupFixtureTestUUID, "clustered", 2)
+				driver.unadmitted = 2
+				_, _, _, err := executeUserBackupFixture(ctx, driver, env.Environment{}, env.NodeRef{Ordinal: 0}, 3, backupFixtureResources(), map[string]any{"actorId": "writer"})
+				if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), "member ordinal 2 does not report admitted cluster status") {
+					t.Fatalf("expected %v with safe membership reason, got %v", tc.want, err)
+				}
+				if len(driver.sessionOpenRounds) != 0 || driver.begins != 0 {
+					t.Fatal("opened a session or transaction when admission never converged")
+				}
+				driver.assertNoFixtureWrites(t)
+			})
+		})
+	}
+}
+
 func TestBackupFixtureRejectsUnverifiedHomeBeforeMutatingFixture(t *testing.T) {
 	for _, tc := range []struct {
 		name, want string
@@ -50,8 +140,15 @@ func TestBackupFixtureRejectsUnverifiedHomeBeforeMutatingFixture(t *testing.T) {
 	}{
 		{"unknown member", "not found", func(d *backupFixtureDriver) { d.txID = "tx.999." + backupFixtureTestUUID }},
 		{"duplicate node identity", "duplicate", func(d *backupFixtureDriver) { d.raftIDs[1] = 42 }},
-		{"different cluster", "same admitted cluster", func(d *backupFixtureDriver) { d.clusterIDs[2] = "different" }},
-		{"not admitted", "same admitted cluster", func(d *backupFixtureDriver) { d.unadmitted = 2 }},
+		{"different cluster after begin", "different cluster identity", func(d *backupFixtureDriver) {
+			d.onBegin = func(d *backupFixtureDriver) { d.clusterIDs[2] = "private-other-cluster" }
+		}},
+		{"cluster replaced after begin", "identity changed", func(d *backupFixtureDriver) {
+			d.onBegin = func(d *backupFixtureDriver) { d.clusterIDs = [3]string{"replacement", "replacement", "replacement"} }
+		}},
+		{"admission lost after begin", "does not report admitted cluster status", func(d *backupFixtureDriver) {
+			d.onBegin = func(d *backupFixtureDriver) { d.unadmitted = 2 }
+		}},
 		{"missing system group", "system Raft group", func(d *backupFixtureDriver) { d.raftIDs[2] = 0 }},
 		{"unreachable member", "inspect fixture member", func(d *backupFixtureDriver) { d.unreachable = 2 }},
 		{"opaque in cluster", "does not encode", func(d *backupFixtureDriver) { d.txID = backupFixtureTestUUID }},
@@ -65,10 +162,11 @@ func TestBackupFixtureRejectsUnverifiedHomeBeforeMutatingFixture(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("wanted %q, got %v", tc.want, err)
 			}
-			if driver.nodesCreated != 0 || len(driver.staged) != 0 || len(driver.uploads) != 0 || driver.commits != 0 {
-				t.Fatal("fixture mutated before the home was verified")
+			if driver.begins != 1 || driver.inventoryReads > 2 {
+				t.Fatal("a failed post-begin check was retried")
 			}
-			if strings.Contains(err.Error(), "private diagnostic") {
+			driver.assertNoFixtureWrites(t)
+			if strings.Contains(err.Error(), "private") {
 				t.Fatal("raw driver error escaped the routing check")
 			}
 		})
@@ -85,35 +183,56 @@ func TestBackupFixtureDoesNotReplayFailedBlobUpload(t *testing.T) {
 }
 
 func runBackupFixtureTest(driver *backupFixtureDriver) (userBackupFixtureResult, error) {
-	resources := &provision.ScenarioResources{Assignments: []provision.ActorAssignment{{
+	result, _, _, err := executeUserBackupFixture(context.Background(), driver, env.Environment{}, env.NodeRef{Ordinal: 0}, len(driver.inventory), backupFixtureResources(), map[string]any{"actorId": "writer"})
+	return result, err
+}
+
+func backupFixtureResources() *provision.ScenarioResources {
+	return &provision.ScenarioResources{Assignments: []provision.ActorAssignment{{
 		ActorID: "writer", Username: "fixture-user", Password: "fixture-password", SpaceID: "space", DomainID: "domain",
 	}}}
-	result, _, _, err := executeUserBackupFixture(context.Background(), driver, env.Environment{}, env.NodeRef{Ordinal: 0}, resources, map[string]any{"actorId": "writer"})
-	return result, err
 }
 
 type backupFixtureDriver struct {
 	env.EnvironmentDriver
-	t                     *testing.T
-	txID, mode            string
-	home, unreachable     int
-	unadmitted            int
-	raftIDs               [3]uint64
-	clusterIDs            [3]string
-	staged, uploads       []int
-	nodesCreated, commits int
-	groupProbes           int
-	uploadErr             error
+	t                                           *testing.T
+	txID, mode                                  string
+	home, unreachable, statusUnavailable        int
+	unadmitted                                  int
+	raftIDs                                     [3]uint64
+	clusterIDs                                  [3]string
+	inventory                                   []env.Node
+	inventoryReads                              int
+	onInventory, onBegin                        func(*backupFixtureDriver)
+	sessionOpenRounds, staged, uploads          []int
+	begins, nodesCreated, edgesCreated, commits int
+	groupProbes                                 int
+	uploadErr                                   error
 }
 
 func newBackupFixtureDriver(t *testing.T, txID, mode string, home int) *backupFixtureDriver {
-	return &backupFixtureDriver{t: t, txID: txID, mode: mode, home: home, unreachable: -1, unadmitted: -1,
-		raftIDs: [3]uint64{11, 33, 42}, clusterIDs: [3]string{"cluster", "cluster", "cluster"}}
+	// Deliberately not sorted by ordinal, or numbered by this cluster's Raft IDs.
+	inventory := []env.Node{{Name: "peer-c", Ordinal: 2}, {Name: "peer-a", Ordinal: 0}, {Name: "peer-b", Ordinal: 1}}
+	if mode == "standalone" {
+		inventory = inventory[1:2]
+	}
+	return &backupFixtureDriver{t: t, txID: txID, mode: mode, home: home, unreachable: -1, unadmitted: -1, statusUnavailable: -1,
+		inventory: inventory, raftIDs: [3]uint64{11, 33, 42}, clusterIDs: [3]string{"cluster", "cluster", "cluster"}}
+}
+
+func (d *backupFixtureDriver) assertNoFixtureWrites(t *testing.T) {
+	t.Helper()
+	if d.nodesCreated != 0 || d.edgesCreated != 0 || len(d.staged) != 0 || len(d.uploads) != 0 || d.commits != 0 {
+		t.Fatal("fixture mutated before membership and home were verified")
+	}
 }
 
 func (d *backupFixtureDriver) Nodes(context.Context, env.Environment) ([]env.Node, error) {
-	// Deliberately not sorted by ordinal, or numbered by this cluster's Raft IDs.
-	return []env.Node{{Name: "peer-c", Ordinal: 2}, {Name: "peer-a", Ordinal: 0}, {Name: "peer-b", Ordinal: 1}}, nil
+	d.inventoryReads++
+	if d.onInventory != nil {
+		d.onInventory(d)
+	}
+	return d.inventory, nil
 }
 
 func (d *backupFixtureDriver) Exec(_ context.Context, _ env.Environment, node env.NodeRef, req env.ExecRequest) (env.ExecResult, error) {
@@ -137,12 +256,26 @@ func (d *backupFixtureDriver) Exec(_ context.Context, _ env.Environment, node en
 	}
 	switch strings.Join(cmd[:2], " ") {
 	case "session open":
+		d.sessionOpenRounds = append(d.sessionOpenRounds, d.inventoryReads)
 		return ok(`{"session_id":"session"}`)
 	case "transaction begin":
+		d.begins++
+		if d.onBegin != nil {
+			d.onBegin(d)
+		}
 		return ok(fmt.Sprintf(`{"transaction_id":%q}`, d.txID))
 	case "cluster status":
-		return ok(fmt.Sprintf(`{"cluster":{"cluster_id":%q,"mode":%q},"node":{"state":%q,"admitted":%t}}`,
-			d.clusterIDs[ordinal], d.mode, d.mode, ordinal != d.unadmitted))
+		if ordinal == d.statusUnavailable {
+			return env.ExecResult{}, errors.New("private diagnostic in status")
+		}
+		clusterID, state := d.clusterIDs[ordinal], d.mode
+		admitted := d.mode == "clustered" && ordinal != d.unadmitted
+		if d.mode == "standalone" {
+			clusterID = ""
+		} else if !admitted {
+			clusterID, state = "", "initializing"
+		}
+		return ok(fmt.Sprintf(`{"cluster":{"cluster_id":%q,"mode":%q},"node":{"state":%q,"admitted":%t}}`, clusterID, d.mode, state, admitted))
 	case "cluster raft-groups":
 		d.groupProbes++
 		if ordinal == d.unreachable {
@@ -156,6 +289,7 @@ func (d *backupFixtureDriver) Exec(_ context.Context, _ env.Environment, node en
 		d.nodesCreated++
 		return ok(fmt.Sprintf(`{"node_id":"node-%d"}`, d.nodesCreated))
 	case "graph edge":
+		d.edgesCreated++
 		return ok(`{"edge_id":"edge"}`)
 	case "graph blob-node":
 		d.uploads = append(d.uploads, ordinal)
