@@ -9,9 +9,46 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
+	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 )
 
 const greenClusterOracle = `{"ok":false,"failedReads":198,"assertionsOk":true,"unresolvedGraphCommits":0}`
+
+func TestClusterReleaseGateBindsDaemonProvenanceForEveryMember(t *testing.T) {
+	bundle := &releasebundle.Bundle{}
+	for _, method := range []string{"docker-buildx-qualification-multiarch", "github-actions-buildx-multiarch"} {
+		bundle.Images.Daemon.Provenance.BuildMethod = method
+		for _, name := range clusterReleaseGateMembers {
+			pin, err := clusterGateDaemonImage(bundle, name)
+			if err != nil || pin != &bundle.Images.Daemon {
+				t.Fatalf("%s/%s: expected exact bundle pin, got %v (%v)", method, name, pin, err)
+			}
+		}
+	}
+	pin, err := clusterGateDaemonImage(bundle, "k3d-graph-usage-upgrade")
+	if err != nil || pin != nil {
+		t.Fatalf("supplemental upgrade must not use the cluster gate's single-image check: %v (%v)", pin, err)
+	}
+}
+
+func TestClusterReleaseGateRejectsUnsupportedBuildMethodBeforeRuntime(t *testing.T) {
+	for _, method := range []string{"", "invalid", "docker-buildx-qualification-multiarch-extra"} {
+		t.Run(method, func(t *testing.T) {
+			bundle := &releasebundle.Bundle{}
+			bundle.Images.Daemon.Provenance.BuildMethod = method
+			var scenario spec.ResolvedScenario
+			scenario.Metadata.Name = "compose-cluster-validation"
+			result, err := RunScenario(context.Background(), scenario, Options{
+				DryRun: true, ArtifactRoot: t.TempDir(), ReleaseBundle: bundle,
+			})
+			if result.Status != RunFailed || err == nil || !strings.Contains(err.Error(), "daemon build method is not recognized") {
+				t.Fatalf("unrecognized provenance did not fail early: status=%q error=%v", result.Status, err)
+			}
+		})
+	}
+}
 
 func writeClusterGateTestFile(t *testing.T, root, name string, data []byte) {
 	t.Helper()
