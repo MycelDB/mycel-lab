@@ -67,12 +67,12 @@ type userBackupSafetyResult struct {
 	ForbiddenArchiveTextAbsent bool `json:"forbiddenArchiveTextAbsent"`
 }
 
-func executeUserBackupEvent(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, resources *provision.ScenarioResources, eventType string, target map[string]any, state map[string]UserBackupOperationResult) (UserBackupOperationResult, error) {
+func executeUserBackupEvent(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, expectedNodes int, resources *provision.ScenarioResources, eventType string, target map[string]any, state map[string]UserBackupOperationResult) (UserBackupOperationResult, error) {
 	node := env.NodeRef{Name: stringTarget(target, "node"), Ordinal: intTarget(target, "ordinal", 0)}
 	result := UserBackupOperationResult{Operation: eventType, NodeName: node.Name, File: expandTargetPath(stringTarget(target, "file"), environment, resources), HostFile: expandTargetPath(stringTarget(target, "hostFile"), environment, resources)}
 	switch eventType {
 	case "user-backup-fixture":
-		fixture, actorID, username, err := executeUserBackupFixture(ctx, driver, environment, node, resources, target)
+		fixture, actorID, username, err := executeUserBackupFixture(ctx, driver, environment, node, expectedNodes, resources, target)
 		result.ActorID, result.Username, result.Fixture = actorID, username, &fixture
 		return result, err
 	case "user-backup-export", "user-backup-validate", "user-backup-import":
@@ -139,11 +139,15 @@ func executeUserBackupCommandEvent(ctx context.Context, driver env.EnvironmentDr
 	return result, nil
 }
 
-func executeUserBackupFixture(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, node env.NodeRef, resources *provision.ScenarioResources, target map[string]any) (userBackupFixtureResult, string, string, error) {
+func executeUserBackupFixture(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, node env.NodeRef, expectedNodes int, resources *provision.ScenarioResources, target map[string]any) (userBackupFixtureResult, string, string, error) {
 	actorID := firstNonEmpty(stringTarget(target, "actorId"), stringTarget(target, "sourceActorId"))
 	assignment, ok := findAssignment(resources, actorID)
 	if !ok {
 		return userBackupFixtureResult{}, actorID, "", fmt.Errorf("actor assignment %q not found", actorID)
+	}
+	clusterID, err := waitForBackupFixtureMembership(ctx, driver, environment, node, expectedNodes)
+	if err != nil {
+		return userBackupFixtureResult{}, actorID, assignment.Username, err
 	}
 	base := principalCLIBase(assignment.Username, assignment.Password)
 	sessionOut, err := driver.Exec(ctx, environment, node, env.ExecRequest{Command: append(base, "session", "open", "--space-id", assignment.SpaceID, "--domain-id", assignment.DomainID)})
@@ -162,7 +166,7 @@ func executeUserBackupFixture(ctx context.Context, driver env.EnvironmentDriver,
 	if err != nil {
 		return userBackupFixtureResult{}, actorID, assignment.Username, err
 	}
-	blobHome, err := backupFixtureTransactionHome(ctx, driver, environment, node, txID)
+	blobHome, err := backupFixtureTransactionHome(ctx, driver, environment, node, expectedNodes, clusterID, txID)
 	if err != nil {
 		return userBackupFixtureResult{}, actorID, assignment.Username, err
 	}
