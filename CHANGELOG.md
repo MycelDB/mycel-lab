@@ -8,6 +8,8 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
+- Added bounded, read-only graph commit evidence to live `k3d-cluster-validation` runs. Exact committed events distinguish known effects from unknown outcomes without changing client retries, acknowledgements, or the release gate (#145).
+- Added the report-only `semantic-search-scaling` benchmark. It independently grows the indexed corpus and the graph with a fixed index, emits Markdown/JSON latency and throughput reports, and compares independent repetitions without a performance threshold (#138).
 - Added `k3d-graph-usage-upgrade`, a three-member Raft gate for `graph.logical_bytes`: writes before backfill, fail-closed usage reads, exact domain and space totals after reconciliation, and update/delete/restart coverage with separate physical diagnostics (#133).
 - Added machine-readable release lifecycle and one-shot approval controls to release execution bundles, protected workflow bundle construction, and coordinated release-manifest documentation so pre-candidate qualification, candidate acceptance, risk acceptance, and publication remain distinct (MycelDB/mycel#286).
 - Added a Compose MinIO repository-backed cluster backup suite that creates a credential-reference-only S3-compatible backup repository, runs a repository-backed cluster backup, verifies repository-truth list/get/validate/delete/restore-plan flows, checks `backup-set.json` and `COMPLETE` in object storage, and exercises fail-closed missing-`COMPLETE`, corrupt `COMPLETE`, corrupt required-manifest, interrupted-publish-after-node-artifacts, partial-node-upload, denied repository credential-reference, and repository delete failure negative cases.
@@ -25,6 +27,7 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- The five live cluster release gate cases now verify running daemon provenance against the frozen bundle before starting the workload. Both Compose and k3d recognize the local multiarch qualification build method and fail on a missing or mismatched image identity.
 - Fixed repository-backed backup scenarios to decode the `operation` response from `mycel admin backup start --wait` on Mycel v0.25 and later. A successful backup no longer fails the cluster release gate with an empty state; node inventory and Raft barrier checks still apply.
 - Fixed repository backup-set presence checks to read only backup-set IDs from `mycel admin backup list`, so they work with both numeric and legacy string states.
 - Fixed the cluster release-gate execution-bundle draft to bind the standard Compose cluster port overlay so bundled Compose endpoints match the declared admin gRPC ports.
