@@ -47,6 +47,12 @@ mycel-lab phase3 run SR-CATALOG-001 --workspace-root .. --require-clean
 mycel-lab phase3 run-all --workspace-root .. --require-clean
 # Equivalent repository target:
 make phase3-contracts
+# Execute credential-free, non-destructive Phase 4 embedding-set contract
+# scenarios. Destructive failover/backup/compaction remains separately gated.
+mycel-lab phase4 list
+mycel-lab phase4 run SR-EMBEDDING-LIFECYCLE-001 --workspace-root .. --require-clean
+mycel-lab phase4 run-all --workspace-root .. --require-clean
+make phase4-contracts
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
@@ -124,6 +130,15 @@ checks, and a machine-readable report under
 checks if any participating repository has uncommitted changes. These drivers are
 non-destructive source qualification and do not authorize Compose, k3d, or
 hosted-provider runs.
+
+Phase 4 contract scenarios cover authoritative set lifecycle/idempotency,
+source-stale publication rejection, restart/replay, bounded snapshot/rejoin, and
+Go/Rust/Console client operability. They record exact clean-source revisions,
+`not_applicable_no_environment_created` image provenance for these source-only
+runs, output digests, bounded redacted logs, and completed checks under
+`artifacts/phase4-contract/`. They never create Compose or k3d environments;
+destructive multi-node failover, backup/restore, and compaction still require
+separate approval and `--confirm-destructive`.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:
