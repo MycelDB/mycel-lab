@@ -6,8 +6,9 @@ Implemented for [mycel-lab#1](https://github.com/MycelDB/mycel-lab/issues/1).
 
 This design documents the first environment-driver abstraction for Mycel Lab. It
 is intentionally scoped to the initial local drivers: `dry-run`, `k3d`, and
-`compose`. Generic remote Kubernetes, cloud, and local multi-process drivers are
-future work.
+`compose`. Generic remote Kubernetes and cloud drivers are future work. See the
+[proposed native process driver](native-process-environment-driver.md) for the
+local multi-process follow-up.
 
 ## Goals
 
