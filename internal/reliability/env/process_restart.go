@@ -33,22 +33,26 @@ func (d *ProcessDriver) RestartNode(ctx context.Context, handle Environment, nod
 func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, node NodeRef, start func(context.Context, processowner.Config) (*processowner.Child, error)) (err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if handle.processOwner != d || d.closing || d.restartUsed || d.evidence.Stage != "ready" || d.evidence.Generation != 1 || d.admin == nil {
+	if d.raft.NodeCount != 1 {
+		return ErrUnsupportedCapability
+	}
+	if !d.isReady(handle) {
+		return errors.New("process restart requires a ready owned allocation")
+	}
+	n := d.nodes[0]
+	if n.restartUsed || n.evidence.Generation != 1 || n.admin == nil {
 		return errors.New("process restart requires the ready first generation and is allowed once")
 	}
-	if (node.Name == "" && node.Ordinal != 0) || (node.Name != "" && (node.Name != processNodeName || (node.Ordinal != 0 && node.Ordinal != -1))) {
+	if (node.Name == "" && node.Ordinal != 0) || (node.Name != "" && (node.Name != n.evidence.Node || (node.Ordinal != 0 && node.Ordinal != -1))) {
 		return errors.New("process restart must target myceld-0 by name or ordinal")
 	}
-	if err := d.running(); err != nil {
-		return err
-	}
-	d.restartUsed = true
+	n.restartUsed = true
 	started := time.Now()
-	evidence := processRestartEvidence{SchemaVersion: "reliability.mycel.io/process-restart/v1alpha1", Before: d.snapshotState()}
+	evidence := processRestartEvidence{SchemaVersion: "reliability.mycel.io/process-restart/v1alpha1", Before: n.snapshotState()}
 	defer func() {
 		evidence.Elapsed = time.Since(started)
-		if d.evidence.Generation == 2 {
-			after := d.snapshotState()
+		if n.evidence.Generation == 2 {
+			after := n.snapshotState()
 			evidence.After = &after
 		}
 		evidence.OK = err == nil
@@ -58,7 +62,7 @@ func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, nod
 		_, writeErr := d.artifacts.WriteJSON("environment/process-restart.json", evidence)
 		err = errors.Join(err, writeErr)
 	}()
-	groups, err := d.readProcessGroups(ctx)
+	groups, err := n.readProcessGroups(ctx)
 	if err != nil {
 		return err
 	}
@@ -69,23 +73,23 @@ func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, nod
 		}
 		evidence.CommitFence[group.GetGroupId()] = group.GetCommitIndex()
 	}
-	d.evidence.Stage = "restart-stop"
-	stop, err := d.child.Stop(ctx)
+	n.evidence.Stage = "restart-stop"
+	stop, err := n.child.Stop(ctx)
 	evidence.Stop = &stop
 	if err != nil {
 		return fmt.Errorf("process restart did not verify graceful stop: %w", err)
 	}
-	d.evidence.Stage = "restart-revalidate"
-	if !d.ownsRoot() || !sameProcessDirectory(d.dataDir(), d.dataID) || !sameProcessDirectory(d.runtimeDir(), d.runtimeID) {
+	n.evidence.Stage = "restart-revalidate"
+	if !n.ownsRoot() || !sameProcessDirectory(n.dataDir(), n.dataID) || !sameProcessDirectory(n.runtimeDir(), n.runtimeID) {
 		return errors.New("process restart refused changed run directories")
 	}
-	if err := verifyStagedProcessBinary(ctx, d.launchConfig.Path, d.evidence.Binary.SHA256); err != nil {
+	if err := verifyStagedProcessBinary(ctx, n.launchConfig.Path, n.evidence.Binary.SHA256); err != nil {
 		return err
 	}
 	// Keep the original leases even while the node is down. A foreign binder
 	// never triggers port relocation, eviction or a retry with a new allocation.
-	d.evidence.Stage = "restart-reserve"
-	for _, port := range []*processPort{d.port, d.health} {
+	n.evidence.Stage = "restart-reserve"
+	for _, port := range []*processPort{n.port, n.health} {
 		if port.lock == nil || port.listener != nil {
 			return errors.New("process restart lost its listener lease")
 		}
@@ -95,18 +99,18 @@ func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, nod
 		}
 		port.listener = listener
 	}
-	if err := errors.Join(d.port.handoff(), d.health.handoff()); err != nil {
+	if err := errors.Join(n.port.handoff(), n.health.handoff()); err != nil {
 		return errors.New("process restart listener handoff failed")
 	}
-	d.evidence.Stage = "restart-launch"
-	child, err := start(ctx, d.launchConfig)
+	n.evidence.Stage = "restart-launch"
+	child, err := start(ctx, n.launchConfig)
 	if err != nil {
 		return err
 	}
-	d.child = child
-	d.evidence.Generation, d.evidence.Stage = 2, "listener-identity"
-	d.evidence.LiveElapsed, d.evidence.ReadyElapsed, d.evidence.RaftGroups = 0, 0, 0
-	d.evidence.Authenticated, d.evidence.ClusterHash, d.evidence.NodeHash = false, "", ""
+	n.child = child
+	n.evidence.Generation, n.evidence.Stage = 2, "listener-identity"
+	n.evidence.LiveElapsed, n.evidence.ReadyElapsed, n.evidence.RaftGroups = 0, 0, 0
+	n.evidence.Authenticated, n.evidence.ClusterHash, n.evidence.NodeHash = false, "", ""
 	return d.waitReady(ctx, evidence.CommitFence)
 }
 

@@ -72,7 +72,7 @@ mycel-lab run scenario one-node-graph-smoke --confirm-destructive
 ```
 
 The [native process driver](design/native-process-environment-driver.md) runs
-single-voter graph workloads with a local `myceld` on Linux or macOS. Preview
+graph workloads with one or three local `myceld` voters on Linux or macOS. Preview
 the native topology without an installed daemon:
 
 ```sh
@@ -80,17 +80,28 @@ mycel-lab run scenario one-node-graph-smoke --environment-driver process --dry-r
 ```
 
 Inspect `environment/process-plan.json`. Dry runs do not start a daemon or
-allocate ports. Live native runs currently support one Raft voter. Use a
-trusted host build of `myceld` (v0.26.1 is the initial compatibility reference):
+allocate ports. Use a trusted host build of `myceld`. v0.26.1 is the
+single-voter compatibility reference:
 
 ```sh
 mycel-lab run scenario one-node-graph-smoke --environment-driver process \
   --environment-option binary=/absolute/path/to/myceld --confirm-destructive
 ```
 
-Lab stages the executable in a private run directory. It uses loopback ports
-and per-run TLS and credentials, and does not read daemon credentials or
-settings from your environment. If startup or the scenario fails,
+Three-voter smoke needs a build containing the [Mycel peer TLS fix](https://github.com/MycelDB/mycel/pull/438)
+(`develop` at `33d82ef3` or a later build that includes it). v0.26.1 does not
+support this topology with TLS:
+
+```sh
+mycel-lab run scenario three-node-graph-smoke --environment-driver process \
+  --environment-option binary=/absolute/path/to/myceld --confirm-destructive
+```
+
+Lab stages the executable in a private run directory. It allocates all loopback
+ports before launching any voter, verifies all voters belong to the same admitted
+cluster, and pins each actor connection to its assigned voter's certificate.
+The daemon does not inherit credentials or settings from your environment.
+If startup or the scenario fails,
 `--keep-environment-on-failure` retains private daemon data on disk, not a
 running daemon. The local command prints the retained data path; do not share
 that directory. `environment/process-terminal.json` and
@@ -102,7 +113,8 @@ For a graceful restart, run `one-node-graph-restart` with the same binary and
 confirmation flags. It stops the writer before restart, proves the original
 node and Raft commit fences recovered, and compares strong reads of the exact
 acknowledged records before and after. One terminal `node-restart` is supported;
-other lifecycle events and multi-node scenarios are still planning-only.
+all multi-voter lifecycle events, other lifecycle events, and five-voter live
+execution remain unsupported.
 
 Native runs are local diagnostics, not release qualification. Use Compose and
 k3d for deployment and release validation. The native driver rejects image

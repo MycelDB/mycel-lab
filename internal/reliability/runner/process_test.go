@@ -161,15 +161,20 @@ func TestLiveProcessScenarioRejectsUnconfirmedRunAndCleansFailedStaging(t *testi
 	}
 }
 
-func TestLiveProcessRejectsLifecycleAndMultinodeBeforeAllocation(t *testing.T) {
-	for _, tc := range []struct{ name, want string }{
-		{"one-node-graph-smoke", "lifecycle events are planning-only"},
-		{"three-node-graph-smoke", "one Raft voter"},
+func TestLiveProcessRejectsUnsupportedTopologyAndLifecycleBeforeAllocation(t *testing.T) {
+	for _, tc := range []struct {
+		name, event, want string
+		voters            int
+	}{
+		{"one-node-graph-smoke", "process-stop", "lifecycle events are planning-only", 1},
+		{"three-node-graph-smoke", "node-restart", "multi-voter lifecycle is planning-only", 3},
+		{"three-node-graph-smoke", "", "one or three full-placement Raft voters", 5},
 	} {
 		scenario := resolveProcessSmoke(t, tc.name)
 		scenario.Environment = spec.EnvironmentSpec{Driver: "process", Options: map[string]any{"binary": "/nonexistent/myceld"}}
-		if scenario.Cluster.Nodes == 1 {
-			processTestEvent("process-stop", map[string]any{"ordinal": 0})(&scenario, nil)
+		scenario.Cluster.Nodes, scenario.Cluster.Raft.NodeCount, scenario.Cluster.Raft.ReplicaFactor = tc.voters, tc.voters, tc.voters
+		if tc.event != "" {
+			processTestEvent(tc.event, map[string]any{"ordinal": 0})(&scenario, nil)
 		}
 		result, err := RunScenario(context.Background(), scenario, Options{ConfirmDestructive: true, ArtifactRoot: t.TempDir()})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -207,6 +212,74 @@ func TestProcessSuitePrechecksLaterNativeCaseBeforeAnyRun(t *testing.T) {
 	})
 	if !errors.Is(err, env.ErrUnsupportedCapability) || !strings.Contains(err.Error(), "later") || len(driver.order) != 0 || len(out.Results) != 0 {
 		t.Fatalf("suite did not reject before running first case: err=%v, order=%v, runs=%d", err, driver.order, len(out.Results))
+	}
+}
+
+func TestLiveProcessThreeVoterGraphSmoke(t *testing.T) {
+	binary := os.Getenv("MYCEL_LAB_TEST_PROCESS_PEER_TLS_BINARY")
+	if binary == "" {
+		t.Skip("set MYCEL_LAB_TEST_PROCESS_PEER_TLS_BINARY to an absolute path to a peer-TLS capable myceld")
+	}
+	scenario := resolveProcessSmoke(t, "three-node-graph-smoke")
+	scenario.Environment = spec.EnvironmentSpec{Driver: "process", Options: map[string]any{"binary": binary}}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	result, err := RunScenario(ctx, scenario, Options{ConfirmDestructive: true, ArtifactRoot: t.TempDir()})
+	if err != nil || result.Status != RunPassed {
+		t.Fatalf("status=%s err=%v", result.Status, err)
+	}
+	var report struct {
+		OK, AssertionsOK, AssertionsSkipped bool
+		AcknowledgedTransactions            int
+		UnresolvedGraphCommits              *int
+		LiveChecks                          []finalOracleLiveCheck
+	}
+	readProcessJSON(t, result.ArtifactRoot, "oracle/final-report.json", &report)
+	if !report.OK || !report.AssertionsOK || report.AssertionsSkipped || report.AcknowledgedTransactions <= 0 || report.UnresolvedGraphCommits == nil || *report.UnresolvedGraphCommits != 0 || len(report.LiveChecks) != 2 {
+		t.Fatal("three-voter smoke lacked nonvacuous acknowledged-write or final oracle evidence")
+	}
+	for _, check := range report.LiveChecks {
+		if !check.OK || check.Expected != check.Actual {
+			t.Fatal("authoritative graph counts did not match")
+		}
+	}
+	var state struct {
+		Nodes []struct {
+			NodeHash               string `json:"nodeIdHash"`
+			ClusterHash            string `json:"clusterIdHash"`
+			RaftGroups, Generation int
+			Authenticated          bool
+		}
+	}
+	readProcessJSON(t, result.ArtifactRoot, "environment/process-state.json", &state)
+	if len(state.Nodes) != 3 || state.Nodes[0].ClusterHash == "" {
+		t.Fatal("three-voter state did not record the full admitted cluster")
+	}
+	seen := map[string]bool{}
+	for _, n := range state.Nodes {
+		if !n.Authenticated || n.Generation != 1 || n.RaftGroups != 65 || n.ClusterHash != state.Nodes[0].ClusterHash || n.NodeHash == "" || seen[n.NodeHash] {
+			t.Fatal("three-voter state did not prove distinct identities and full placement")
+		}
+		seen[n.NodeHash] = true
+	}
+	var cluster clusterAssertionReport
+	readProcessJSON(t, result.ArtifactRoot, "oracle/cluster-report.json", &cluster)
+	if !cluster.OK || cluster.Skipped || len(cluster.Nodes) != 3 {
+		t.Fatal("three-voter final cluster assertion did not pass live")
+	}
+	var cleanup struct {
+		PortsReleased, ScratchAbsent, VerifiedAbsent bool
+		Nodes                                        []struct{ Child processowner.Cleanup }
+	}
+	readProcessJSON(t, result.ArtifactRoot, "environment/process-cleanup.json", &cleanup)
+	if !cleanup.PortsReleased || !cleanup.ScratchAbsent || !cleanup.VerifiedAbsent || len(cleanup.Nodes) != 3 {
+		t.Fatal("three-voter cleanup did not prove absence")
+	}
+	for _, n := range cleanup.Nodes {
+		child := n.Child
+		if child.Graceful == nil || child.Graceful.Signal != processowner.Term || child.Graceful.Error != "" || child.Forced != nil || child.Final.State != processowner.Reaped || child.Final.Exit == nil || child.Final.Exit.Code != 0 || !child.Final.StreamsClosed {
+			t.Fatal("three-voter cleanup did not prove graceful direct-child reap")
+		}
 	}
 }
 

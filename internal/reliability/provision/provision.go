@@ -221,13 +221,18 @@ type providerCapability struct {
 	Mode            string
 }
 
+// VerifiedEndpoint couples a borrowed admin session with its exact actor trust root.
+type VerifiedEndpoint struct {
+	Admin     *mycel.AdminClient
+	TLSCAFile string
+}
+
 type Options struct {
 	RunID                  string
 	DaemonAddrs            []string
 	AdminUsername          string
 	AdminPassword          string
-	AdminClient            *mycel.AdminClient // borrowed, for one verified endpoint only
-	TLSCAFile              string             // private transport for native scenario assignments
+	VerifiedEndpoints      map[string]VerifiedEndpoint // non-nil requires exact lookup; never fall back to dialing
 	DryRun                 bool
 	ProviderLookupEnv      func(string) (string, bool)
 	ProviderSecretObserver func(string)
@@ -286,7 +291,12 @@ func PlanScenario(scenario spec.ResolvedScenario, opts Options) (ScenarioResourc
 			}
 		}
 	}
-	if opts.TLSCAFile != "" {
+	if opts.VerifiedEndpoints != nil {
+		for _, addr := range opts.DaemonAddrs {
+			if _, err := verifiedEndpoint(addr, opts); err != nil {
+				return ScenarioResources{}, err
+			}
+		}
 		passwords := make(map[string]string, len(resources.Principals))
 		for i := range resources.Principals {
 			p := &resources.Principals[i]
@@ -298,7 +308,11 @@ func PlanScenario(scenario spec.ResolvedScenario, opts Options) (ScenarioResourc
 		}
 		for i := range resources.Assignments {
 			a := &resources.Assignments[i]
-			a.Password, a.TLSCAFile = passwords[a.ActorID], opts.TLSCAFile
+			endpoint, err := verifiedEndpoint(a.DaemonAddr, opts)
+			if err != nil {
+				return ScenarioResources{}, err
+			}
+			a.Password, a.TLSCAFile = passwords[a.ActorID], endpoint.TLSCAFile
 		}
 	}
 	if scenario.Semantic != nil {
@@ -571,21 +585,16 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 		if a.PrincipalID == "" {
 			continue
 		}
-		sessionAdmin := admin
-		if a.DaemonAddr != "" && a.DaemonAddr != addr {
-			if opts.AdminClient != nil {
-				return fmt.Errorf("borrowed admin client cannot provision a different endpoint")
-			}
+		sessionAdmin, closeSessionAdmin := admin, func() {}
+		if opts.VerifiedEndpoints != nil || (a.DaemonAddr != "" && a.DaemonAddr != addr) {
 			var err error
-			sessionAdmin, err = dialAdminWithRetry(ctx, a.DaemonAddr, opts)
+			sessionAdmin, closeSessionAdmin, err = openScenarioAdmin(ctx, a.DaemonAddr, opts)
 			if err != nil {
-				return fmt.Errorf("dial actor daemon %s for %s session: %w", a.DaemonAddr, a.ActorID, err)
+				return fmt.Errorf("open actor session endpoint for %s: %w", a.ActorID, err)
 			}
 		}
 		session, err := sessionAdmin.CreateUserSession(ctx, a.PrincipalID)
-		if sessionAdmin != admin {
-			_ = sessionAdmin.Close()
-		}
+		closeSessionAdmin()
 		if err != nil {
 			return fmt.Errorf("create user session for %s: %w", a.Username, err)
 		}
@@ -692,15 +701,21 @@ func cleanupAcrossSpaceBarrier(cleanupSemantic, deleteSpaces func() []string) []
 	return append(failures, cleanupSemantic()...)
 }
 
-func openScenarioAdmin(ctx context.Context, addr string, opts Options) (*mycel.AdminClient, func(), error) {
-	if opts.AdminClient != nil {
-		if len(opts.DaemonAddrs) != 1 || addr != opts.DaemonAddrs[0] {
-			return nil, nil, fmt.Errorf("borrowed admin client requires its exact single endpoint")
-		}
-		return opts.AdminClient, func() {}, nil
+func verifiedEndpoint(addr string, opts Options) (VerifiedEndpoint, error) {
+	ep := opts.VerifiedEndpoints[addr]
+	if addr == "" || ep.Admin == nil || ep.Admin.Conn == nil || ep.Admin.Conn.Target() != addr || ep.TLSCAFile == "" {
+		return VerifiedEndpoint{}, fmt.Errorf("native provisioning requires an exact verified admin endpoint and trust root")
 	}
-	if opts.TLSCAFile != "" {
-		return nil, nil, fmt.Errorf("native provisioning requires a verified admin client")
+	return ep, nil
+}
+
+func openScenarioAdmin(ctx context.Context, addr string, opts Options) (*mycel.AdminClient, func(), error) {
+	if opts.VerifiedEndpoints != nil {
+		ep, err := verifiedEndpoint(addr, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return ep.Admin, func() {}, nil
 	}
 	admin, err := dialAdminWithRetry(ctx, addr, opts)
 	if err != nil {

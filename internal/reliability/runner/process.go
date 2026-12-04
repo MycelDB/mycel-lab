@@ -119,6 +119,9 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 		if err := env.ValidateLiveProcessTopology(cluster); err != nil {
 			return nil, err
 		}
+		if err := env.ValidateLiveProcessCapabilities(cluster.Nodes, scenario.Environment.Capabilities.Required); err != nil {
+			return nil, err
+		}
 		var err error
 		restartPhase, err = validateLiveProcessRestart(scenario, opts)
 		if err != nil {
@@ -144,6 +147,9 @@ func validateLiveProcessRestart(scenario spec.ResolvedScenario, opts Options) (s
 	for i, phase := range scenario.Phases {
 		if len(phase.Events) == 0 {
 			continue
+		}
+		if scenario.Cluster.Nodes != 1 {
+			return "", fmt.Errorf("process live phase %q: %w: multi-voter lifecycle is planning-only", phase.Name, env.ErrUnsupportedCapability)
 		}
 		for _, event := range phase.Events {
 			if event.Type != "node-restart" {

@@ -56,8 +56,5 @@ func validateProcessEnvironment(environment spec.EnvironmentSpec, dryRun bool, g
 	if options.binary == "" {
 		return errors.New("process: live execution requires --environment-option binary=/absolute/path/to/myceld")
 	}
-	if missing := liveProcessCapabilities().Missing(environment.Capabilities.Required); len(missing) > 0 {
-		return fmt.Errorf("process live: %w: %s", ErrUnsupportedCapability, strings.Join(missing, ", "))
-	}
-	return nil
+	return ValidateLiveProcessCapabilities(0, environment.Capabilities.Required)
 }

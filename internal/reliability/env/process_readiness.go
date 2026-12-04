@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/env/processowner"
+	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
 	mycel "github.com/myceldb/mycel-go-sdk"
 	adminv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/admin/v1"
 	"google.golang.org/grpc"
@@ -25,85 +26,121 @@ import (
 func (d *ProcessDriver) WaitReady(ctx context.Context, handle Environment) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if handle.processOwner != d || d.closing {
+	if handle.processOwner != d || d.closing || len(d.nodes) != d.raft.NodeCount || len(d.nodes) == 0 {
 		return errors.New("process readiness requires the owned allocation")
 	}
 	return d.waitReady(ctx, nil)
 }
 
-// waitReady observes the current generation under the allocation lock.
+// waitReady uses one budget for the cohort. No admin session (including one
+// borrowed for actor provisioning) is exposed until every voter is verified.
 func (d *ProcessDriver) waitReady(ctx context.Context, fence map[string]uint64) error {
-	if d.child == nil || d.evidence.Stage != "listener-identity" {
-		return errors.New("process readiness requires a fresh owned launch")
-	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	started := d.child.Snapshot().StartedAt
-	// The daemon only serves gRPC once both of its listeners were bound. Prove
-	// its run-specific server identity before probing the plain health listener.
-	if err := d.waitProcessTLS(ctx); err != nil {
-		return fmt.Errorf("process listener identity: %w", err)
-	}
-	d.evidence.Stage = "health-live"
 	transport := &http.Transport{DisableKeepAlives: true, MaxResponseHeaderBytes: 8 << 10}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: 500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if err := d.waitProbe(ctx, client, "live"); err != nil {
-		return fmt.Errorf("process liveness: %w", err)
-	}
-	d.evidence.LiveElapsed = time.Since(started)
-	d.evidence.Stage = "health-ready"
-	if err := d.waitProbe(ctx, client, "ready"); err != nil {
-		return fmt.Errorf("process application readiness: %w", err)
-	}
-	if d.admin == nil {
-		d.evidence.Stage = "authenticate"
-		loginCtx, cancelLogin := context.WithTimeout(ctx, 3*time.Second)
-		admin, err := mycel.DialAdmin(loginCtx, mycel.Config{Addr: d.port.addr, Username: "admin", Password: d.password,
-			TLS: true, TLSCAFile: d.caFile(), ClientName: "mycel-lab-process"}, grpc.WithNoProxy())
-		cancelLogin()
-		if err != nil {
-			return fmt.Errorf("process pinned TLS/login failed (%s)", status.Code(err))
+	for _, n := range d.nodes {
+		if err := n.waitListener(ctx, client, d.running); err != nil {
+			return fmt.Errorf("%s: %w", n.evidence.Node, err)
 		}
-		d.admin = admin
-		d.password = ""
 	}
-	d.evidence.Stage = "cluster-verify"
-	observation, err := d.observeCluster(ctx)
-	if err != nil {
-		return err
+	for _, n := range d.nodes {
+		if err := n.waitApplication(ctx, client, d.running); err != nil {
+			return fmt.Errorf("%s: %w", n.evidence.Node, err)
+		}
 	}
-	d.evidence.Authenticated = true
-	d.evidence.ClusterHash, d.evidence.NodeHash = observation.ClusterID, observation.NodeID
-	groups, err := d.readProcessGroups(ctx)
-	if err != nil {
-		return err
+	views := make([]processClusterView, len(d.nodes))
+	for i, n := range d.nodes {
+		view, err := n.readCluster(ctx, d.nodes)
+		if err != nil {
+			return fmt.Errorf("%s: %w", n.evidence.Node, err)
+		}
+		views[i] = view
+		groups, err := n.readProcessGroups(ctx)
+		if err != nil {
+			return fmt.Errorf("%s: %w", n.evidence.Node, err)
+		}
+		applied, err := checkProcessFence(groups, fence)
+		if err != nil {
+			return err
+		}
+		n.evidence.AppliedFence = applied
+		n.evidence.RaftGroups = len(groups.GetGroups())
 	}
-	applied, err := checkProcessFence(groups, fence)
-	if err != nil {
-		return err
+	for i, view := range views {
+		if view.clusterID != views[0].clusterID {
+			return errors.New("process voters did not report one admitted cluster")
+		}
+		for voter, peerID := range view.peerIDs {
+			if peerID != views[voter].nodeID {
+				return errors.New("process voters did not agree on admitted peer identities")
+			}
+		}
+		if err := d.nodes[i].running(); err != nil {
+			return fmt.Errorf("%s: %w", d.nodes[i].evidence.Node, err)
+		}
 	}
-	d.evidence.AppliedFence = applied
-	d.evidence.RaftGroups = len(groups.GetGroups())
-	if err := d.running(); err != nil {
-		return err
+	for i, n := range d.nodes {
+		view := views[i]
+		d.addSecrets(view.clusterID, view.nodeID, view.nodeKey)
+		n.clusterID, n.nodeID, n.nodeKey = view.clusterID, view.nodeID, view.nodeKey
+		n.evidence.ClusterHash, n.evidence.NodeHash = processIDHash(n.clusterID), processIDHash(n.nodeID)
+		n.evidence.Authenticated = true
+		n.evidence.ReadyElapsed = time.Since(n.child.Snapshot().StartedAt)
+		n.evidence.Stage = "ready"
 	}
-	d.evidence.ReadyElapsed = time.Since(started)
-	d.evidence.Stage = "ready"
 	return nil
 }
 
-func (d *ProcessDriver) waitProcessTLS(ctx context.Context) error {
-	cert, err := os.ReadFile(d.caFile())
+func (n *processNode) waitListener(ctx context.Context, client *http.Client, running func() error) error {
+	if n.child == nil || n.evidence.Stage != "listener-identity" {
+		return errors.New("process readiness requires a fresh owned launch")
+	}
+	// Prove run-specific gRPC identity before touching the plaintext health
+	// listener. On a bind handoff race no foreign listener receives credentials.
+	if err := n.waitProcessTLS(ctx, running); err != nil {
+		return fmt.Errorf("process listener identity: %w", err)
+	}
+	n.evidence.Stage = "health-live"
+	if err := n.waitProbe(ctx, client, "live", running); err != nil {
+		return fmt.Errorf("process liveness: %w", err)
+	}
+	n.evidence.LiveElapsed = time.Since(n.child.Snapshot().StartedAt)
+	return nil
+}
+
+func (n *processNode) waitApplication(ctx context.Context, client *http.Client, running func() error) error {
+	n.evidence.Stage = "health-ready"
+	if err := n.waitProbe(ctx, client, "ready", running); err != nil {
+		return fmt.Errorf("process application readiness: %w", err)
+	}
+	if n.admin == nil {
+		n.evidence.Stage = "authenticate"
+		loginCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		admin, err := mycel.DialAdmin(loginCtx, mycel.Config{Addr: n.port.addr, Username: "admin", Password: n.password,
+			TLS: true, TLSCAFile: n.caFile(), ClientName: "mycel-lab-process"}, grpc.WithNoProxy())
+		cancel()
+		if err != nil {
+			return fmt.Errorf("process pinned TLS/login failed (%s)", status.Code(err))
+		}
+		n.admin, n.password = admin, ""
+	}
+	n.evidence.Stage = "cluster-verify"
+	return nil
+}
+
+func (n *processNode) waitProcessTLS(ctx context.Context, running func() error) error {
+	cert, err := os.ReadFile(n.caFile())
 	pool := x509.NewCertPool()
 	if err != nil || !pool.AppendCertsFromPEM(cert) {
 		return errors.New("load private process trust root")
 	}
 	dialer := &tls.Dialer{Config: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool, NextProtos: []string{"h2"}}}
-	return d.untilObserved(ctx, func() bool {
+	return untilProcessObserved(ctx, running, func() bool {
 		attempt, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 		defer cancel()
-		conn, err := dialer.DialContext(attempt, "tcp4", d.port.addr)
+		conn, err := dialer.DialContext(attempt, "tcp4", n.port.addr)
 		if err != nil {
 			return false
 		}
@@ -112,9 +149,9 @@ func (d *ProcessDriver) waitProcessTLS(ctx context.Context) error {
 	})
 }
 
-func (d *ProcessDriver) waitProbe(ctx context.Context, client *http.Client, kind string) error {
-	return d.untilObserved(ctx, func() bool {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+d.health.addr+"/health/"+kind, nil)
+func (n *processNode) waitProbe(ctx context.Context, client *http.Client, kind string, running func() error) error {
+	return untilProcessObserved(ctx, running, func() bool {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+n.health.addr+"/health/"+kind, nil)
 		if err != nil {
 			return false
 		}
@@ -132,18 +169,18 @@ func (d *ProcessDriver) waitProbe(ctx context.Context, client *http.Client, kind
 	})
 }
 
-func (d *ProcessDriver) untilObserved(ctx context.Context, observe func() bool) error {
+func untilProcessObserved(ctx context.Context, running func() error, observe func() bool) error {
 	poll := time.NewTicker(50 * time.Millisecond)
 	defer poll.Stop()
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := d.running(); err != nil {
+		if err := running(); err != nil {
 			return err
 		}
 		if observe() {
-			return d.running()
+			return running()
 		}
 		select {
 		case <-ctx.Done():
@@ -154,29 +191,46 @@ func (d *ProcessDriver) untilObserved(ctx context.Context, observe func() bool) 
 }
 
 func (d *ProcessDriver) running() error {
-	if d.child.Snapshot().State != processowner.Running {
+	for _, n := range d.nodes {
+		if err := n.running(); err != nil {
+			return fmt.Errorf("%s: %w", n.evidence.Node, err)
+		}
+	}
+	return nil
+}
+
+func (n *processNode) running() error {
+	if n.child == nil || n.child.Snapshot().State != processowner.Running {
 		return errors.New("owned process exited or is no longer running; see terminal state")
 	}
 	return nil
 }
 
-func (d *ProcessDriver) readProcessGroups(ctx context.Context) (*adminv1.ListRaftGroupsResponse, error) {
-	callCtx, cancel := context.WithTimeout(d.admin.AuthContext(ctx), 3*time.Second)
+func (n *processNode) readProcessGroups(ctx context.Context) (*adminv1.ListRaftGroupsResponse, error) {
+	callCtx, cancel := context.WithTimeout(n.admin.AuthContext(ctx), 3*time.Second)
 	defer cancel()
-	out, err := adminv1.NewAdminClusterServiceClient(d.admin.Conn).ListRaftGroups(callCtx, &adminv1.ListRaftGroupsRequest{}, grpc.WaitForReady(true))
+	out, err := adminv1.NewAdminClusterServiceClient(n.admin.Conn).ListRaftGroups(callCtx, &adminv1.ListRaftGroupsRequest{}, grpc.WaitForReady(true))
 	if err != nil {
 		return nil, fmt.Errorf("process read Raft groups failed (%s)", status.Code(err))
 	}
-	return out, checkProcessGroups(out, d.partitionCount)
+	raft := n.evidence.Raft
+	return out, checkProcessGroups(out, n.ordinal, raft.NodeCount, raft.PartitionCount)
 }
 
-func checkProcessGroups(out *adminv1.ListRaftGroupsResponse, partitions int) error {
+func checkProcessGroups(out *adminv1.ListRaftGroupsResponse, ordinal, voters, partitions int) error {
 	seen := make(map[uint32]bool, partitions)
 	system := false
 	for _, group := range out.GetGroups() {
-		replicas := group.GetReplicaNodeIds()
-		if group.GetLocalNodeId() != 1 || group.GetLeaderNodeId() != 1 || len(replicas) != 1 || replicas[0] != 1 || group.GetHealth() != adminv1.RaftGroupHealth_RAFT_GROUP_HEALTH_HEALTHY {
-			return errors.New("process Raft group is not led by its expected sole voter")
+		replicas, leader := group.GetReplicaNodeIds(), group.GetLeaderNodeId()
+		if group.GetLocalNodeId() != uint64(ordinal+1) || leader == 0 || leader > uint64(voters) || len(replicas) != voters || group.GetHealth() != adminv1.RaftGroupHealth_RAFT_GROUP_HEALTH_HEALTHY {
+			return errors.New("process Raft group did not report the expected local voter, leader, and health")
+		}
+		present := make(map[uint64]bool, voters)
+		for _, id := range replicas {
+			if id == 0 || id > uint64(voters) || present[id] {
+				return errors.New("process Raft group did not report the expected full voter set")
+			}
+			present[id] = true
 		}
 		switch group.GetKind() {
 		case adminv1.RaftGroupKind_RAFT_GROUP_KIND_SYSTEM:
@@ -201,76 +255,115 @@ func checkProcessGroups(out *adminv1.ListRaftGroupsResponse, partitions int) err
 }
 
 // ProcessClusterObservation is the safe, typed input to the existing cluster oracle.
-// Identifiers are consistently hashed and server-supplied diagnostic text is omitted.
 type ProcessClusterObservation struct {
 	ClusterID, NodeID, Mode, State, HealthStatus string
 	Admitted                                     bool
 	Peers, Active, Pending, Unreachable          int
 }
 
-func (d *ProcessDriver) ObserveCluster(ctx context.Context, handle Environment) (ProcessClusterObservation, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if handle.processOwner != d || d.closing || d.evidence.Stage != "ready" {
-		return ProcessClusterObservation{}, errors.New("process cluster observation requires readiness")
-	}
-	return d.observeCluster(ctx)
+type processClusterView struct {
+	clusterID, nodeID, nodeKey string
+	peerIDs                    []string // exact ordered peer map, never exported
 }
 
-// Provisioning borrows the authenticated admin session; provisioning and cleanup
-// must not open additional sessions with a bootstrap password.
-func (d *ProcessDriver) Provisioning(handle Environment) (*mycel.AdminClient, string, error) {
+func (d *ProcessDriver) ObserveCluster(ctx context.Context, handle Environment, node NodeRef) (ProcessClusterObservation, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if handle.processOwner != d || d.closing || d.evidence.Stage != "ready" {
-		return nil, "", errors.New("process provisioning requires readiness")
-	}
-	return d.admin, d.caFile(), nil
-}
-
-func (d *ProcessDriver) observeCluster(ctx context.Context) (ProcessClusterObservation, error) {
 	var result ProcessClusterObservation
-	if err := d.running(); err != nil {
+	if !d.isReady(handle) || node.Ordinal < 0 || node.Ordinal >= len(d.nodes) || node.Name != d.nodes[node.Ordinal].evidence.Node {
+		return result, errors.New("process observation requires a ready owned voter")
+	}
+	n := d.nodes[node.Ordinal]
+	view, err := n.readCluster(ctx, d.nodes)
+	if err != nil {
 		return result, err
 	}
-	client := adminv1.NewAdminClusterServiceClient(d.admin.Conn)
-	rpcCtx, cancel := d.admin.AuthCallContext(ctx)
+	for i, peerID := range view.peerIDs {
+		if peerID != d.nodes[i].nodeID {
+			return result, errors.New("process peer identity changed after startup")
+		}
+	}
+	if _, err := n.readProcessGroups(ctx); err != nil {
+		return result, err
+	}
+	return ProcessClusterObservation{ClusterID: n.evidence.ClusterHash, NodeID: n.evidence.NodeHash, Mode: "clustered", State: "clustered", HealthStatus: "healthy",
+		Admitted: true, Peers: len(d.nodes), Active: len(d.nodes)}, n.running()
+}
+
+// Provisioning lends only the exact pinned endpoint clients. The runner does
+// not retry a login or open another transport during provisioning or cleanup.
+func (d *ProcessDriver) Provisioning(handle Environment) (map[string]provision.VerifiedEndpoint, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.isReady(handle) {
+		return nil, errors.New("process provisioning requires readiness")
+	}
+	out := make(map[string]provision.VerifiedEndpoint, len(d.nodes))
+	for _, n := range d.nodes {
+		out[n.port.addr] = provision.VerifiedEndpoint{Admin: n.admin, TLSCAFile: n.caFile()}
+	}
+	return out, nil
+}
+
+func (n *processNode) readCluster(ctx context.Context, peers []*processNode) (processClusterView, error) {
+	var result processClusterView
+	if err := n.running(); err != nil {
+		return result, err
+	}
+	client := adminv1.NewAdminClusterServiceClient(n.admin.Conn)
+	rpcCtx, cancel := n.admin.AuthCallContext(ctx)
 	out, err := client.GetClusterStatus(rpcCtx, &adminv1.GetClusterStatusRequest{}, grpc.WaitForReady(true))
 	cancel()
 	if err != nil {
 		return result, fmt.Errorf("process cluster status failed (%s)", status.Code(err))
 	}
 	node, cluster := out.GetNode(), out.GetCluster()
-	if node.GetNodeName() != processNodeName || !node.GetAdmitted() || !node.GetBootstrap() || node.GetBackendAdvertiseAddr() != d.port.addr || node.GetNodeId() == "" ||
-		cluster.GetClusterName() != d.clusterName || cluster.GetClusterId() == "" || node.GetState() != adminv1.ClusterNodeState_CLUSTER_NODE_STATE_CLUSTERED || cluster.GetMode() != adminv1.ClusterMode_CLUSTER_MODE_CLUSTERED {
+	if node.GetNodeName() != n.evidence.Node || !node.GetAdmitted() || (len(peers) == 1 && !node.GetBootstrap()) || node.GetBackendAdvertiseAddr() != n.port.addr || node.GetNodeId() == "" ||
+		cluster.GetClusterName() != n.clusterName || cluster.GetClusterId() == "" || node.GetState() != adminv1.ClusterNodeState_CLUSTER_NODE_STATE_CLUSTERED || cluster.GetMode() != adminv1.ClusterMode_CLUSTER_MODE_CLUSTERED {
 		return result, errors.New("process reported unexpected identity or admission")
 	}
-	if d.clusterID != "" && (d.clusterID != cluster.GetClusterId() || d.nodeID != node.GetNodeId() || d.nodeKey != node.GetNodePublicKeyFingerprint()) {
+	result = processClusterView{clusterID: cluster.GetClusterId(), nodeID: node.GetNodeId(), nodeKey: node.GetNodePublicKeyFingerprint()}
+	if n.clusterID != "" && (n.clusterID != result.clusterID || n.nodeID != result.nodeID || n.nodeKey != result.nodeKey) {
 		return result, errors.New("process identity changed after startup")
 	}
-	if d.clusterID == "" {
-		d.clusterID, d.nodeID, d.nodeKey = cluster.GetClusterId(), node.GetNodeId(), node.GetNodePublicKeyFingerprint()
-		d.addSecrets(d.clusterID, d.nodeID, d.nodeKey)
+	result.peerIDs, err = processPeerIDs(out.GetPeers(), peers, result.clusterID)
+	if err != nil || result.peerIDs[n.ordinal] != result.nodeID {
+		return result, errors.New("process did not report the exact admitted peer inventory")
 	}
-	rpcCtx, cancel = d.admin.AuthCallContext(ctx)
+	rpcCtx, cancel = n.admin.AuthCallContext(ctx)
 	health, err := client.GetClusterHealth(rpcCtx, &adminv1.GetClusterHealthRequest{})
 	cancel()
 	if err != nil {
 		return result, fmt.Errorf("process cluster health failed (%s)", status.Code(err))
 	}
-	// The existing oracle uses these counts. Check exact singleton membership
-	// here, rather than treating another cohort's response as a healthy fixture.
-	if len(out.GetPeers()) != 1 || health.GetActiveMembers() != 1 || health.GetPendingMembers() != 0 || health.GetUnreachablePeers() != 0 {
-		return result, errors.New("process cluster did not report exactly one active member")
+	if health.GetStatus() != "healthy" || len(health.GetWarnings()) != 0 || int(health.GetActiveMembers()) != len(peers) || health.GetPendingMembers() != 0 || health.GetUnreachablePeers() != 0 {
+		return result, errors.New("process cluster health is not clean for the expected voters")
 	}
-	if health.GetStatus() != "healthy" || len(health.GetWarnings()) != 0 {
-		return result, errors.New("process cluster health is not clean")
+	return result, n.running()
+}
+
+func processPeerIDs(observed []*adminv1.ClusterPeer, expected []*processNode, clusterID string) ([]string, error) {
+	ids := make([]string, len(expected))
+	seen := make(map[string]bool, len(expected))
+	byAddr := make(map[string]*processNode, len(expected))
+	for _, n := range expected {
+		byAddr[n.port.addr] = n
 	}
-	result = ProcessClusterObservation{
-		ClusterID: processIDHash(d.clusterID), NodeID: processIDHash(d.nodeID), Admitted: true, Mode: "clustered", State: "clustered",
-		Peers: len(out.GetPeers()), HealthStatus: "healthy", Active: int(health.GetActiveMembers()),
+	if len(observed) != len(expected) {
+		return nil, errors.New("unexpected process peer count")
 	}
-	return result, d.running()
+	for _, peer := range observed {
+		n := byAddr[peer.GetBackendAdvertiseAddr()]
+		id, state := peer.GetNodeId(), peer.GetState()
+		// Remote names in Raft bootstrap metadata can be generated placeholders.
+		// Cross-check IDs at the exact endpoints against each voter's own view.
+		if n == nil || peer.GetClusterId() != clusterID || id == "" || seen[id] || ids[n.ordinal] != "" ||
+			(state != adminv1.ClusterPeerState_CLUSTER_PEER_STATE_ACTIVE && state != adminv1.ClusterPeerState_CLUSTER_PEER_STATE_SELF) {
+			return nil, errors.New("unexpected process peer identity")
+		}
+		ids[n.ordinal], seen[id] = id, true
+	}
+	return ids, nil
 }
 
 func processIDHash(id string) string {

@@ -279,7 +279,7 @@ func durationFromMap(values map[string]any, key string, defaultValue time.Durati
 func runClusterNodeAssertion(ctx context.Context, required clusterAssertionOptions, driver env.EnvironmentDriver, environment env.Environment, node env.Node, expectedNodes int) clusterAssertionNodeReport {
 	report := clusterAssertionNodeReport{NodeName: node.Name, Resource: node.Resource}
 	if native, ok := driver.(*env.ProcessDriver); ok {
-		observation, err := native.ObserveCluster(ctx, environment)
+		observation, err := native.ObserveCluster(ctx, environment, env.NodeRef{Name: node.Name, Ordinal: node.Ordinal})
 		if err != nil {
 			report.Errors = append(report.Errors, err.Error())
 			return report

@@ -103,8 +103,23 @@ func makeProcessSigningKey() string {
 }
 
 // Pin a run-specific trust root even on loopback; a binder that wins the handoff
-// must never receive a bootstrap password or an actor token. v0.26.1 shares
-// its TLS listener with Raft; this single voter does not dial a remote peer.
+// must never receive a bootstrap password or an actor token. Each voter has
+// a distinct key; only the public leaves are shared for inter-voter TLS.
+func writeProcessPeerRoots(path string, nodes []*processNode) error {
+	var bundle []byte
+	for _, n := range nodes {
+		leaf, err := os.ReadFile(n.caFile())
+		if err != nil {
+			return errors.New("load process peer trust anchor")
+		}
+		bundle = append(bundle, leaf...)
+	}
+	if err := os.WriteFile(path, bundle, 0o600); err != nil {
+		return errors.New("write process peer trust bundle")
+	}
+	return nil
+}
+
 func writeProcessTLS(dir string) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

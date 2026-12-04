@@ -720,7 +720,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	artifactEndpoints := driverEndpoints
 	if nativeDriver != nil {
 		artifactEndpoints = nil // live native loopback endpoints are private
-		nativeProvision.AdminClient, nativeProvision.TLSCAFile, err = nativeDriver.Provisioning(environment)
+		nativeProvision.VerifiedEndpoints, err = nativeDriver.Provisioning(environment)
 		if err != nil {
 			return failAfterEnvironmentCreate(RunFailed, err)
 		}

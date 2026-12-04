@@ -4,12 +4,15 @@ package env
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -95,9 +98,9 @@ func TestProcessBindConflictDoesNotTouchUnrelatedListener(t *testing.T) {
 			d := newProcessTestDriver(t, binary)
 			var binder net.Listener
 			handle, err := d.create(ctx, singletonProcessScenario(), spec.EnvironmentSpec{}, func(ctx context.Context, cfg processowner.Config) (*processowner.Child, error) {
-				addr := d.port.addr
+				addr := d.nodes[0].port.addr
 				if conflict == "health" {
-					addr = d.health.addr
+					addr = d.nodes[0].health.addr
 				}
 				var err error
 				binder, err = net.Listen("tcp4", addr)
@@ -118,8 +121,8 @@ func TestProcessBindConflictDoesNotTouchUnrelatedListener(t *testing.T) {
 				t.Fatal(err)
 			}
 			verified, err := d.VerifyDeleted(context.Background(), handle)
-			exit := d.child.Snapshot().Exit
-			if err != nil || !verified.Completed || d.evidence.Authenticated || exit == nil || exit.Code == 0 {
+			exit := d.nodes[0].child.Snapshot().Exit
+			if err != nil || !verified.Completed || d.nodes[0].evidence.Authenticated || exit == nil || exit.Code == 0 {
 				t.Fatalf("failed startup did not verify isolated cleanup: %+v, %v", verified, err)
 			}
 			checkCompetingListener(t, binder)
@@ -148,7 +151,7 @@ func TestProcessRetentionStopsChildAndRemovesRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	retained := d.RetainedDataDir()
-	if retained != d.dataDir() || retained == "" || !d.ownsRoot() {
+	if retained != d.nodes[0].dataDir() || retained == "" || !d.nodes[0].ownsRoot() {
 		t.Fatal("expected retained run data")
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(d.root) })
@@ -161,7 +164,7 @@ func TestProcessRetentionStopsChildAndRemovesRuntime(t *testing.T) {
 		t.Fatal("retention did not preserve daemon data")
 	}
 	verified, err := d.VerifyDeleted(context.Background(), handle)
-	if err != nil || !verified.Completed || d.child.Snapshot().State != processowner.Reaped {
+	if err != nil || !verified.Completed || d.nodes[0].child.Snapshot().State != processowner.Reaped {
 		t.Fatalf("retention left live resources: %+v, %v", verified, err)
 	}
 }
@@ -194,11 +197,12 @@ func TestProcessRestartBindConflictDoesNotTouchUnrelatedListener(t *testing.T) {
 	if err := d.WaitReady(ctx, handle); err != nil {
 		t.Fatal(err)
 	}
-	old := d.child
-	addr := d.port.addr
+	n := d.nodes[0]
+	old := n.child
+	addr := n.port.addr
 	var binder net.Listener
 	err = d.restartNode(ctx, handle, NodeRef{Ordinal: 0}, func(ctx context.Context, cfg processowner.Config) (*processowner.Child, error) {
-		if seen := old.Snapshot(); seen.State != processowner.Reaped || seen.Exit == nil || seen.Exit.Code != 0 || !seen.StreamsClosed || d.port.addr != addr {
+		if seen := old.Snapshot(); seen.State != processowner.Reaped || seen.Exit == nil || seen.Exit.Code != 0 || !seen.StreamsClosed || n.port.addr != addr {
 			t.Fatal("launch attempted without a confirmed graceful exit on the original allocation")
 		}
 		var bindErr error
@@ -209,7 +213,7 @@ func TestProcessRestartBindConflictDoesNotTouchUnrelatedListener(t *testing.T) {
 		t.Cleanup(func() { _ = binder.Close() })
 		return processowner.Start(ctx, cfg)
 	})
-	if err == nil || binder == nil || ctx.Err() != nil || d.evidence.Generation != 2 || d.evidence.Authenticated {
+	if err == nil || binder == nil || ctx.Err() != nil || n.evidence.Generation != 2 || n.evidence.Authenticated {
 		t.Fatalf("foreign binder did not fail restart closed: %v", err)
 	}
 	if err := d.RestartNode(ctx, handle, NodeRef{Ordinal: 0}); err == nil {
@@ -222,6 +226,100 @@ func TestProcessRestartBindConflictDoesNotTouchUnrelatedListener(t *testing.T) {
 		t.Fatalf("failed restart was not cleaned: %+v %v", got, err)
 	}
 	checkCompetingListener(t, binder)
+}
+
+func TestProcessPeerTrustAnchorsDoNotReplacePerEndpointPins(t *testing.T) {
+	var nodes []*processNode
+	var certs []*x509.Certificate
+	for i := range 4 {
+		n := &processNode{root: t.TempDir(), ordinal: i}
+		if err := os.Mkdir(n.runtimeDir(), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeProcessTLS(n.runtimeDir()); err != nil {
+			t.Fatal(err)
+		}
+		leaf, err := os.ReadFile(n.caFile())
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, _ := pem.Decode(leaf)
+		if block == nil {
+			t.Fatal("missing certificate")
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nodes, certs = append(nodes, n), append(certs, cert)
+	}
+	bundle := filepath.Join(t.TempDir(), "roots.pem")
+	if err := writeProcessPeerRoots(bundle, nodes[:3]); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(bundle)
+	peers, exact := x509.NewCertPool(), x509.NewCertPool()
+	if err != nil || !peers.AppendCertsFromPEM(data) {
+		t.Fatal("cannot load peer trust bundle")
+	}
+	exact.AddCert(certs[0])
+	for i, cert := range certs {
+		if _, err := cert.Verify(x509.VerifyOptions{DNSName: "127.0.0.1", Roots: peers}); (err == nil) != (i < 3) {
+			t.Fatalf("unexpected peer trust for certificate %d", i)
+		}
+		if _, err := cert.Verify(x509.VerifyOptions{DNSName: "127.0.0.1", Roots: exact}); (err == nil) != (i == 0) {
+			t.Fatalf("unexpected endpoint trust for certificate %d", i)
+		}
+	}
+}
+
+func TestProcessPartialThreeVoterLaunchReleasesOwnedHandles(t *testing.T) {
+	binary := os.Getenv("MYCEL_LAB_TEST_PROCESS_BINARY")
+	if binary == "" {
+		t.Skip("set MYCEL_LAB_TEST_PROCESS_BINARY to an absolute path to a compatible myceld")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	d := newProcessTestDriver(t, binary)
+	scenario := singletonProcessScenario()
+	scenario.Cluster.Nodes, scenario.Cluster.Raft.NodeCount, scenario.Cluster.Raft.ReplicaFactor = 3, 3, 3
+	var launches int
+	handle, err := d.create(ctx, scenario, spec.EnvironmentSpec{}, func(ctx context.Context, cfg processowner.Config) (*processowner.Child, error) {
+		launches++
+		if launches == 2 {
+			cancel()
+			return processowner.Start(ctx, cfg) // canceled after one successful fork
+		}
+		if len(d.nodes) != 3 || d.nodes[1].port.listener == nil || d.nodes[2].port.listener == nil {
+			return nil, errors.New("all peer addresses must be reserved before the first launch")
+		}
+		addresses := []string{d.nodes[0].port.addr, d.nodes[1].port.addr, d.nodes[2].port.addr}
+		var foundPeerTLS, foundPeerMap bool
+		for _, setting := range cfg.Env {
+			foundPeerTLS = foundPeerTLS || strings.HasPrefix(setting, "MYCELD_CLUSTER_PEER_TLS_CA_FILE=")
+			foundPeerMap = foundPeerMap || setting == "MYCELD_CLUSTER_RAFT_NODE_ADDRS="+strings.Join(addresses, ",")
+		}
+		if !foundPeerTLS || !foundPeerMap {
+			return nil, errors.New("first launch lacked peer TLS or the ordered peer map")
+		}
+		return processowner.Start(ctx, cfg)
+	})
+	defer func() { _ = d.Delete(context.Background(), handle) }()
+	if !errors.Is(err, context.Canceled) || launches != 2 || len(d.nodes) != 3 || d.nodes[0].child == nil || d.nodes[1].child != nil || d.nodes[2].child != nil {
+		t.Fatalf("expected cancellation after the first fork, got: %v", err)
+	}
+	if endpoints, err := d.Provisioning(handle); err == nil || len(endpoints) != 0 {
+		t.Fatal("partially started allocation lent an admin endpoint")
+	}
+	// Shutdown before application startup may not be graceful. Verify the
+	// stronger ownership fact independently of the exit code.
+	_ = d.Delete(context.Background(), handle)
+	if got, err := d.VerifyDeleted(context.Background(), handle); err != nil || !got.Completed {
+		t.Fatalf("partial allocation lacked verified cleanup: %+v, %v", got, err)
+	}
+	if first := d.nodes[0].child.Snapshot(); first.State != processowner.Reaped || !first.StreamsClosed {
+		t.Fatal("partial launch left the first child unverified")
+	}
 }
 
 func checkCompetingListener(t *testing.T, binder net.Listener) {

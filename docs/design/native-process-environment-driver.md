@@ -163,8 +163,11 @@ process-table scan, name-based kill, process-group kill, or PID adoption.
 
 ## Readiness, recovery, and provenance
 
-Start with a host build of Mycel v0.26.1 as the reference binary. This is a
-compatibility target to validate, not an allowlist requiring releases for local
+Start with a host build of Mycel v0.26.1 as the single-voter reference binary.
+Three-voter startup requires verified TLS on the daemon's peer connections
+(Mycel #438). The voters trust only the run's public certificates; Lab pins
+client and admin connections to the certificate of each individual voter.
+These are compatibility targets, not an allowlist requiring releases for local
 iterations. Use `debug/buildinfo.ReadFile` for embedded module version, Go
 version, and available VCS revision/dirty metadata without executing the
 binary as a version probe. Record unknown/development metadata as such. Record
@@ -210,8 +213,8 @@ paths are gone before claiming non-retained cleanup. Never delete a directory
 if termination is unverified; preserve evidence and report cleanup failure.
 
 `--keep-environment-on-failure` retains the native environment **on disk**:
-node data, private configuration and local failure state. It does not leave
-unattended children or open leases. Stop/reap them and record intentional
+owned node data only. It does not leave unattended children, open leases,
+or private runtime material such as TLS keys. Stop/reap children and record intentional
 retention and the paths privately; make the distinction in the runner, whose
 current retention path skips driver deletion. There is no resume/adopt/stop
 command for an old run. An uncatchable harness/host termination is not covered

@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,40 +19,46 @@ import (
 	mycel "github.com/myceldb/mycel-go-sdk"
 )
 
-const processNodeName = "myceld-0"
-
 // ProcessDriver owns one allocation. The runner must finalize any nonempty
 // environment returned by Create, even if launch or readiness failed.
 type ProcessDriver struct {
 	confirmed bool
 	binary    string
 
-	mu             sync.Mutex
-	root           string
-	rootID         os.FileInfo
-	dataID         os.FileInfo
-	runtimeID      os.FileInfo
-	launchConfig   processowner.Config // private staged path and allowlisted settings; never evidence
-	artifacts      *artifacts.Sink
-	addSecrets     func(...string)
-	created        bool
-	closing        bool
-	finished       bool
-	retained       bool
-	cleanupErr     error
-	port           *processPort
-	health         *processPort
-	child          *processowner.Child
-	admin          *mycel.AdminClient
-	password       string
-	clusterName    string
-	clusterID      string
-	nodeID         string
-	nodeKey        string
-	restartUsed    bool
-	partitionCount int
-	evidence       processState
+	mu         sync.Mutex
+	root       string
+	rootID     os.FileInfo
+	nodes      []*processNode
+	raft       spec.RaftSpec
+	artifacts  *artifacts.Sink
+	addSecrets func(...string)
+	closing    bool
+	finished   bool
+	retained   bool
+	cleanupErr error
 }
+
+type processNode struct {
+	ordinal      int
+	root         string
+	rootID       os.FileInfo
+	dataID       os.FileInfo
+	runtimeID    os.FileInfo
+	launchConfig processowner.Config // private staged path and allowlisted settings; never evidence
+	port         *processPort
+	health       *processPort
+	child        *processowner.Child
+	admin        *mycel.AdminClient
+	password     string
+	clusterName  string
+	clusterID    string
+	nodeID       string
+	nodeKey      string
+	restartUsed  bool
+	evidence     processState
+}
+
+func processNodeName(ordinal int) string { return "myceld-" + strconv.Itoa(ordinal) }
 
 type processPort struct {
 	addr     string
@@ -100,24 +108,20 @@ type processState struct {
 	Stderr        *processowner.StreamCapture `json:"stderr,omitempty"`
 }
 
-type processCleanupEvidence struct {
-	SchemaVersion  string                `json:"schemaVersion"`
-	Child          *processowner.Cleanup `json:"child,omitempty"`
-	PortsReleased  bool                  `json:"portsReleased"`
-	ScratchAbsent  bool                  `json:"scratchAbsent"`
-	DataRetained   bool                  `json:"dataRetained"`
-	VerifiedAbsent bool                  `json:"verifiedAbsent"`
-	Error          string                `json:"error,omitempty"`
-}
-
 func (d *ProcessDriver) Name() string { return spec.ProcessEnvironmentDriver }
 
 func (d *ProcessDriver) Capabilities() CapabilitySet {
-	return liveProcessCapabilities()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return liveProcessCapabilities(d.raft.NodeCount)
 }
 
-func liveProcessCapabilities() CapabilitySet {
-	return NewCapabilitySet(CapabilityArtifacts, CapabilityPerNodeEndpoints, CapabilityNodeRestart)
+func liveProcessCapabilities(voters int) CapabilitySet {
+	caps := NewCapabilitySet(CapabilityArtifacts, CapabilityPerNodeEndpoints)
+	if voters <= 1 { // Selection does not know the topology yet; plan validation does.
+		caps[CapabilityNodeRestart] = struct{}{}
+	}
+	return caps
 }
 
 func (d *ProcessDriver) Validate(spec.EnvironmentSpec) error { return nil } // selection validates the original options
@@ -141,13 +145,16 @@ func (d *ProcessDriver) Create(ctx context.Context, scenario spec.ResolvedScenar
 func (d *ProcessDriver) create(ctx context.Context, scenario spec.ResolvedScenario, environment spec.EnvironmentSpec, launch func(context.Context, processowner.Config) (*processowner.Child, error)) (Environment, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.created || d.closing {
+	if d.root != "" || d.closing {
 		return Environment{}, errors.New("process allocation is single-use")
 	}
 	if err := d.Preflight(ctx, environment); err != nil {
 		return Environment{}, err
 	}
 	if err := ValidateLiveProcessTopology(scenario.Cluster); err != nil {
+		return Environment{}, err
+	}
+	if err := ValidateLiveProcessCapabilities(scenario.Cluster.Nodes, environment.Capabilities.Required); err != nil {
 		return Environment{}, err
 	}
 	if d.artifacts == nil || d.addSecrets == nil {
@@ -167,88 +174,139 @@ func (d *ProcessDriver) create(ctx context.Context, scenario spec.ResolvedScenar
 	if err != nil || pathContains(artifactRoot, base) {
 		return Environment{}, errors.New("process scratch must be outside the artifact root")
 	}
-	root, err := os.MkdirTemp(base, "mycel-lab-process-")
+	d.root, err = os.MkdirTemp(base, "mycel-lab-process-")
 	if err != nil {
 		return Environment{}, errors.New("create private process scratch")
 	}
-	d.root, d.created = root, true
 	handle := Environment{Name: "native-process", Driver: d.Name(), processOwner: d}
-	d.evidence = processState{SchemaVersion: "reliability.mycel.io/process-state/v1alpha1", Node: processNodeName, Stage: "prepare", Raft: scenario.Cluster.Raft}
-	d.rootID, err = os.Lstat(root)
-	if err != nil || !d.ownsRoot() {
+	d.raft = scenario.Cluster.Raft
+	d.addSecrets(d.root, d.binary)
+	d.rootID, err = os.Lstat(d.root)
+	if err != nil || !sameProcessDirectory(d.root, d.rootID) {
 		return handle, errors.New("process scratch ownership is not verified")
 	}
-	d.addSecrets(root, d.binary)
-	data, runtimeDir := d.dataDir(), d.runtimeDir()
-	for _, dir := range []string{data, runtimeDir, filepath.Join(runtimeDir, "home"), filepath.Join(runtimeDir, "tmp")} {
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			return handle, errors.New("create isolated process directory")
+
+	clusterName, peerToken, signingKey := "lab-"+rand.Text(), rand.Text(), makeProcessSigningKey()
+	d.addSecrets(clusterName, peerToken, signingKey)
+	var addresses []string
+	for i := 0; i < d.raft.NodeCount; i++ {
+		root := d.root
+		if d.raft.NodeCount > 1 {
+			root = filepath.Join(root, processNodeName(i))
+			if err := os.Mkdir(root, 0o700); err != nil {
+				return handle, errors.New("create process node scratch")
+			}
+		}
+		n := &processNode{ordinal: i, root: root, clusterName: clusterName, password: rand.Text(),
+			evidence: processState{SchemaVersion: "reliability.mycel.io/process-state/v1alpha1", Node: processNodeName(i), Stage: "prepare", Raft: d.raft}}
+		d.nodes = append(d.nodes, n)
+		d.addSecrets(n.password)
+		if err := n.prepare(ctx, d.addSecrets); err != nil {
+			return handle, fmt.Errorf("%s: %w", n.evidence.Node, err)
+		}
+		addresses = append(addresses, n.port.addr)
+	}
+
+	sharedRuntime := filepath.Join(d.root, "runtime") // the singleton already created it
+	if len(d.nodes) > 1 {
+		if err := os.Mkdir(sharedRuntime, 0o700); err != nil {
+			return handle, errors.New("create shared process runtime directory")
 		}
 	}
-	d.dataID, err = os.Lstat(data)
-	if err != nil {
-		return handle, errors.New("record owned process data directory")
+	for _, n := range d.nodes {
+		n.evidence.Stage = "stage-binary"
 	}
-	d.runtimeID, err = os.Lstat(runtimeDir)
-	if err != nil {
-		return handle, errors.New("record owned process runtime directory")
-	}
-	d.evidence.Stage = "stage-binary"
-	staged := filepath.Join(runtimeDir, "myceld")
-	d.evidence.Binary, err = stageProcessBinary(ctx, d.binary, staged)
+	staged := filepath.Join(sharedRuntime, "myceld")
+	binary, err := stageProcessBinary(ctx, d.binary, staged)
 	if err != nil {
 		return handle, err
 	}
-	d.evidence.Stage = "allocate-listeners"
-	if d.port, err = reserveProcessPort(ctx); err != nil {
-		return handle, err
+	var peerCA string
+	if len(d.nodes) > 1 {
+		peerCA = filepath.Join(sharedRuntime, "peer-roots.pem")
+		if err := writeProcessPeerRoots(peerCA, d.nodes); err != nil {
+			return handle, err
+		}
 	}
-	d.addSecrets(d.port.addr)
-	if d.health, err = reserveProcessPort(ctx); err != nil {
-		return handle, err
+	// Reserve the entire ordered peer map first, then launch every voter before
+	// asking even the first one for application readiness.
+	peerAddrs := strings.Join(addresses, ",")
+	for _, n := range d.nodes {
+		n.evidence.Binary, n.evidence.Stage = binary, "launch"
+		if err := n.start(ctx, staged, peerAddrs, peerCA, peerToken, signingKey, launch); err != nil {
+			return handle, fmt.Errorf("%s: %w", n.evidence.Node, err)
+		}
 	}
-	d.addSecrets(d.health.addr)
-	d.evidence.Stage = "bootstrap-config"
-	if err := writeProcessTLS(runtimeDir); err != nil {
-		return handle, err
+	return handle, nil
+}
+
+func (n *processNode) prepare(ctx context.Context, addSecrets func(...string)) (err error) {
+	n.rootID, err = os.Lstat(n.root)
+	if err != nil || !n.ownsRoot() {
+		return errors.New("process node scratch ownership is not verified")
 	}
-	d.password, d.clusterName = rand.Text(), "lab-"+rand.Text()
-	peerToken, signingKey := rand.Text(), makeProcessSigningKey()
-	d.addSecrets(d.password, d.clusterName, peerToken, signingKey)
-	raft := scenario.Cluster.Raft
-	d.partitionCount = raft.PartitionCount
+	data, runtimeDir := n.dataDir(), n.runtimeDir()
+	for _, dir := range []string{data, runtimeDir, filepath.Join(runtimeDir, "home"), filepath.Join(runtimeDir, "tmp")} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			return errors.New("create isolated process directory")
+		}
+	}
+	if n.dataID, err = os.Lstat(data); err != nil {
+		return errors.New("record owned process data directory")
+	}
+	if n.runtimeID, err = os.Lstat(runtimeDir); err != nil {
+		return errors.New("record owned process runtime directory")
+	}
+	n.evidence.Stage = "allocate-listeners"
+	if n.port, err = reserveProcessPort(ctx); err != nil {
+		return err
+	}
+	addSecrets(n.port.addr)
+	if n.health, err = reserveProcessPort(ctx); err != nil {
+		return err
+	}
+	addSecrets(n.health.addr)
+	return writeProcessTLS(runtimeDir)
+}
+
+func (n *processNode) start(ctx context.Context, staged, peerAddrs, peerCA, peerToken, signingKey string, launch func(context.Context, processowner.Config) (*processowner.Child, error)) (err error) {
+	runtimeDir, raft := n.runtimeDir(), n.evidence.Raft
 	variables := []string{
 		"HOME=" + filepath.Join(runtimeDir, "home"), "TMPDIR=" + filepath.Join(runtimeDir, "tmp"),
-		"MYCELD_DATA_DIR=" + data, "MYCELD_MODE=mesh", "MYCELD_NODE_NAME=" + processNodeName,
-		"MYCELD_GRPC_ADDR=" + d.port.addr, "MYCELD_HEALTH_ADDR=" + d.health.addr,
-		"MYCELD_CLUSTER_NAME=" + d.clusterName, "MYCELD_CLUSTER_BACKEND_ADVERTISE_ADDR=" + d.port.addr,
+		"MYCELD_DATA_DIR=" + n.dataDir(), "MYCELD_MODE=mesh", "MYCELD_NODE_NAME=" + n.evidence.Node,
+		"MYCELD_GRPC_ADDR=" + n.port.addr, "MYCELD_HEALTH_ADDR=" + n.health.addr,
+		"MYCELD_CLUSTER_NAME=" + n.clusterName, "MYCELD_CLUSTER_BACKEND_ADVERTISE_ADDR=" + n.port.addr,
 		"MYCELD_CLUSTER_BACKEND_AUTH_TOKEN=" + peerToken, "MYCELD_ACCESS_TOKEN_SIGNING_SECRET_B64=" + signingKey,
-		"MYCELD_TLS_CERT_FILE=" + d.caFile(), "MYCELD_TLS_KEY_FILE=" + filepath.Join(runtimeDir, "key.pem"),
-		"MYCELD_CLUSTER_RAFT_NODE_COUNT=1", "MYCELD_CLUSTER_RAFT_REPLICA_FACTOR=1", "MYCELD_CLUSTER_RAFT_LOCAL_NODE_ID=1",
-		"MYCELD_CLUSTER_RAFT_NODE_ADDRS=" + d.port.addr, "MYCELD_CLUSTER_RAFT_PARTITION_COUNT=" + strconv.Itoa(raft.PartitionCount),
+		"MYCELD_TLS_CERT_FILE=" + n.caFile(), "MYCELD_TLS_KEY_FILE=" + filepath.Join(runtimeDir, "key.pem"),
+		"MYCELD_CLUSTER_RAFT_NODE_COUNT=" + strconv.Itoa(raft.NodeCount), "MYCELD_CLUSTER_RAFT_REPLICA_FACTOR=" + strconv.Itoa(raft.ReplicaFactor),
+		"MYCELD_CLUSTER_RAFT_LOCAL_NODE_ID=" + strconv.Itoa(n.ordinal+1), "MYCELD_CLUSTER_RAFT_NODE_ADDRS=" + peerAddrs,
+		"MYCELD_CLUSTER_RAFT_PARTITION_COUNT=" + strconv.Itoa(raft.PartitionCount),
 		"MYCELD_CLUSTER_RAFT_ELECTION_TICK=" + strconv.Itoa(raft.ElectionTick), "MYCELD_CLUSTER_RAFT_HEARTBEAT_TICK=" + strconv.Itoa(raft.HeartbeatTick),
 		"MYCELD_CLUSTER_RAFT_SEND_TIMEOUT=" + raft.SendTimeout.String(), "MYCELD_CLUSTER_RAFT_COMPACTION_MODE=off", "MYCELD_BLOB_BACKEND=local",
 	}
-	d.evidence.Stage = "launch"
-	if err := errors.Join(d.port.handoff(), d.health.handoff()); err != nil {
-		return handle, errors.New("release process reservation sockets for launch")
+	if peerCA != "" {
+		variables = append(variables, "MYCELD_CLUSTER_PEER_TLS_CA_FILE="+peerCA)
 	}
-	d.launchConfig = processowner.Config{Path: staged, Dir: runtimeDir, Env: variables}
-	bootstrap := d.launchConfig
-	bootstrap.Env = append(append([]string(nil), variables...), "MYCELD_BOOTSTRAP_ADMIN_USERNAME=admin", "MYCELD_BOOTSTRAP_ADMIN_PASSWORD="+d.password)
-	d.child, err = launch(ctx, bootstrap)
+	if err := errors.Join(n.port.handoff(), n.health.handoff()); err != nil {
+		return errors.New("release process reservation sockets for launch")
+	}
+	cfg := processowner.Config{Path: staged, Dir: runtimeDir, Env: variables}
+	if raft.NodeCount == 1 {
+		n.launchConfig = cfg // only the singleton may be restarted
+	}
+	cfg.Env = append(append([]string(nil), variables...), "MYCELD_BOOTSTRAP_ADMIN_USERNAME=admin", "MYCELD_BOOTSTRAP_ADMIN_PASSWORD="+n.password)
+	n.child, err = launch(ctx, cfg)
 	if err != nil {
-		return handle, err
+		return err
 	}
-	d.evidence.Generation = 1
-	d.evidence.Stage = "listener-identity"
-	return handle, nil
+	n.evidence.Generation, n.evidence.Stage = 1, "listener-identity"
+	return nil
 }
 
 func ValidateLiveProcessTopology(cluster spec.ClusterSpec) error {
 	raft := cluster.Raft
-	if cluster.Nodes != 1 || raft.NodeCount != 1 || raft.ReplicaFactor != 1 || raft.PartitionCount < 1 || raft.PartitionCount > 64 {
-		return errors.New("live process execution supports one Raft voter and 1–64 partitions")
+	if (cluster.Nodes != 1 && cluster.Nodes != 3) || raft.NodeCount != cluster.Nodes || raft.ReplicaFactor != cluster.Nodes || raft.PartitionCount < 1 || raft.PartitionCount > 64 {
+		return errors.New("live process execution supports one or three full-placement Raft voters and 1–64 partitions")
 	}
 	compaction := raft.Compaction
 	if raft.ElectionTick < 0 || raft.HeartbeatTick < 0 || (raft.ElectionTick > 0 && raft.HeartbeatTick >= raft.ElectionTick) || raft.SendTimeout.Duration < 0 {
@@ -260,20 +318,50 @@ func ValidateLiveProcessTopology(cluster spec.ClusterSpec) error {
 	return nil
 }
 
+func ValidateLiveProcessCapabilities(voters int, required []string) error {
+	if missing := liveProcessCapabilities(voters).Missing(required); len(missing) > 0 {
+		return fmt.Errorf("process live: %w: %s", ErrUnsupportedCapability, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
 func (d *ProcessDriver) Nodes(ctx context.Context, handle Environment) ([]Node, error) {
-	if handle.processOwner != d {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if handle.processOwner != d || d.closing {
 		return nil, errors.New("unknown process allocation")
 	}
-	return []Node{{Name: processNodeName, Ordinal: 0, Role: "daemon", Resource: "process/" + processNodeName}}, ctx.Err()
+	out := make([]Node, 0, len(d.nodes))
+	for _, n := range d.nodes {
+		name := n.evidence.Node
+		out = append(out, Node{Name: name, Ordinal: n.ordinal, Role: "daemon", Resource: "process/" + name})
+	}
+	return out, ctx.Err()
 }
 
 func (d *ProcessDriver) Endpoints(ctx context.Context, handle Environment) ([]Endpoint, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if handle.processOwner != d || d.closing || d.evidence.Stage != "ready" || d.child.Snapshot().State != processowner.Running {
+	if !d.isReady(handle) {
 		return nil, errors.New("process allocation is not ready")
 	}
-	return []Endpoint{{NodeName: processNodeName, DaemonAddr: d.port.addr, Scheme: "grpcs"}}, ctx.Err()
+	out := make([]Endpoint, 0, len(d.nodes))
+	for _, n := range d.nodes {
+		out = append(out, Endpoint{NodeName: n.evidence.Node, DaemonAddr: n.port.addr, Scheme: "grpcs"})
+	}
+	return out, ctx.Err()
+}
+
+func (d *ProcessDriver) isReady(handle Environment) bool {
+	if handle.processOwner != d || d.closing || len(d.nodes) == 0 || len(d.nodes) != d.raft.NodeCount {
+		return false
+	}
+	for _, n := range d.nodes {
+		if n.evidence.Stage != "ready" || n.running() != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *ProcessDriver) Exec(context.Context, Environment, NodeRef, ExecRequest) (ExecResult, error) {
@@ -294,133 +382,36 @@ func (d *ProcessDriver) CaptureState(_ context.Context, handle Environment, sink
 }
 
 func (d *ProcessDriver) captureState(sink *artifacts.Sink, name string) error {
-	_, err := sink.WriteJSON(name, d.snapshotState())
+	if d.raft.NodeCount == 1 && len(d.nodes) == 1 {
+		_, err := sink.WriteJSON(name, d.nodes[0].snapshotState())
+		return err
+	}
+	state := struct {
+		SchemaVersion string         `json:"schemaVersion"`
+		Raft          spec.RaftSpec  `json:"raft"`
+		Nodes         []processState `json:"nodes"`
+	}{SchemaVersion: "reliability.mycel.io/process-cluster-state/v1alpha1", Raft: d.raft, Nodes: make([]processState, 0, len(d.nodes))}
+	for _, n := range d.nodes {
+		state.Nodes = append(state.Nodes, n.snapshotState())
+	}
+	_, err := sink.WriteJSON(name, state)
 	return err
 }
 
-func (d *ProcessDriver) snapshotState() processState {
-	state := d.evidence
-	if d.child != nil {
-		snapshot := d.child.Snapshot()
-		stdout, stderr := d.child.Logs()
-		state.Child, state.Stdout, state.Stderr = &snapshot, &stdout, &stderr
+func (n *processNode) snapshotState() processState {
+	state := n.evidence
+	if n.child != nil {
+		child := n.child.Snapshot()
+		stdout, stderr := n.child.Logs()
+		state.Child, state.Stdout, state.Stderr = &child, &stdout, &stderr
 	}
 	return state
 }
 
-func (d *ProcessDriver) Delete(ctx context.Context, handle Environment) error {
-	return d.Dispose(ctx, handle, false)
-}
-
-// Dispose stops the child even when retaining data, and writes terminal evidence.
-func (d *ProcessDriver) Dispose(ctx context.Context, handle Environment, retain bool) (err error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if handle.processOwner != d {
-		return errors.New("unknown process allocation")
-	}
-	if d.closing {
-		return d.cleanupErr
-	}
-	d.closing = true
-	evidence := processCleanupEvidence{SchemaVersion: "reliability.mycel.io/process-cleanup/v1alpha1"}
-	defer func() {
-		if d.cleanupErr != nil {
-			evidence.Error = d.cleanupErr.Error()
-		}
-		_, writeErr := d.artifacts.WriteJSON("environment/process-cleanup.json", evidence)
-		terminalErr := d.captureState(d.artifacts, "environment/process-terminal.json")
-		d.cleanupErr = errors.Join(d.cleanupErr, writeErr, terminalErr)
-		err = d.cleanupErr
-	}()
-	d.cleanupErr = d.dispose(ctx, retain, &evidence)
-	return d.cleanupErr
-}
-
-func (d *ProcessDriver) dispose(ctx context.Context, retain bool, evidence *processCleanupEvidence) error {
-	if d.admin != nil {
-		_ = d.admin.Close()
-		d.admin = nil
-	}
-	d.password = ""
-	d.launchConfig = processowner.Config{}
-	var stopErr error
-	if d.child != nil {
-		cleanup, err := d.child.Cleanup(ctx)
-		evidence.Child = &cleanup
-		if err != nil || cleanup.Final.State != processowner.Reaped || !cleanup.Final.StreamsClosed {
-			return errors.New("process cleanup could not prove direct-child reap and capture closure")
-		}
-		if cleanup.Graceful != nil && cleanup.Graceful.Error != "" {
-			stopErr = errors.New("process did not stop gracefully; direct-child reap verified separately")
-		} else if cleanup.Graceful == nil && d.evidence.Stage == "ready" {
-			stopErr = errors.New("process exited unexpectedly before shutdown")
-		}
-	}
-	// Do not rebind or interrogate a port at teardown: it can legitimately
-	// belong to someone else after handoff. Prove only our leases and child gone.
-	if err := errors.Join(d.port.release(), d.health.release()); err != nil {
-		return errors.Join(stopErr, errors.New("process lease release failed"))
-	}
-	evidence.PortsReleased = true
-	if !d.ownsRoot() {
-		return errors.Join(stopErr, errors.New("process scratch ownership changed; refusing deletion"))
-	}
-	if retain {
-		info, err := os.Lstat(d.dataDir())
-		if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || !ownedProcessFile(info) {
-			return errors.Join(stopErr, errors.New("retained process data directory is not verified"))
-		}
-		if err := os.RemoveAll(d.runtimeDir()); err != nil || !pathAbsent(d.runtimeDir()) {
-			return errors.Join(stopErr, errors.New("could not remove process runtime scratch"))
-		}
-		d.retained, evidence.DataRetained = true, true
-	} else {
-		if err := os.RemoveAll(d.root); err != nil || !pathAbsent(d.root) {
-			return errors.Join(stopErr, errors.New("could not remove process scratch"))
-		}
-		evidence.ScratchAbsent = true
-	}
-	d.finished, evidence.VerifiedAbsent = true, true // live resources; disk retention is separate
-	return stopErr
-}
-
-func (d *ProcessDriver) VerifyDeleted(ctx context.Context, handle Environment) (DeletionVerification, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	out := DeletionVerification{Supported: true}
-	if handle.processOwner != d || !d.finished || !d.port.released() || !d.health.released() {
-		return out, errors.New("process allocation absence not verified")
-	}
-	if d.retained {
-		if !d.ownsRoot() || !pathAbsent(d.runtimeDir()) {
-			return out, errors.New("process runtime scratch absence not verified")
-		}
-	} else if !pathAbsent(d.root) {
-		return out, errors.New("process scratch absence not verified")
-	}
-	if err := ctx.Err(); err != nil {
-		return out, err
-	}
-	out.Completed = true
-	return out, nil
-}
-
-// RetainedDataDir is a local-only locator; never write it to the run evidence.
-func (d *ProcessDriver) RetainedDataDir() string {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.retained {
-		return d.dataDir()
-	}
-	return ""
-}
-
-func (d *ProcessDriver) runtimeDir() string { return filepath.Join(d.root, "runtime") }
-func (d *ProcessDriver) dataDir() string    { return filepath.Join(d.root, "data") }
-func (d *ProcessDriver) caFile() string     { return filepath.Join(d.runtimeDir(), "cert.pem") }
-
-func (d *ProcessDriver) ownsRoot() bool { return sameProcessDirectory(d.root, d.rootID) }
+func (n *processNode) runtimeDir() string { return filepath.Join(n.root, "runtime") }
+func (n *processNode) dataDir() string    { return filepath.Join(n.root, "data") }
+func (n *processNode) caFile() string     { return filepath.Join(n.runtimeDir(), "cert.pem") }
+func (n *processNode) ownsRoot() bool     { return sameProcessDirectory(n.root, n.rootID) }
 
 func sameProcessDirectory(path string, original os.FileInfo) bool {
 	info, err := os.Lstat(path)
@@ -430,6 +421,6 @@ func sameProcessDirectory(path string, original os.FileInfo) bool {
 func pathAbsent(path string) bool { _, err := os.Lstat(path); return errors.Is(err, os.ErrNotExist) }
 
 func pathContains(parent, path string) bool {
-	relative, err := filepath.Rel(parent, path)
-	return err == nil && filepath.IsLocal(relative)
+	rel, err := filepath.Rel(parent, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
 }
