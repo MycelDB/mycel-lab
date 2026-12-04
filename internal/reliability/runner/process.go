@@ -1,12 +1,17 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/actors"
+	"github.com/MycelDB/mycel-lab/internal/reliability/artifacts"
 	"github.com/MycelDB/mycel-lab/internal/reliability/env"
 	"github.com/MycelDB/mycel-lab/internal/reliability/events"
 	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
@@ -177,4 +182,51 @@ func validateLiveProcessRestart(scenario spec.ResolvedScenario, opts Options) (s
 
 func validProcessRateMode(mode string) bool {
 	return mode == "" || mode == "group-total" || mode == "per-actor"
+}
+
+func bindProcessRun(ctx context.Context, driver env.EnvironmentDriver, sink *artifacts.Sink, addSecrets func(...string)) (context.Context, context.CancelFunc) {
+	if native, ok := driver.(*env.ProcessDriver); ok {
+		native.SetEvidence(sink, addSecrets)
+		return signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	}
+	return ctx, func() {}
+}
+
+// processProvisioning adapts the driver's borrowed routes to the existing
+// provisioning and cleanup options. The driver does not provision actors.
+func processProvisioning(driver env.EnvironmentDriver, handle env.Environment, addSecrets func(...string)) (provision.Options, error) {
+	native, ok := driver.(*env.ProcessDriver)
+	if !ok {
+		return provision.Options{}, nil
+	}
+	endpoints, err := native.Provisioning(handle)
+	if err != nil {
+		return provision.Options{}, err
+	}
+	opts := provision.Options{VerifiedEndpoints: make(map[string]provision.VerifiedEndpoint, len(endpoints)),
+		ProviderSecretObserver: func(secret string) { addSecrets(secret) }}
+	for _, endpoint := range endpoints {
+		opts.VerifiedEndpoints[endpoint.Addr] = provision.VerifiedEndpoint{Admin: endpoint.Admin, TLSCAFile: endpoint.TLSCAFile}
+	}
+	return opts, nil
+}
+
+func runProcessRestartPhase(ctx context.Context, sink *artifacts.Sink, scenario spec.ResolvedScenario, phase spec.PhaseSpec,
+	resources provision.ScenarioResources, recorder *runRecorder, runtime events.Runtime, stopActors func() error) error {
+	if err := stopActors(); err != nil {
+		return err
+	}
+	if err := recorder.budgetError(); err != nil {
+		return err
+	}
+	return runProcessRestartOracle(ctx, sink, scenario, resources, recorder, func(read env.ProcessFollowerRead) error {
+		if scenario.Cluster.Nodes == 1 {
+			return runtime.ExecutePhaseEvents(ctx, phase, false, recorder)
+		}
+		driverRuntime, ok := runtime.(*events.DriverRuntime)
+		if !ok {
+			return errors.New("process follower restart requires the driver event runtime")
+		}
+		return driverRuntime.ExecuteProcessFollowerRestart(ctx, phase, recorder, read)
+	})
 }

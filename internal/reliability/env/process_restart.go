@@ -135,7 +135,7 @@ func (d *ProcessDriver) restartLocked(ctx context.Context, n *processNode, role 
 		return err
 	}
 	if check != nil {
-		return check(ctx, n.readEndpoint(), 0)
+		return check(ctx, n.pinnedEndpoint(), 0)
 	}
 	return nil
 }

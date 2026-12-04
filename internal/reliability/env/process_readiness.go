@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/env/processowner"
-	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
 	mycel "github.com/myceldb/mycel-go-sdk"
 	adminv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/admin/v1"
 	"google.golang.org/grpc"
@@ -300,17 +299,24 @@ func (d *ProcessDriver) ObserveCluster(ctx context.Context, handle Environment, 
 		Admitted: true, Peers: len(d.nodes), Active: len(d.nodes)}, n.running()
 }
 
-// Provisioning lends only the exact pinned endpoint clients. The runner does
-// not retry a login or open another transport during provisioning or cleanup.
-func (d *ProcessDriver) Provisioning(handle Environment) (map[string]provision.VerifiedEndpoint, error) {
+// ProcessAdminEndpoint exposes the exact verified route and a borrowed
+// session. The driver owns both the connection and the TLS trust file.
+type ProcessAdminEndpoint struct {
+	ProcessEndpoint
+	Admin *mycel.AdminClient `json:"-"`
+}
+
+// Provisioning lends verified endpoint clients without depending on scenario
+// provisioning or exporting any credential material.
+func (d *ProcessDriver) Provisioning(handle Environment) ([]ProcessAdminEndpoint, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d.isReady(handle) {
 		return nil, errors.New("process provisioning requires readiness")
 	}
-	out := make(map[string]provision.VerifiedEndpoint, len(d.nodes))
+	out := make([]ProcessAdminEndpoint, 0, len(d.nodes))
 	for _, n := range d.nodes {
-		out[n.port.addr] = provision.VerifiedEndpoint{Admin: n.admin, TLSCAFile: n.caFile()}
+		out = append(out, ProcessAdminEndpoint{ProcessEndpoint: n.pinnedEndpoint(), Admin: n.admin})
 	}
 	return out, nil
 }

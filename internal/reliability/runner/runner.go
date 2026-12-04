@@ -10,13 +10,11 @@ import (
 	"io"
 	"math"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/actors"
@@ -488,13 +486,8 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			return finish(RunFailed, err)
 		}
 	}
-	nativeDriver, _ := driver.(*env.ProcessDriver)
-	if nativeDriver != nil {
-		var stopSignals context.CancelFunc
-		ctx, stopSignals = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-		defer stopSignals()
-		nativeDriver.SetEvidence(sink, redactor.AddSecrets)
-	}
+	ctx, releaseRun := bindProcessRun(ctx, driver, sink, redactor.AddSecrets)
+	defer releaseRun()
 	if err := driver.Preflight(ctx, effectiveEnvironment); err != nil {
 		return finish(RunFailed, err)
 	}
@@ -531,20 +524,21 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	scenarioCleanupCompleted := false
 	scenarioCleanupInFlight := false
 	var endpointAddrs []string
-	var nativeProvision provision.Options
+	var endpointProvision provision.Options
 	provisionOpts := func(dry bool) provision.Options {
-		out := nativeProvision
+		out := endpointProvision
 		out.RunID, out.DaemonAddrs, out.DryRun = runID, endpointAddrs, dry
 		return out
 	}
+	diskRetainer, supportsDiskRetention := driver.(env.EnvironmentDiskRetainer)
 	dispose := func(operationCtx context.Context, retain bool) error {
-		if nativeDriver != nil {
-			return nativeDriver.Dispose(operationCtx, environment, retain)
+		if supportsDiskRetention {
+			return diskRetainer.Dispose(operationCtx, environment, retain)
 		}
 		return driver.Delete(operationCtx, environment)
 	}
 	defer func() {
-		if cleanupEnvironment && (!retainEnvironmentOnFailure || nativeDriver != nil) {
+		if cleanupEnvironment && (!retainEnvironmentOnFailure || supportsDiskRetention) {
 			deleteCtx, cancel := context.WithTimeout(context.Background(), finalizationBounds.EnvironmentDelete)
 			_, _ = runOperationBounded(deleteCtx, func(operationCtx context.Context) error {
 				return dispose(operationCtx, retainEnvironmentOnFailure)
@@ -564,7 +558,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			"driverDeleteCompleted":    false,
 			"completed":                false,
 		}
-		if retentionRequested && nativeDriver == nil {
+		if retentionRequested && !supportsDiskRetention {
 			cleanupEnvironment = false
 			evidence["retained"] = true
 			if resourcesPlanned {
@@ -605,7 +599,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		}
 		deleteCompleted := false
 		maxDeleteAttempts := 3
-		if nativeDriver != nil {
+		if supportsDiskRetention {
 			maxDeleteAttempts = 1 // preserve the graceful/forced result of the only owned shutdown
 		}
 		for attempt := 1; attempt <= maxDeleteAttempts; attempt++ {
@@ -652,10 +646,10 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			errorCategories = append(errorCategories, "environment_absence_check_unsupported")
 		}
 		evidence["absenceCheck"] = verification
-		if nativeDriver != nil && retentionRequested && verification.Completed {
+		if supportsDiskRetention && retentionRequested && verification.Completed {
 			evidence["retained"] = true
 			if opts.ProgressWriter != nil {
-				fmt.Fprintf(opts.ProgressWriter, "Private process data retained locally at %s\n", nativeDriver.RetainedDataDir())
+				fmt.Fprintf(opts.ProgressWriter, "Private process data retained locally at %s\n", diskRetainer.RetainedDataDir())
 			}
 		}
 		verificationComplete := verification.Supported && verification.Completed
@@ -717,14 +711,14 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
+	endpointProvision, err = processProvisioning(driver, environment, redactor.AddSecrets)
+	if err != nil {
+		return failAfterEnvironmentCreate(RunFailed, err)
+	}
+	privateEndpoints := endpointProvision.VerifiedEndpoints != nil
 	artifactEndpoints := driverEndpoints
-	if nativeDriver != nil {
-		artifactEndpoints = nil // live native loopback endpoints are private
-		nativeProvision.VerifiedEndpoints, err = nativeDriver.Provisioning(environment)
-		if err != nil {
-			return failAfterEnvironmentCreate(RunFailed, err)
-		}
-		nativeProvision.ProviderSecretObserver = func(secret string) { redactor.AddSecrets(secret) }
+	if privateEndpoints {
+		artifactEndpoints = nil
 	}
 	if err := env.WriteEnvironmentArtifacts(sink, environment, driver, nodes, artifactEndpoints); err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
@@ -749,7 +743,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	portForwardStopAttempted := false
 	portForwardStopped := false
 	needsProvisioningEndpoint := portForwardEnvironment && len(endpointAddrs) > 0
-	if nativeDriver == nil && (opts.ConsoleEndpoints || needsActorEndpoints || needsProvisioningEndpoint) && !opts.DryRun {
+	if !privateEndpoints && (opts.ConsoleEndpoints || needsActorEndpoints || needsProvisioningEndpoint) && !opts.DryRun {
 		if _, err := sink.WriteJSON("environment/console-endpoints.json", endpoints); err != nil {
 			return failAfterEnvironmentCreate(RunFailed, err)
 		}
@@ -920,27 +914,10 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return err
 	}
 	executePhaseEvents := func(phase spec.PhaseSpec) error {
-		execute := func() error { return eventRuntime.ExecutePhaseEvents(ctx, phase, opts.DryRun, recorder) }
-		if nativePlan == nil || nativePlan.RestartPhase != phase.Name {
-			return execute()
+		if nativePlan != nil && nativePlan.RestartPhase == phase.Name {
+			return runProcessRestartPhase(ctx, sink, scenario, phase, resources, recorder, eventRuntime, stopActors)
 		}
-		if err := stopActors(); err != nil {
-			return err
-		}
-		if err := recorder.budgetError(); err != nil {
-			return err
-		}
-		return runProcessRestartOracle(ctx, sink, scenario, resources, recorder, func(read env.ProcessFollowerRead) error {
-			if scenario.Cluster.Nodes == 3 {
-				runtime, ok := eventRuntime.(*events.DriverRuntime)
-				if !ok {
-					return errors.New("process follower restart requires the driver event runtime")
-				}
-				runtime.ProcessFollowerRead = read
-				defer func() { runtime.ProcessFollowerRead = nil }()
-			}
-			return execute()
-		})
+		return eventRuntime.ExecutePhaseEvents(ctx, phase, opts.DryRun, recorder)
 	}
 
 	for i := range result.Phases {

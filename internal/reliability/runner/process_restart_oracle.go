@@ -77,7 +77,7 @@ func runProcessRestartOracle(ctx context.Context, sink *artifacts.Sink, scenario
 		return fmt.Errorf("process restart baseline: %w", err)
 	}
 	report.Before, report.Stage = &before, "restart"
-	check := func(ctx context.Context, endpoint env.ProcessRestartEndpoint, stoppedRaftID uint64) error {
+	check := func(ctx context.Context, endpoint env.ProcessEndpoint, stoppedRaftID uint64) error {
 		routed := assignment
 		routed.DaemonAddr, routed.TLSCAFile = endpoint.Addr, endpoint.TLSCAFile
 		if stoppedRaftID == 0 {
@@ -100,7 +100,7 @@ func runProcessRestartOracle(ctx context.Context, sink *artifacts.Sink, scenario
 		return err
 	}
 	if voters == 1 {
-		if err := check(ctx, env.ProcessRestartEndpoint{Node: "myceld-0", Addr: assignment.DaemonAddr, TLSCAFile: assignment.TLSCAFile}, 0); err != nil {
+		if err := check(ctx, env.ProcessEndpoint{Node: "myceld-0", Addr: assignment.DaemonAddr, TLSCAFile: assignment.TLSCAFile}, 0); err != nil {
 			return err
 		}
 	}

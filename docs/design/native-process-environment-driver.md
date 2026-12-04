@@ -11,9 +11,14 @@ recovery problem from a container or deployment problem in one short run.
 Compose and k3d remain the deployment and release-qualification backends, and
 existing scenarios keep their default drivers.
 
-The initial driver covers trusted, explicitly selected local daemon binaries
-on Linux and macOS; one-, three-, and five-voter Raft fixtures; and owned process
-faults. It is not a sandbox for untrusted executables. Interactive management,
+The first implementation uses trusted, explicitly selected local binaries on
+Linux and macOS. Live runs support one or three full-placement Raft voters and
+existing graph workloads. Live lifecycle support is limited to one terminal
+graceful restart of the single voter or of an observed follower in a three-voter
+run. Five voters and other native lifecycle actions are planning-only. The
+remaining sections describe the wider design, not advertised live capabilities.
+
+The driver is not a sandbox for untrusted executables. Interactive management,
 debuggers, random faults, replay, deterministic simulation, minimization,
 network partitions, storage faults, generic oracle expansion, and release
 policy changes are out of scope.
@@ -57,7 +62,7 @@ allocates a run directory for daemon state, binds ports, or signals processes.
 | `EnvironmentDriver` | Implement create, wait, node/endpoint discovery, restart/roll, capture, and delete. `Exec` is explicitly unsupported. Implement `EnvironmentDeletionVerifier`. |
 | Native lifecycle events | Add an optional typed lifecycle interface for `process-start`, `process-stop`, `process-kill`, `process-pause`, `process-resume`, and `process-inspect`. Require the matching capability and validate the target before execution. Reuse `node-restart` and `rolling-restart`. |
 | Existing stop spellings | Do not reinterpret `node-stop`, `pod-stop`, `pod-delete`, or `pod-restart` as process termination. They currently share the restart path. Keep other drivers unchanged and reject those spellings in native scenarios. |
-| `runner`, `provision`, `actors` | Use the existing runner, direct discovered endpoints, provisioning, actor assignments, event recorder, metrics and reports. Carry run-specific bootstrap credentials through a private, runtime-only option/handle, never scenario YAML, `Environment.Metadata`, flags, or serialized options. No k3d forwarding hooks on this backend. |
+| `runner`, `provision`, `actors` | Use the existing runner, direct discovered endpoints, provisioning, actor assignments, event recorder, metrics and reports. The driver lends verified endpoint sessions and trust roots; the runner adapts them to provisioning. The driver owns the sessions and owns shutdown even if private data is retained. No credentials in scenario YAML, `Environment.Metadata`, flags, or serialized options, and no k3d forwarding hooks on this backend. |
 | Cluster assertions | Keep the current status/health evaluator and container command path. Native runs need a typed endpoint observation adapter: `runClusterNodeAssertion` currently shells out to an in-node `mycel` on a fixed address. Do not add a fake `Exec`, require a second executable, or skip those assertions. Reuse the endpoint-backed `cluster-recovery-wait` inspector and its exact-group/progress checks with runtime credentials. |
 
 An event names a stable logical node by exact name or ordinal, or selects a

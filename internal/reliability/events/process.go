@@ -1,6 +1,7 @@
 package events
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -92,6 +93,23 @@ func ProcessFollowerGroup(target map[string]any) string {
 	}
 	group, _ := target["groupId"].(string)
 	return group
+}
+
+// ExecuteProcessFollowerRestart uses the normal event recorder with a check
+// scoped to this call; the shared runtime never holds workload oracle state.
+func (r *DriverRuntime) ExecuteProcessFollowerRestart(ctx context.Context, phase spec.PhaseSpec, recorder Recorder, read env.ProcessFollowerRead) error {
+	driver, ok := r.Driver.(*env.ProcessDriver)
+	if !ok || read == nil || len(phase.Events) != 1 {
+		return fmt.Errorf("%w: follower restart requires the native driver and a single event with a readback check", env.ErrUnsupportedCapability)
+	}
+	event := phase.Events[0]
+	group := ProcessFollowerGroup(event.Target)
+	if event.Type != "node-restart" || group == "" || event.Repeat > 1 {
+		return fmt.Errorf("%w: invalid follower restart event", env.ErrUnsupportedCapability)
+	}
+	return r.executeOne(ctx, phase, event, false, recorder, func(ctx context.Context, _ spec.EventSpec) (map[string]any, error) {
+		return nil, driver.RestartFollower(ctx, r.Environment, group, read)
+	})
 }
 
 func validateProcessRecoveryTarget(target map[string]any, cluster spec.ClusterSpec) error {

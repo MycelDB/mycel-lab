@@ -21,7 +21,6 @@ type DriverRuntime struct {
 	Scenario                      spec.ResolvedScenario
 	Resources                     *provision.ScenarioResources
 	EndpointRecovery              env.EndpointRecovery
-	ProcessFollowerRead           env.ProcessFollowerRead // set only for the native restart oracle
 	endpointProbe                 func(context.Context, *provision.ScenarioResources, string) (endpointProbeObservation, error)
 	userBackups                   map[string]UserBackupOperationResult
 	systemBackups                 map[string]SystemBackupOperationResult
@@ -147,14 +146,14 @@ func (r *DriverRuntime) CleanupSensitiveHostArtifacts() error {
 
 func (r *DriverRuntime) ExecutePhaseEvents(ctx context.Context, phase spec.PhaseSpec, dryRun bool, recorder Recorder) error {
 	for _, event := range phase.Events {
-		if err := r.executeOne(ctx, phase, event, dryRun, recorder); err != nil {
+		if err := r.executeOne(ctx, phase, event, dryRun, recorder, r.applyEvent); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *DriverRuntime) executeOne(ctx context.Context, phase spec.PhaseSpec, event spec.EventSpec, dryRun bool, recorder Recorder) error {
+func (r *DriverRuntime) executeOne(ctx context.Context, phase spec.PhaseSpec, event spec.EventSpec, dryRun bool, recorder Recorder, apply func(context.Context, spec.EventSpec) (map[string]any, error)) error {
 	operationCtx, release, err := reserveRuntimeOperation(ctx, recorder, phase.Name, event.Type)
 	if err != nil {
 		return err
@@ -177,7 +176,7 @@ func (r *DriverRuntime) executeOne(ctx context.Context, phase spec.PhaseSpec, ev
 	completionPayload["repeat"] = repeat
 	if !dryRun {
 		for i := 0; i < repeat; i++ {
-			payload, err := r.applyEvent(ctx, eventForIteration(event, i))
+			payload, err := apply(ctx, eventForIteration(event, i))
 			if err != nil {
 				return r.recordFailure(ctx, recorder, phase, event, payload, err)
 			}
@@ -207,16 +206,10 @@ func (r *DriverRuntime) applyEvent(ctx context.Context, event spec.EventSpec) (m
 	case spec.SemanticScalingEvent:
 		report, err := r.executeSemanticScaling(ctx, event.Target)
 		return map[string]any{"semanticSearchScaling": report}, err
-	case "node-restart":
-		if group := ProcessFollowerGroup(event.Target); group != "" {
-			driver, ok := r.Driver.(*env.ProcessDriver)
-			if !ok {
-				return nil, fmt.Errorf("%w: follower restart requires the native process driver", env.ErrUnsupportedCapability)
-			}
-			return nil, driver.RestartFollower(ctx, r.Environment, group, r.ProcessFollowerRead)
+	case "pod-stop", "pod-restart", "pod-delete", "node-stop", "node-restart":
+		if event.Type == "node-restart" && ProcessFollowerGroup(event.Target) != "" {
+			return nil, fmt.Errorf("%w: a follower restart requires the native restart oracle", env.ErrUnsupportedCapability)
 		}
-		return r.restartNodeAndRecoverEndpoint(ctx, event.Target)
-	case "pod-stop", "pod-restart", "pod-delete", "node-stop":
 		return r.restartNodeAndRecoverEndpoint(ctx, event.Target)
 	case "rolling-restart":
 		return r.rollingRestartAndRecoverEndpoints(ctx)

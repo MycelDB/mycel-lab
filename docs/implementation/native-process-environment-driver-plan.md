@@ -9,6 +9,12 @@ Mycel v0.26.1 source at `070f94d`. It does not describe shipped functionality or
 measured results. Implement in small changes against `develop`; each tranche
 has an exit check and leaves the existing backends usable.
 
+The first implementation slice is the existing scenario runner with a native
+process driver: one- and three-voter graph smoke, one bounded single-voter or
+follower restart, and checked cleanup. These scenarios validate the driver;
+they are not new deployment or release qualification suites. Leader disruption
+under load and other native lifecycle actions are outside that slice.
+
 ## Reuse map and dependencies
 
 | Existing surface | Reuse and planned seam |

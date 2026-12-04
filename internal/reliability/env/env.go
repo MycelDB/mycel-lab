@@ -241,6 +241,14 @@ type EnvironmentDeletionVerifier interface {
 	VerifyDeleted(context.Context, Environment) (DeletionVerification, error)
 }
 
+// EnvironmentDiskRetainer always finalizes live resources, even when keeping
+// owned data on disk. Dispose records one terminal shutdown, not a retryable
+// deletion. RetainedDataDir is a private operator hint, not run evidence.
+type EnvironmentDiskRetainer interface {
+	Dispose(context.Context, Environment, bool) error
+	RetainedDataDir() string
+}
+
 type EnvironmentDriver interface {
 	Name() string
 	Capabilities() CapabilitySet

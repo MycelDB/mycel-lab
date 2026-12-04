@@ -9,8 +9,8 @@ import (
 	adminv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/admin/v1"
 )
 
-// ProcessRestartEndpoint is a private, pinned route from the owned allocation.
-type ProcessRestartEndpoint struct {
+// ProcessEndpoint is a private, pinned route from the owned allocation.
+type ProcessEndpoint struct {
 	Node      string
 	Addr      string `json:"-"`
 	TLSCAFile string `json:"-"`
@@ -19,10 +19,10 @@ type ProcessRestartEndpoint struct {
 // ProcessFollowerRead runs a bounded read against an exact owned endpoint. A
 // nonzero stoppedRaftID means the original child is reaped and not yet relaunched;
 // zero means this is the recovered endpoint. The callback must not call the driver.
-type ProcessFollowerRead func(ctx context.Context, endpoint ProcessRestartEndpoint, stoppedRaftID uint64) error
+type ProcessFollowerRead func(ctx context.Context, endpoint ProcessEndpoint, stoppedRaftID uint64) error
 
-func (n *processNode) readEndpoint() ProcessRestartEndpoint {
-	return ProcessRestartEndpoint{Node: n.evidence.Node, Addr: n.port.addr, TLSCAFile: n.caFile()}
+func (n *processNode) pinnedEndpoint() ProcessEndpoint {
+	return ProcessEndpoint{Node: n.evidence.Node, Addr: n.port.addr, TLSCAFile: n.caFile()}
 }
 
 type processFollowerRole struct {
@@ -135,7 +135,7 @@ func (d *ProcessDriver) sampleSurvivingReads(ctx context.Context, stopped *proce
 		}
 		start := time.Now()
 		sampleCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		readErr := read(sampleCtx, n.readEndpoint(), uint64(stopped.ordinal+1))
+		readErr := read(sampleCtx, n.pinnedEndpoint(), uint64(stopped.ordinal+1))
 		var failure string
 		switch {
 		case n.running() != nil:
