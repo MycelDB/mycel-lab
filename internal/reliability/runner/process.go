@@ -1,0 +1,131 @@
+package runner
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/MycelDB/mycel-lab/internal/reliability/actors"
+	"github.com/MycelDB/mycel-lab/internal/reliability/env"
+	"github.com/MycelDB/mycel-lab/internal/reliability/events"
+	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
+	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
+)
+
+// processPlan is the safe evidence projection of the requested backend. The
+// actual driver for this tranche is dry-run; no executable path is exported.
+type processPlan struct {
+	RequestedDriver string `json:"requestedDriver"`
+	Nodes           int    `json:"nodes"`
+	PartitionCount  int    `json:"partitionCount"`
+	ReplicaFactor   int    `json:"replicaFactor"`
+	BinarySpecified bool   `json:"binarySpecified"`
+}
+
+func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*processPlan, error) {
+	if opts.EnvironmentDriver != nil && opts.EnvironmentDriver.Name() == spec.ProcessEnvironmentDriver {
+		return nil, env.ErrProcessRuntimeUnavailable
+	}
+	if scenario.Environment.Driver != spec.ProcessEnvironmentDriver {
+		for _, phase := range scenario.Phases {
+			for _, event := range phase.Events {
+				if spec.IsProcessLifecycleEvent(event.Type) {
+					return nil, fmt.Errorf("phase %q: event %q requires environment driver process", phase.Name, event.Type)
+				}
+			}
+		}
+		return nil, nil
+	}
+	if opts.ReleaseBundle != nil || opts.releaseCandidateGate || hermeticCandidateScenario(scenario.Metadata.Name) || graphCommitRestartQualificationScenario(scenario) {
+		return nil, errors.New("process is not supported for release bundles or image qualification")
+	}
+	if strings.TrimSpace(opts.ImageOverride) != "" {
+		return nil, errors.New("process does not support --image; use a local binary")
+	}
+	if scenario.Semantic != nil || scenario.ProcedureInference != nil || scenario.ProviderProfile != nil || scenario.ProviderProfileRef != "" {
+		return nil, errors.New("process supports only graph workloads without a provider profile")
+	}
+	cluster := scenario.Cluster
+	if cluster.Nodes != 1 && cluster.Nodes != 3 && cluster.Nodes != 5 {
+		return nil, errors.New("process requires 1, 3, or 5 nodes")
+	}
+	raft := cluster.Raft
+	if raft.NodeCount != cluster.Nodes || raft.ReplicaFactor != cluster.Nodes || raft.PartitionCount < 1 || raft.PartitionCount == math.MaxInt {
+		return nil, errors.New("process requires full Raft placement (nodes = nodeCount = replicaFactor) and a positive partition count")
+	}
+	if raft.LocalNodeIDMode != "" && raft.LocalNodeIDMode != "ordinal" {
+		return nil, errors.New("process requires ordinal Raft node identities")
+	}
+	for key := range cluster.Env {
+		// The shared three-node profile declares a container fixture secret.
+		// A native allocation must generate its own, not apply that value.
+		if key != "MYCELD_ACCESS_TOKEN_SIGNING_SECRET_B64" {
+			return nil, fmt.Errorf("process does not support cluster.env key %q", key)
+		}
+	}
+	readerCounts := make(map[string]int)
+	for _, group := range scenario.ActorGroups {
+		switch group.Profile.Behavior["type"] {
+		case "graph-transaction":
+			if _, err := actors.GraphProfileFromBehavior(group.Profile.Behavior); err != nil {
+				return nil, fmt.Errorf("process actor group %q: %w", group.Name, err)
+			}
+		case "gql-read":
+			readerCounts[group.Name] = group.Count
+		default:
+			return nil, fmt.Errorf("process actor group %q requires graph-transaction or gql-read behavior", group.Name)
+		}
+		if !validProcessRateMode(group.Rate.Mode) {
+			return nil, fmt.Errorf("process actor group %q requires group-total or per-actor rate mode", group.Name)
+		}
+	}
+	if len(readerCounts) > 0 {
+		// The scheduler silently uses a no-op for a GQL actor without a
+		// provisioning assignment. Use the real planner to reject that case.
+		resources, err := provision.PlanScenario(scenario, provision.Options{DryRun: true})
+		if err != nil {
+			return nil, err
+		}
+		for _, assignment := range resources.Assignments {
+			if assignment.BehaviorType == "gql-read" {
+				readerCounts[assignment.GroupName]--
+			}
+		}
+		for _, group := range scenario.ActorGroups {
+			if readerCounts[group.Name] != 0 {
+				return nil, fmt.Errorf("process GQL reader group %q requires a prior graph writer target group", group.Name)
+			}
+		}
+	}
+	capabilities := env.ProcessPlanningCapabilities()
+	for _, phase := range scenario.Phases {
+		for group, override := range phase.ActorGroupOverrides {
+			if !validProcessRateMode(override.Rate.Mode) {
+				return nil, fmt.Errorf("process phase %q actor group %q requires group-total or per-actor rate mode", phase.Name, group)
+			}
+		}
+		for _, event := range phase.Events {
+			if err := events.ValidateProcessEvent(event, cluster, capabilities); err != nil {
+				return nil, fmt.Errorf("process phase %q event %q: %w", phase.Name, event.Type, err)
+			}
+		}
+	}
+	if !opts.DryRun {
+		if err := env.RequireDestructiveConfirmation(env.Options{ConfirmDestructive: opts.ConfirmDestructive}); err != nil {
+			return nil, err
+		}
+	}
+	if _, _, err := env.SelectDriver(scenario.Environment, env.DriverSelectionOptions{DryRun: opts.DryRun}); err != nil {
+		return nil, err
+	}
+	_, specified := scenario.Environment.Options["binary"]
+	return &processPlan{
+		RequestedDriver: spec.ProcessEnvironmentDriver, Nodes: cluster.Nodes, PartitionCount: raft.PartitionCount,
+		ReplicaFactor: raft.ReplicaFactor, BinarySpecified: specified,
+	}, nil
+}
+
+func validProcessRateMode(mode string) bool {
+	return mode == "" || mode == "group-total" || mode == "per-actor"
+}

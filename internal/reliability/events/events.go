@@ -113,6 +113,10 @@ func evidenceSafeEventTarget(event spec.EventSpec) map[string]any {
 }
 
 func validateEvent(event spec.EventSpec) error {
+	if spec.IsProcessLifecycleEvent(event.Type) {
+		// Native plans validate topology and selectors before the dry-run event loop.
+		return nil
+	}
 	if event.Type == spec.SemanticScalingEvent {
 		_, err := spec.ParseSemanticScalingTarget(event.Target)
 		return err

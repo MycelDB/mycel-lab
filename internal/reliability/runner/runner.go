@@ -250,6 +250,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	var boundDaemonImage *releasebundle.ImageIdentity
 	if opts.ReleaseBundle != nil {
+		if scenario.Environment.Driver == spec.ProcessEnvironmentDriver {
+			return finalize(parentCtx, opts.Store, sink, result, RunFailed, errors.New("process is not supported for release bundles"))
+		}
 		if err := rejectIndependentReleaseOverrides(opts); err != nil {
 			return finalize(parentCtx, opts.Store, sink, result, RunFailed, err)
 		}
@@ -407,6 +410,10 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if opts.EnvironmentOverride != nil {
 		scenario.Environment = mergeEnvironmentOverride(scenario.Environment, *opts.EnvironmentOverride)
 	}
+	nativePlan, err := validateProcessPlan(scenario, opts)
+	if err != nil {
+		return finish(RunFailed, err)
+	}
 	if err := validateComposeRaftTopology(scenario, opts.ScenarioSourcePath); err != nil {
 		return finish(RunFailed, err)
 	}
@@ -425,7 +432,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	driver := opts.EnvironmentDriver
 	effectiveEnvironment := scenario.Environment
-	if driver == nil {
+	if driver == nil || nativePlan != nil {
 		var selectErr error
 		driver, effectiveEnvironment, selectErr = env.SelectDriver(scenario.Environment, env.DriverSelectionOptions{DryRun: opts.DryRun, ConfirmDestructive: opts.ConfirmDestructive})
 		if selectErr != nil {
@@ -438,12 +445,19 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return finish(RunFailed, errors.New("cluster release gate requires a Compose or k3d driver for runtime daemon provenance"))
 	}
 	applyComposeImageOverride(&effectiveEnvironment, imageOverride)
+	if nativePlan != nil {
+		// Only the sanitized plan is evidence; no executable path, container
+		// fixture secrets, or image identity belongs to this dry-run.
+		effectiveEnvironment.Options = nil
+		scenario.Cluster.Env = nil
+		scenario.Cluster.Image = ""
+	}
 	scenario.Environment = effectiveEnvironment
 	buildIdentity := currentHarnessBuildIdentity()
 	if opts.harnessBuildIdentityOverride != nil {
 		buildIdentity = *opts.harnessBuildIdentityOverride
 	}
-	if err := writeInitialArtifacts(sink, scenario, buildIdentity); err != nil {
+	if err := writeInitialArtifacts(sink, scenario, buildIdentity, nativePlan); err != nil {
 		return finish(RunFailed, err)
 	}
 	if !opts.DryRun && requiresImmutableBuildProvenance(scenario) && !validHarnessBuildIdentity(buildIdentity) {
@@ -1081,8 +1095,9 @@ func mergeEnvironmentOverride(base spec.EnvironmentSpec, override spec.Environme
 		out.KeepOnFailure = true
 	}
 	if len(override.Options) > 0 {
-		if out.Options == nil {
-			out.Options = map[string]any{}
+		out.Options = make(map[string]any, len(base.Options)+len(override.Options))
+		for key, value := range base.Options {
+			out.Options[key] = value
 		}
 		for key, value := range override.Options {
 			out.Options[key] = value
@@ -1246,6 +1261,9 @@ func RunSuiteFile(ctx context.Context, path string, opts Options) (SuiteResult, 
 		} else if opts.EnvironmentOverride != nil {
 			candidate.Environment = mergeEnvironmentOverride(candidate.Environment, *opts.EnvironmentOverride)
 		}
+		if _, err := validateProcessPlan(candidate, opts); err != nil {
+			return out, fmt.Errorf("suite scenario %q: %w", candidate.Metadata.Name, err)
+		}
 		if err := validateComposeRaftTopology(candidate, resolved.path); err != nil {
 			return out, err
 		}
@@ -1348,7 +1366,7 @@ func resolvedScenarioSHA256(scenario spec.ResolvedScenario) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func writeInitialArtifacts(sink *artifacts.Sink, scenario spec.ResolvedScenario, buildIdentity harnessBuildIdentity) error {
+func writeInitialArtifacts(sink *artifacts.Sink, scenario spec.ResolvedScenario, buildIdentity harnessBuildIdentity, nativePlan *processPlan) error {
 	if _, err := sink.WriteJSON("harness-build.json", buildIdentity); err != nil {
 		return err
 	}
@@ -1367,12 +1385,18 @@ func writeInitialArtifacts(sink *artifacts.Sink, scenario spec.ResolvedScenario,
 			return err
 		}
 	}
-	manifests, err := deploy.RenderKubernetesManifests(scenario)
-	if err != nil {
-		return err
-	}
-	if _, err := sink.WriteText("manifests/myceld.yaml", manifests.YAML); err != nil {
-		return err
+	if nativePlan != nil {
+		if _, err := sink.WriteJSON("environment/process-plan.json", nativePlan); err != nil {
+			return err
+		}
+	} else {
+		manifests, err := deploy.RenderKubernetesManifests(scenario)
+		if err != nil {
+			return err
+		}
+		if _, err := sink.WriteText("manifests/myceld.yaml", manifests.YAML); err != nil {
+			return err
+		}
 	}
 	_, err = sink.AppendJSONL("events.jsonl", artifacts.EventNow("run-created", "", "", map[string]any{"scenario": scenario.Metadata.Name}))
 	return err

@@ -1,0 +1,212 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/MycelDB/mycel-lab/internal/reliability/catalog"
+	"github.com/MycelDB/mycel-lab/internal/reliability/env"
+	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
+	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
+)
+
+func TestProcessDryRunUsesExistingGraphSmokePlans(t *testing.T) {
+	for _, name := range []string{"one-node-graph-smoke", "three-node-graph-smoke"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			binary := filepath.Join(root, "nonexistent-myceld-private-path")
+			driver := &recordingDriver{}
+			scenario := resolveProcessSmoke(t, name)
+			result, err := RunScenario(context.Background(), scenario, Options{DryRun: true, ArtifactRoot: root, EnvironmentDriver: driver,
+				EnvironmentOverride: &spec.EnvironmentSpec{Driver: "process", Options: map[string]any{"binary": binary}}})
+			if err != nil || result.Status != RunPassed {
+				t.Fatalf("status=%s, err=%v", result.Status, err)
+			}
+			if len(driver.order) != 0 {
+				t.Fatal("native planning used an injected live driver")
+			}
+			var plan processPlan
+			readProcessJSON(t, result.ArtifactRoot, "environment/process-plan.json", &plan)
+			if plan.RequestedDriver != "process" || plan.Nodes != scenario.Cluster.Nodes || plan.ReplicaFactor != scenario.Cluster.Nodes || !plan.BinarySpecified {
+				t.Fatalf("unexpected native plan: %+v", plan)
+			}
+			var state env.Environment
+			readProcessJSON(t, result.ArtifactRoot, "environment/state.json", &state)
+			if state.Driver != "dry-run" {
+				t.Fatalf("planned with %q instead of dry-run", state.Driver)
+			}
+			if _, err := os.Stat(filepath.Join(result.ArtifactRoot, "manifests/myceld.yaml")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("native plan should not render a Kubernetes manifest: %v", err)
+			}
+			err = filepath.WalkDir(result.ArtifactRoot, func(path string, entry os.DirEntry, err error) error {
+				if err != nil || entry.IsDir() {
+					return err
+				}
+				data, err := os.ReadFile(path)
+				if strings.Contains(string(data), binary) || strings.Contains(string(data), "MYCELD_ACCESS_TOKEN_SIGNING_SECRET_B64") {
+					t.Errorf("native plan exported runtime input in %s", entry.Name())
+				}
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestProcessDryRunPlansLifecycleWithoutActors(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "lifecycle.yaml")
+	if err := os.WriteFile(path, []byte(`apiVersion: myceldb.io/reliability/v1
+kind: Scenario
+metadata: {name: native-lifecycle}
+seed: 1
+clusterRef: raft-5-node
+clusterOverrides: {raft: {replicaFactor: 5}}
+environment: {driver: process}
+phases:
+  - name: cycle
+    duration: 1s
+    events:
+      - {type: process-stop, target: {role: leader, groupId: system}}
+      - {type: process-start, target: {ordinal: 0}}
+      - {type: cluster-recovery-wait, target: {reuseEndpointSessions: true}}
+      - {type: rolling-restart, target: {scope: cluster}}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scenario, err := catalog.ResolveScenarioFile(path, catalog.ResolveOptions{ProfileDirs: []string{processScenarioProfiles()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := RunScenario(context.Background(), scenario, Options{DryRun: true, ArtifactRoot: root})
+	if err != nil || result.Status != RunPassed {
+		t.Fatalf("status=%s, err=%v", result.Status, err)
+	}
+	var plan processPlan
+	readProcessJSON(t, result.ArtifactRoot, "environment/process-plan.json", &plan)
+	if plan.Nodes != 5 || plan.ReplicaFactor != 5 || plan.BinarySpecified {
+		t.Fatalf("unexpected native plan: %+v", plan)
+	}
+}
+
+func TestProcessPlanRejectsUnsupportedIntentBeforeDriverUse(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		change     func(*spec.ResolvedScenario, *Options)
+	}{
+		{"partial-placement", "full Raft placement", func(s *spec.ResolvedScenario, _ *Options) { s.Cluster.Raft.ReplicaFactor-- }},
+		{"unsupported-actor", "gql-read behavior", func(s *spec.ResolvedScenario, _ *Options) {
+			s.ActorGroups[0].Profile.Behavior["type"] = "import-journal"
+		}},
+		{"unsupported-mode", "rate mode", func(s *spec.ResolvedScenario, _ *Options) { s.ActorGroups[0].Rate.Mode = "unknown" }},
+		{"unassigned-reader", "requires a prior graph writer target group", func(s *spec.ResolvedScenario, _ *Options) { s.ActorGroups[1].Target = nil }},
+		{"legacy-node-stop", "unsupported environment capability", processTestEvent("node-stop", map[string]any{"ordinal": 0})},
+		{"host-command", "unsupported environment capability", processTestEvent("host-command", map[string]any{"command": []string{"false"}})},
+		{"conflicting-target", "role selector takes only", processTestEvent("process-stop", map[string]any{"ordinal": 0, "role": "leader", "groupId": "system"})},
+		{"no-group", "groupId", processTestEvent("process-kill", map[string]any{"role": "leader"})},
+		{"no-endpoint-recovery", "reuseEndpointSessions", processTestEvent("cluster-recovery-wait", map[string]any{"reuseEndpointSessions": false})},
+		{"explicit-image", "does not support --image", func(_ *spec.ResolvedScenario, o *Options) { o.ImageOverride = "invalid:tag" }},
+		{"qualification", "not supported for release bundles or image qualification", func(s *spec.ResolvedScenario, _ *Options) { s.Metadata.Name = "k3d-graph-commit-restart-qualification" }},
+		{"bundle", "process is not supported for release bundles", func(_ *spec.ResolvedScenario, o *Options) { o.ReleaseBundle = &releasebundle.Bundle{} }},
+		{"non-native-process-event", "requires environment driver process", func(s *spec.ResolvedScenario, o *Options) {
+			s.Environment.Driver = "compose"
+			processTestEvent("process-stop", map[string]any{"ordinal": 0})(s, o)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scenario := resolveProcessSmoke(t, "three-node-graph-smoke")
+			scenario.Environment.Driver = "process"
+			driver := &recordingDriver{}
+			opts := Options{DryRun: true, ArtifactRoot: t.TempDir(), EnvironmentDriver: driver}
+			tc.change(&scenario, &opts)
+			_, err := RunScenario(context.Background(), scenario, opts)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || len(driver.order) != 0 {
+				t.Fatalf("err=%v, want %q with no driver use; order=%v", err, tc.want, driver.order)
+			}
+		})
+	}
+}
+
+func TestLiveProcessScenarioCannotReachDriverPreflight(t *testing.T) {
+	scenario := resolveProcessSmoke(t, "one-node-graph-smoke")
+	scenario.Environment = spec.EnvironmentSpec{Driver: "process", Options: map[string]any{"binary": "/nonexistent/myceld"}}
+	driver := &recordingDriver{}
+	opts := Options{ArtifactRoot: t.TempDir(), EnvironmentDriver: driver}
+	_, err := RunScenario(context.Background(), scenario, opts)
+	if err == nil || !strings.Contains(err.Error(), "--confirm-destructive") {
+		t.Fatalf("expected confirmation refusal, got %v", err)
+	}
+	opts.ConfirmDestructive = true
+	opts.ArtifactRoot = t.TempDir()
+	_, err = RunScenario(context.Background(), scenario, opts)
+	if err == nil || (!strings.Contains(err.Error(), env.ErrProcessRuntimeUnavailable.Error()) && !strings.Contains(err.Error(), "unsupported platform")) || len(driver.order) != 0 {
+		t.Fatalf("live execution refusal or lack of driver use not established: err=%v, order=%v", err, driver.order)
+	}
+}
+
+func TestProcessSuitePrechecksLaterNativeCaseBeforeAnyRun(t *testing.T) {
+	root := t.TempDir()
+	for name, config := range map[string]string{
+		"first": "  driver: compose\n",
+		"later": "  driver: process\n",
+	} {
+		body := "apiVersion: myceldb.io/reliability/v1\nkind: Scenario\nmetadata: {name: " + name + "}\nseed: 1\nclusterRef: single-node\nenvironment:\n" + config +
+			"actorGroups: [{name: writers, profileRef: graph-committer, count: 1, rate: {commitsPerSecond: 1}}]\nphases:\n  - name: warmup\n    duration: 1s\n"
+		if name == "later" {
+			body += "    events: [{type: pod-stop, target: {pod: myceld-0}}]\n"
+		}
+		if err := os.WriteFile(filepath.Join(root, name+".yaml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(root, "suite.yaml")
+	if err := os.WriteFile(path, []byte("apiVersion: myceldb.io/reliability/v1\nkind: Suite\nmetadata: {name: mixed}\nscenarios: [{path: first.yaml}, {path: later.yaml}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	driver := &recordingDriver{}
+	out, err := RunSuiteFile(context.Background(), path, Options{
+		ArtifactRoot: filepath.Join(root, "artifacts"), ConfirmDestructive: true, EnvironmentDriver: driver,
+		ProfileDirs: []string{processScenarioProfiles()},
+	})
+	if !errors.Is(err, env.ErrUnsupportedCapability) || !strings.Contains(err.Error(), "later") || len(driver.order) != 0 || len(out.Results) != 0 {
+		t.Fatalf("suite did not reject before running first case: err=%v, order=%v, runs=%d", err, driver.order, len(out.Results))
+	}
+}
+
+func processTestEvent(name string, target map[string]any) func(*spec.ResolvedScenario, *Options) {
+	return func(s *spec.ResolvedScenario, _ *Options) {
+		s.Phases[0].Events = []spec.EventSpec{{Type: name, Target: target}}
+	}
+}
+
+func resolveProcessSmoke(t *testing.T, name string) spec.ResolvedScenario {
+	t.Helper()
+	path := filepath.Join(processScenarioProfiles(), "scenarios", name, name+".yaml")
+	scenario, err := catalog.ResolveScenarioFile(path, catalog.ResolveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scenario
+}
+
+func processScenarioProfiles() string {
+	return filepath.Join("..", "..", "..", "tests", "reliability")
+}
+
+func readProcessJSON(t *testing.T, root, name string, dst any) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, dst); err != nil {
+		t.Fatal(err)
+	}
+}

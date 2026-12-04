@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -278,6 +279,12 @@ func RequireDestructiveConfirmation(opts Options) error {
 
 func SelectDriver(environment spec.EnvironmentSpec, opts DriverSelectionOptions) (EnvironmentDriver, spec.EnvironmentSpec, error) {
 	effective := environment
+	if environment.Driver == spec.ProcessEnvironmentDriver {
+		if err := validateProcessEnvironment(environment, opts.DryRun, runtime.GOOS); err != nil {
+			return nil, effective, err
+		}
+		// The process backend has plan validation only until it can own and reap children.
+	}
 	if opts.DryRun {
 		effective.Driver = "dry-run"
 	}

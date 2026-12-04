@@ -71,6 +71,18 @@ Run a baseline scenario by name from `tests/reliability/scenarios/`:
 mycel-lab run scenario one-node-graph-smoke --confirm-destructive
 ```
 
+The [native process driver](design/native-process-environment-driver.md) is
+**planning-only**. Preview the native topology without an installed daemon:
+
+```sh
+mycel-lab run scenario one-node-graph-smoke --environment-driver process --dry-run
+```
+
+Inspect `environment/process-plan.json` in the run artifacts. The effective
+runtime is still `dry-run`: no daemon starts, and no ports are allocated. A
+native plan rejects container-only events, partial Raft placement, and release
+bundle or image overrides. Compose and k3d remain the live execution backends.
+
 Semantic scenarios may set `providerProfileRef`. Override only the provider selection with a name or path:
 
 ```sh

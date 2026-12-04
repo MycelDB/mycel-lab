@@ -568,6 +568,16 @@ func runOptionsFromArgs(args []string, stdout, stderr io.Writer) (runner.Options
 	}
 	var bundle *releasebundle.Bundle
 	bundlePath := strings.TrimSpace(flagValue(args, "--release-bundle"))
+	if environmentOverride != nil && environmentOverride.Driver == spec.ProcessEnvironmentDriver {
+		if hasFlag(args, "--release-bundle") {
+			fmt.Fprintln(stderr, "process is not supported for release bundles")
+			return runner.Options{}, false
+		}
+		if imageOverride != "" {
+			fmt.Fprintln(stderr, "process does not support --image; use a local binary")
+			return runner.Options{}, false
+		}
+	}
 	if hasFlag(args, "--release-bundle") && (bundlePath == "" || strings.HasPrefix(bundlePath, "-")) {
 		fmt.Fprintln(stderr, "invalid --release-bundle: requires a nonempty path that does not begin with '-'")
 		return runner.Options{}, false
