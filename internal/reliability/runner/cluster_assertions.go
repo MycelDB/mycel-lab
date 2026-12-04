@@ -278,6 +278,18 @@ func durationFromMap(values map[string]any, key string, defaultValue time.Durati
 
 func runClusterNodeAssertion(ctx context.Context, required clusterAssertionOptions, driver env.EnvironmentDriver, environment env.Environment, node env.Node, expectedNodes int) clusterAssertionNodeReport {
 	report := clusterAssertionNodeReport{NodeName: node.Name, Resource: node.Resource}
+	if native, ok := driver.(*env.ProcessDriver); ok {
+		observation, err := native.ObserveCluster(ctx, environment)
+		if err != nil {
+			report.Errors = append(report.Errors, err.Error())
+			return report
+		}
+		report.ClusterID, report.NodeID = observation.ClusterID, observation.NodeID
+		report.Mode, report.State, report.Admitted = observation.Mode, observation.State, observation.Admitted
+		report.PeerCount, report.ActiveMembers = observation.Peers, observation.Active
+		report.HealthStatus, report.PendingMembers, report.UnreachablePeers = observation.HealthStatus, observation.Pending, observation.Unreachable
+		return validateClusterNodeAssertion(report, required, expectedNodes)
+	}
 	statusCtx, statusCancel := context.WithTimeout(ctx, 15*time.Second)
 	statusOut, err := driver.Exec(statusCtx, environment, env.NodeRef{Name: node.Name, Ordinal: node.Ordinal}, env.ExecRequest{Command: []string{"mycel", "--daemon-addr", "127.0.0.1:9091", "--username", provision.DefaultAdminUsername, "--password", provision.DefaultAdminPassword, "--output", "json", "cluster", "status"}})
 	statusCancel()
@@ -300,6 +312,10 @@ func runClusterNodeAssertion(ctx context.Context, required clusterAssertionOptio
 		report.Errors = append(report.Errors, "parse cluster health: "+err.Error())
 		return report
 	}
+	return validateClusterNodeAssertion(report, required, expectedNodes)
+}
+
+func validateClusterNodeAssertion(report clusterAssertionNodeReport, required clusterAssertionOptions, expectedNodes int) clusterAssertionNodeReport {
 	if report.ClusterID == "" {
 		report.Errors = append(report.Errors, "cluster ID is empty")
 	}

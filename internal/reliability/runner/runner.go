@@ -10,11 +10,13 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/actors"
@@ -446,8 +448,8 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	applyComposeImageOverride(&effectiveEnvironment, imageOverride)
 	if nativePlan != nil {
-		// Only the sanitized plan is evidence; no executable path, container
-		// fixture secrets, or image identity belongs to this dry-run.
+		// Neither planning nor live native evidence contains fixture secrets,
+		// an executable path, or an image identity.
 		effectiveEnvironment.Options = nil
 		scenario.Cluster.Env = nil
 		scenario.Cluster.Image = ""
@@ -486,6 +488,13 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			return finish(RunFailed, err)
 		}
 	}
+	nativeDriver, _ := driver.(*env.ProcessDriver)
+	if nativeDriver != nil {
+		var stopSignals context.CancelFunc
+		ctx, stopSignals = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stopSignals()
+		nativeDriver.SetEvidence(sink, redactor.AddSecrets)
+	}
 	if err := driver.Preflight(ctx, effectiveEnvironment); err != nil {
 		return finish(RunFailed, err)
 	}
@@ -522,11 +531,23 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	scenarioCleanupCompleted := false
 	scenarioCleanupInFlight := false
 	var endpointAddrs []string
+	var nativeProvision provision.Options
+	provisionOpts := func(dry bool) provision.Options {
+		out := nativeProvision
+		out.RunID, out.DaemonAddrs, out.DryRun = runID, endpointAddrs, dry
+		return out
+	}
+	dispose := func(operationCtx context.Context, retain bool) error {
+		if nativeDriver != nil {
+			return nativeDriver.Dispose(operationCtx, environment, retain)
+		}
+		return driver.Delete(operationCtx, environment)
+	}
 	defer func() {
-		if cleanupEnvironment && !retainEnvironmentOnFailure {
+		if cleanupEnvironment && (!retainEnvironmentOnFailure || nativeDriver != nil) {
 			deleteCtx, cancel := context.WithTimeout(context.Background(), finalizationBounds.EnvironmentDelete)
 			_, _ = runOperationBounded(deleteCtx, func(operationCtx context.Context) error {
-				return driver.Delete(operationCtx, environment)
+				return dispose(operationCtx, retainEnvironmentOnFailure)
 			})
 			cancel()
 		}
@@ -543,7 +564,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			"driverDeleteCompleted":    false,
 			"completed":                false,
 		}
-		if retentionRequested {
+		if retentionRequested && nativeDriver == nil {
 			cleanupEnvironment = false
 			evidence["retained"] = true
 			if resourcesPlanned {
@@ -555,7 +576,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			return writeErr
 		}
 		errorCategories := []string{}
-		if resourcesPlanned && !scenarioCleanupCompleted {
+		if resourcesPlanned && !scenarioCleanupCompleted && !retentionRequested {
 			evidence["scenarioCleanupAttempted"] = true
 			if scenarioCleanupInFlight {
 				errorCategories = append(errorCategories, "scenario_cleanup_in_flight")
@@ -564,7 +585,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 				cleanupDryRun := opts.DryRun || environment.Driver == "dry-run" || len(endpointAddrs) == 0
 				cleanupResources := provision.CloneScenarioResources(resources)
 				attempts, inFlight, cleanupErr := runBoundedCleanupAttempts(3, finalizationBounds.ScenarioCleanup, func(cleanupCtx context.Context) error {
-					return cleanupScenario(cleanupCtx, &cleanupResources, provision.Options{RunID: runID, DaemonAddrs: endpointAddrs, DryRun: cleanupDryRun})
+					return cleanupScenario(cleanupCtx, &cleanupResources, provisionOpts(cleanupDryRun))
 				})
 				evidence["scenarioCleanupAttempts"] = attempts
 				scenarioCleanupInFlight = inFlight
@@ -583,11 +604,15 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			_, _ = sink.WriteJSON("environment/scenario-resources.json", resources)
 		}
 		deleteCompleted := false
-		for attempt := 1; attempt <= 3; attempt++ {
+		maxDeleteAttempts := 3
+		if nativeDriver != nil {
+			maxDeleteAttempts = 1 // preserve the graceful/forced result of the only owned shutdown
+		}
+		for attempt := 1; attempt <= maxDeleteAttempts; attempt++ {
 			evidence["driverDeleteAttempts"] = attempt
 			deleteCtx, deleteCancel := context.WithTimeout(context.Background(), finalizationBounds.EnvironmentDelete)
 			completed, deleteErr := runOperationBounded(deleteCtx, func(operationCtx context.Context) error {
-				return driver.Delete(operationCtx, environment)
+				return dispose(operationCtx, retentionRequested)
 			})
 			deleteCancel()
 			if !completed {
@@ -627,6 +652,12 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			errorCategories = append(errorCategories, "environment_absence_check_unsupported")
 		}
 		evidence["absenceCheck"] = verification
+		if nativeDriver != nil && retentionRequested && verification.Completed {
+			evidence["retained"] = true
+			if opts.ProgressWriter != nil {
+				fmt.Fprintf(opts.ProgressWriter, "Private process data retained locally at %s\n", nativeDriver.RetainedDataDir())
+			}
+		}
 		verificationComplete := verification.Supported && verification.Completed
 		if opts.DryRun && !verification.Supported {
 			verificationComplete = true
@@ -686,7 +717,16 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
-	if err := env.WriteEnvironmentArtifacts(sink, environment, driver, nodes, driverEndpoints); err != nil {
+	artifactEndpoints := driverEndpoints
+	if nativeDriver != nil {
+		artifactEndpoints = nil // live native loopback endpoints are private
+		nativeProvision.AdminClient, nativeProvision.TLSCAFile, err = nativeDriver.Provisioning(environment)
+		if err != nil {
+			return failAfterEnvironmentCreate(RunFailed, err)
+		}
+		nativeProvision.ProviderSecretObserver = func(secret string) { redactor.AddSecrets(secret) }
+	}
+	if err := env.WriteEnvironmentArtifacts(sink, environment, driver, nodes, artifactEndpoints); err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
 	if err := driver.CaptureState(ctx, environment, sink); err != nil {
@@ -695,7 +735,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	endpoints := consoleEndpointsFromDriver(driverEndpoints)
 	endpointAddrs = endpointAddresses(endpoints)
-	resources, err = provision.PlanScenario(scenario, provision.Options{RunID: runID, DaemonAddrs: endpointAddrs, DryRun: opts.DryRun})
+	resources, err = provision.PlanScenario(scenario, provisionOpts(opts.DryRun))
 	if err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
@@ -709,7 +749,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	portForwardStopAttempted := false
 	portForwardStopped := false
 	needsProvisioningEndpoint := portForwardEnvironment && len(endpointAddrs) > 0
-	if (opts.ConsoleEndpoints || needsActorEndpoints || needsProvisioningEndpoint) && !opts.DryRun {
+	if nativeDriver == nil && (opts.ConsoleEndpoints || needsActorEndpoints || needsProvisioningEndpoint) && !opts.DryRun {
 		if _, err := sink.WriteJSON("environment/console-endpoints.json", endpoints); err != nil {
 			return failAfterEnvironmentCreate(RunFailed, err)
 		}
@@ -743,10 +783,13 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
-	provisionErr := provisionScenario(provisionCtx, &resources, provision.Options{RunID: runID, DaemonAddrs: endpointAddrs, DryRun: provisionDryRun, ProviderSecretObserver: func(secret string) { redactor.AddSecrets(secret) }, PersistResources: func(snapshot provision.ScenarioResources) error {
+	setupOpts := provisionOpts(provisionDryRun)
+	setupOpts.ProviderSecretObserver = func(secret string) { redactor.AddSecrets(secret) }
+	setupOpts.PersistResources = func(snapshot provision.ScenarioResources) error {
 		_, err := sink.WriteJSON("environment/scenario-resources.json", snapshot)
 		return err
-	}})
+	}
+	provisionErr := provisionScenario(provisionCtx, &resources, setupOpts)
 	provisionErr = errors.Join(provisionErr, releaseProvision())
 	if provisionErr != nil {
 		return failAfterEnvironmentCreate(RunFailed, provisionErr)
@@ -997,7 +1040,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	cleanupResources := provision.CloneScenarioResources(resources)
 	cleanupRun, stageErr := runFinalizationStage("scenario-cleanup", finalizationBounds.ScenarioCleanup, func(stageCtx context.Context) error {
-		return cleanupScenario(stageCtx, &cleanupResources, provision.Options{RunID: runID, DaemonAddrs: endpointAddrs, DryRun: provisionDryRun})
+		return cleanupScenario(stageCtx, &cleanupResources, provisionOpts(provisionDryRun))
 	})
 	scenarioCleanupAttempted = cleanupRun.Launched
 	if cleanupRun.Completed {
@@ -1765,7 +1808,8 @@ func readFinalGraphCountsWithEdgeLimit(ctx context.Context, assignment provision
 		cfg.RefreshToken = assignment.RefreshToken
 		cfg.AccessTokenExpireTime = assignment.TokenExpires
 	}
-	client, err := mycel.Dial(ctx, cfg)
+	dialOpts := assignment.ApplyTLS(&cfg)
+	client, err := mycel.Dial(ctx, cfg, dialOpts...)
 	if err != nil {
 		return graphCounts{}, err
 	}

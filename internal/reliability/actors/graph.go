@@ -665,7 +665,9 @@ func (a *GraphActor) dialClient(ctx context.Context, forceLogin bool) (*mycel.Cl
 	if forceLogin {
 		recordReauthenticationEvent(ctx, a.Recorder, "actor-reauthentication-attempted", a.ID, a.GroupName, map[string]any{"daemonAddr": assignment.DaemonAddr})
 	}
-	client, err := mycel.Dial(ctx, clientConfigForAssignment(assignment, forceLogin))
+	cfg := clientConfigForAssignment(assignment, forceLogin)
+	dialOpts := assignment.ApplyTLS(&cfg)
+	client, err := mycel.Dial(ctx, cfg, dialOpts...)
 	if err != nil {
 		if forceLogin {
 			recordReauthenticationEvent(ctx, a.Recorder, "actor-reauthentication-failed", a.ID, a.GroupName, map[string]any{"daemonAddr": assignment.DaemonAddr, "error": err.Error(), "class": ClassifyError(err)})

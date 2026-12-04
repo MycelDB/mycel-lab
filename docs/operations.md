@@ -71,17 +71,37 @@ Run a baseline scenario by name from `tests/reliability/scenarios/`:
 mycel-lab run scenario one-node-graph-smoke --confirm-destructive
 ```
 
-The [native process driver](design/native-process-environment-driver.md) is
-**planning-only**. Preview the native topology without an installed daemon:
+The [native process driver](design/native-process-environment-driver.md) runs
+single-voter graph workloads with a local `myceld` on Linux or macOS. Preview
+the native topology without an installed daemon:
 
 ```sh
 mycel-lab run scenario one-node-graph-smoke --environment-driver process --dry-run
 ```
 
-Inspect `environment/process-plan.json` in the run artifacts. The effective
-runtime is still `dry-run`: no daemon starts, and no ports are allocated. A
-native plan rejects container-only events, partial Raft placement, and release
-bundle or image overrides. Compose and k3d remain the live execution backends.
+Inspect `environment/process-plan.json`. Dry runs do not start a daemon or
+allocate ports. Live native runs currently support one Raft voter and no
+lifecycle events; multi-node and lifecycle scenarios are planning-only. Use a
+trusted host build of `myceld` (v0.26.1 is the initial compatibility reference):
+
+```sh
+mycel-lab run scenario one-node-graph-smoke --environment-driver process \
+  --environment-option binary=/absolute/path/to/myceld --confirm-destructive
+```
+
+Lab stages the executable in a private run directory. It uses loopback ports
+and per-run TLS and credentials, and does not read daemon credentials or
+settings from your environment. If startup or the scenario fails,
+`--keep-environment-on-failure` retains private daemon data on disk, not a
+running daemon. The local command prints the retained data path; do not share
+that directory. `environment/process-terminal.json` and
+`environment/process-cleanup.json` record readiness, shutdown, and cleanup
+without raw daemon logs or private paths. A forced reap does not turn a failed
+graceful shutdown into a pass.
+
+Native runs are local diagnostics, not release qualification. Use Compose and
+k3d for deployment and release validation. The native driver rejects image
+and release bundle overrides.
 
 Semantic scenarios may set `providerProfileRef`. Override only the provider selection with a name or path:
 

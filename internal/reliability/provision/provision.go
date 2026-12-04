@@ -2,6 +2,7 @@ package provision
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 	mycel "github.com/myceldb/mycel-go-sdk"
 	adminv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/admin/v1"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -82,8 +84,19 @@ type ActorAssignment struct {
 	SpaceID       string    `json:"spaceId,omitempty"`
 	DomainID      string    `json:"domainId,omitempty"`
 	DaemonAddr    string    `json:"daemonAddr,omitempty"`
+	TLSCAFile     string    `json:"-"`
 	TargetGroup   string    `json:"targetGroup,omitempty"`
 	TargetActorID string    `json:"targetActorId,omitempty"`
+}
+
+// ApplyTLS pins the native assignment's transport and disables ambient proxies.
+// Existing deployment assignments continue using their SDK defaults.
+func (a ActorAssignment) ApplyTLS(cfg *mycel.Config) []grpc.DialOption {
+	if a.TLSCAFile == "" {
+		return nil
+	}
+	cfg.TLS, cfg.TLSCAFile = true, a.TLSCAFile
+	return []grpc.DialOption{grpc.WithNoProxy()}
 }
 
 type CleanupStatus struct {
@@ -213,6 +226,8 @@ type Options struct {
 	DaemonAddrs            []string
 	AdminUsername          string
 	AdminPassword          string
+	AdminClient            *mycel.AdminClient // borrowed, for one verified endpoint only
+	TLSCAFile              string             // private transport for native scenario assignments
 	DryRun                 bool
 	ProviderLookupEnv      func(string) (string, bool)
 	ProviderSecretObserver func(string)
@@ -269,6 +284,21 @@ func PlanScenario(scenario spec.ResolvedScenario, opts Options) (ScenarioResourc
 				resources.Principals = append(resources.Principals, Principal{ActorID: actorID, GroupName: group.Name, Username: username, Password: password, Role: "reader"})
 				resources.Assignments = append(resources.Assignments, ActorAssignment{ActorID: actorID, GroupName: group.Name, Index: i, BehaviorType: behaviorType, Username: username, Password: password, SpaceID: target.SpaceID, DomainID: target.DomainID, DaemonAddr: addr, TargetGroup: target.GroupName, TargetActorID: target.ActorID})
 			}
+		}
+	}
+	if opts.TLSCAFile != "" {
+		passwords := make(map[string]string, len(resources.Principals))
+		for i := range resources.Principals {
+			p := &resources.Principals[i]
+			p.Password = rand.Text()
+			passwords[p.ActorID] = p.Password
+			if opts.ProviderSecretObserver != nil {
+				opts.ProviderSecretObserver(p.Password)
+			}
+		}
+		for i := range resources.Assignments {
+			a := &resources.Assignments[i]
+			a.Password, a.TLSCAFile = passwords[a.ActorID], opts.TLSCAFile
 		}
 	}
 	if scenario.Semantic != nil {
@@ -424,11 +454,11 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 	if addr == "" {
 		return fmt.Errorf("daemon address is required for provisioning")
 	}
-	admin, err := dialAdminWithRetry(ctx, addr, opts)
+	admin, closeAdmin, err := openScenarioAdmin(ctx, addr, opts)
 	if err != nil {
 		return fmt.Errorf("dial admin %s: %w", addr, err)
 	}
-	defer admin.Close()
+	defer closeAdmin()
 	principalByActor := map[string]Principal{}
 	for i := range resources.Principals {
 		p := &resources.Principals[i]
@@ -543,6 +573,9 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 		}
 		sessionAdmin := admin
 		if a.DaemonAddr != "" && a.DaemonAddr != addr {
+			if opts.AdminClient != nil {
+				return fmt.Errorf("borrowed admin client cannot provision a different endpoint")
+			}
 			var err error
 			sessionAdmin, err = dialAdminWithRetry(ctx, a.DaemonAddr, opts)
 			if err != nil {
@@ -591,13 +624,13 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 		resources.Cleanup.ErrorCategories = []string{"daemon_address_missing"}
 		return fmt.Errorf("daemon address is required for cleanup")
 	}
-	admin, err := dialAdminWithRetry(ctx, addr, opts)
+	admin, closeAdmin, err := openScenarioAdmin(ctx, addr, opts)
 	if err != nil {
 		resources.Cleanup.Errors = append(resources.Cleanup.Errors, err.Error())
 		resources.Cleanup.ErrorCategories = []string{"daemon_connect_failed"}
 		return err
 	}
-	defer admin.Close()
+	defer closeAdmin()
 	procedureRound := nextProcedureInferenceCleanupRound(resources.ProcedureInference)
 	procedurePass := 0
 	errs := cleanupAcrossSpaceBarrier(
@@ -657,6 +690,23 @@ func cleanupAcrossSpaceBarrier(cleanupSemantic, deleteSpaces func() []string) []
 	_ = cleanupSemantic()
 	failures := deleteSpaces()
 	return append(failures, cleanupSemantic()...)
+}
+
+func openScenarioAdmin(ctx context.Context, addr string, opts Options) (*mycel.AdminClient, func(), error) {
+	if opts.AdminClient != nil {
+		if len(opts.DaemonAddrs) != 1 || addr != opts.DaemonAddrs[0] {
+			return nil, nil, fmt.Errorf("borrowed admin client requires its exact single endpoint")
+		}
+		return opts.AdminClient, func() {}, nil
+	}
+	if opts.TLSCAFile != "" {
+		return nil, nil, fmt.Errorf("native provisioning requires a verified admin client")
+	}
+	admin, err := dialAdminWithRetry(ctx, addr, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return admin, func() { _ = admin.Close() }, nil
 }
 
 func dialAdminWithRetry(ctx context.Context, addr string, opts Options) (*mycel.AdminClient, error) {

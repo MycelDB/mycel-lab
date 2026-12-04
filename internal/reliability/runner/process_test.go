@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/catalog"
 	"github.com/MycelDB/mycel-lab/internal/reliability/env"
+	"github.com/MycelDB/mycel-lab/internal/reliability/env/processowner"
 	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 )
@@ -134,7 +136,7 @@ func TestProcessPlanRejectsUnsupportedIntentBeforeDriverUse(t *testing.T) {
 	}
 }
 
-func TestLiveProcessScenarioCannotReachDriverPreflight(t *testing.T) {
+func TestLiveProcessScenarioRejectsUnconfirmedRunAndCleansFailedStaging(t *testing.T) {
 	scenario := resolveProcessSmoke(t, "one-node-graph-smoke")
 	scenario.Environment = spec.EnvironmentSpec{Driver: "process", Options: map[string]any{"binary": "/nonexistent/myceld"}}
 	driver := &recordingDriver{}
@@ -145,9 +147,37 @@ func TestLiveProcessScenarioCannotReachDriverPreflight(t *testing.T) {
 	}
 	opts.ConfirmDestructive = true
 	opts.ArtifactRoot = t.TempDir()
-	_, err = RunScenario(context.Background(), scenario, opts)
-	if err == nil || (!strings.Contains(err.Error(), env.ErrProcessRuntimeUnavailable.Error()) && !strings.Contains(err.Error(), "unsupported platform")) || len(driver.order) != 0 {
-		t.Fatalf("live execution refusal or lack of driver use not established: err=%v, order=%v", err, driver.order)
+	result, err := RunScenario(context.Background(), scenario, opts)
+	if err != nil && strings.Contains(err.Error(), "unsupported platform") {
+		return
+	}
+	if err == nil || !strings.Contains(err.Error(), "regular executable") || len(driver.order) != 0 {
+		t.Fatalf("staging refusal or lack of injected driver use not established: err=%v, order=%v", err, driver.order)
+	}
+	var cleanup struct{ PortsReleased, ScratchAbsent, VerifiedAbsent bool }
+	readProcessJSON(t, result.ArtifactRoot, "environment/process-cleanup.json", &cleanup)
+	if !cleanup.PortsReleased || !cleanup.ScratchAbsent || !cleanup.VerifiedAbsent {
+		t.Fatalf("staging failure lacked verified cleanup: %+v", cleanup)
+	}
+}
+
+func TestLiveProcessRejectsLifecycleAndMultinodeBeforeAllocation(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"one-node-graph-smoke", "lifecycle events are planning-only"},
+		{"three-node-graph-smoke", "one Raft voter"},
+	} {
+		scenario := resolveProcessSmoke(t, tc.name)
+		scenario.Environment = spec.EnvironmentSpec{Driver: "process", Options: map[string]any{"binary": "/nonexistent/myceld"}}
+		if scenario.Cluster.Nodes == 1 {
+			processTestEvent("process-stop", map[string]any{"ordinal": 0})(&scenario, nil)
+		}
+		result, err := RunScenario(context.Background(), scenario, Options{ConfirmDestructive: true, ArtifactRoot: t.TempDir()})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: err=%v want %s", tc.name, err, tc.want)
+		}
+		if _, err := os.Stat(filepath.Join(result.ArtifactRoot, "environment/process-cleanup.json")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: native allocation occurred: %v", tc.name, err)
+		}
 	}
 }
 
@@ -177,6 +207,51 @@ func TestProcessSuitePrechecksLaterNativeCaseBeforeAnyRun(t *testing.T) {
 	})
 	if !errors.Is(err, env.ErrUnsupportedCapability) || !strings.Contains(err.Error(), "later") || len(driver.order) != 0 || len(out.Results) != 0 {
 		t.Fatalf("suite did not reject before running first case: err=%v, order=%v, runs=%d", err, driver.order, len(out.Results))
+	}
+}
+
+func TestLiveProcessGraphSmoke(t *testing.T) {
+	binary := os.Getenv("MYCEL_LAB_TEST_PROCESS_BINARY")
+	if binary == "" {
+		t.Skip("set MYCEL_LAB_TEST_PROCESS_BINARY to an absolute path to a compatible myceld")
+	}
+	ambient := filepath.Join(t.TempDir(), "must-not-be-created")
+	t.Setenv("MYCELD_DATA_DIR", ambient)
+	t.Setenv("MYCELD_BOOTSTRAP_ADMIN_PASSWORD", "not-the-native-password")
+	t.Setenv("MYCELD_GRPC_ADDR", "host-that-must-not-be-used.invalid:9091")
+	scenario := resolveProcessSmoke(t, "one-node-graph-smoke")
+	scenario.Environment = spec.EnvironmentSpec{Driver: "process", Options: map[string]any{"binary": binary}}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	result, err := RunScenario(ctx, scenario, Options{ConfirmDestructive: true, ArtifactRoot: t.TempDir()})
+	if err != nil || result.Status != RunPassed {
+		t.Fatalf("status=%s err=%v", result.Status, err)
+	}
+	var report struct {
+		AssertionsOK, OK         bool
+		AcknowledgedTransactions int
+		UnresolvedGraphCommits   *int
+	}
+	readProcessJSON(t, result.ArtifactRoot, "oracle/final-report.json", &report)
+	if !report.AssertionsOK || !report.OK || report.AcknowledgedTransactions <= 0 || report.UnresolvedGraphCommits == nil || *report.UnresolvedGraphCommits != 0 {
+		t.Fatalf("missing passing live workload evidence: %+v", report)
+	}
+	var cluster struct{ OK, Skipped bool }
+	readProcessJSON(t, result.ArtifactRoot, "oracle/cluster-report.json", &cluster)
+	if !cluster.OK || cluster.Skipped {
+		t.Fatalf("cluster assertion did not pass live: %+v", cluster)
+	}
+	var cleanup struct {
+		Child                                        processowner.Cleanup
+		PortsReleased, ScratchAbsent, VerifiedAbsent bool
+	}
+	readProcessJSON(t, result.ArtifactRoot, "environment/process-cleanup.json", &cleanup)
+	graceful := cleanup.Child.Graceful
+	if !cleanup.PortsReleased || !cleanup.ScratchAbsent || !cleanup.VerifiedAbsent || graceful == nil || graceful.Error != "" || graceful.Signal != processowner.Term || graceful.Final.Exit == nil || graceful.Final.Exit.Code != 0 || cleanup.Child.Forced != nil || !cleanup.Child.Final.StreamsClosed {
+		t.Fatal("native smoke lacks verified graceful shutdown and disposal")
+	}
+	if _, err := os.Lstat(ambient); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("native smoke created files in the ambient daemon data directory")
 	}
 }
 

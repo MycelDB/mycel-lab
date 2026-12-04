@@ -1,7 +1,7 @@
 package env
 
 import (
-	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -24,8 +24,9 @@ func TestProcessEnvironmentValidation(t *testing.T) {
 		{"implicit-capability", "linux", true, nil, []string{"node-exec", "image-upgrade"}, "unsupported environment capability"},
 		{"unsupported-platform", "windows", false, map[string]any{"binary": "/nonexistent/daemon"}, nil, "unsupported platform"},
 		{"missing-live-binary", "linux", false, nil, nil, "requires --environment-option binary="},
-		{"linux-live-disabled", "linux", false, map[string]any{"binary": "/nonexistent/daemon"}, nil, ErrProcessRuntimeUnavailable.Error()},
-		{"macos-live-disabled", "darwin", false, map[string]any{"binary": "/nonexistent/daemon"}, nil, ErrProcessRuntimeUnavailable.Error()},
+		{"linux-live", "linux", false, map[string]any{"binary": "/nonexistent/daemon"}, nil, ""},
+		{"macos-live", "darwin", false, map[string]any{"binary": "/nonexistent/daemon"}, nil, ""},
+		{"live-lifecycle-unsupported", "linux", false, map[string]any{"binary": "/nonexistent/daemon"}, []string{"node-restart"}, "unsupported environment capability"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requirements := spec.CapabilityRequirements{Required: tc.caps}
@@ -37,14 +38,20 @@ func TestProcessEnvironmentValidation(t *testing.T) {
 	}
 }
 
-func TestSelectProcessNeverReturnsLiveDriver(t *testing.T) {
+func TestSelectProcessSeparatesPlanAndLiveCapabilities(t *testing.T) {
 	specification := spec.EnvironmentSpec{Driver: "process", Options: map[string]any{"binary": "/nonexistent/daemon"}}
 	driver, selected, err := SelectDriver(specification, DriverSelectionOptions{DryRun: true})
 	if err != nil || driver.Name() != "dry-run" || selected.Driver != "dry-run" || driver.Capabilities().Has("process-stop") {
 		t.Fatalf("unexpected selection: driver=%T selected=%s err=%v", driver, selected.Driver, err)
 	}
-	driver, _, err = SelectDriver(specification, DriverSelectionOptions{ConfirmDestructive: true})
-	if driver != nil || err == nil || (!errors.Is(err, ErrProcessRuntimeUnavailable) && !strings.Contains(err.Error(), "unsupported platform")) {
-		t.Fatalf("selected a live driver: %T, %v", driver, err)
+	driver, selected, err = SelectDriver(specification, DriverSelectionOptions{ConfirmDestructive: true})
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		if err == nil || !strings.Contains(err.Error(), "unsupported platform") {
+			t.Fatalf("invalid live platform: %T, %v", driver, err)
+		}
+		return
+	}
+	if _, ok := driver.(*ProcessDriver); err != nil || !ok || len(selected.Options) != 0 || driver.Capabilities().Has("process-stop") {
+		t.Fatalf("unexpected live selection or capability: %T, %v", driver, err)
 	}
 }

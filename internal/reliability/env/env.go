@@ -92,6 +92,7 @@ type Environment struct {
 	// Set by the cluster release gate from its verified bundle, never from
 	// driver metadata or an independent scenario option.
 	BoundDaemonImage *releasebundle.ImageIdentity `json:"-"`
+	processOwner     *ProcessDriver
 }
 
 type Node struct {
@@ -283,7 +284,6 @@ func SelectDriver(environment spec.EnvironmentSpec, opts DriverSelectionOptions)
 		if err := validateProcessEnvironment(environment, opts.DryRun, runtime.GOOS); err != nil {
 			return nil, effective, err
 		}
-		// The process backend has plan validation only until it can own and reap children.
 	}
 	if opts.DryRun {
 		effective.Driver = "dry-run"
@@ -299,6 +299,10 @@ func SelectDriver(environment spec.EnvironmentSpec, opts DriverSelectionOptions)
 		driver = K3DDriver{Confirmed: opts.ConfirmDestructive, Runner: opts.Runner, WaitTimeout: opts.WaitTimeout}
 	case "compose":
 		driver = ComposeDriver{Confirmed: opts.ConfirmDestructive, Runner: opts.Runner, WaitTimeout: opts.WaitTimeout}
+	case spec.ProcessEnvironmentDriver:
+		parsed, _ := parseProcessOptions(environment.Options) // already validated above
+		driver = &ProcessDriver{confirmed: opts.ConfirmDestructive, binary: parsed.binary}
+		effective.Options = nil // retain binary path only on the owner, not in reports
 	default:
 		return nil, effective, fmt.Errorf("unsupported environment driver %q", effective.Driver)
 	}

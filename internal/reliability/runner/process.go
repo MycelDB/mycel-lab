@@ -13,8 +13,7 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 )
 
-// processPlan is the safe evidence projection of the requested backend. The
-// actual driver for this tranche is dry-run; no executable path is exported.
+// processPlan records requested topology without exporting the binary path.
 type processPlan struct {
 	RequestedDriver string `json:"requestedDriver"`
 	Nodes           int    `json:"nodes"`
@@ -25,7 +24,7 @@ type processPlan struct {
 
 func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*processPlan, error) {
 	if opts.EnvironmentDriver != nil && opts.EnvironmentDriver.Name() == spec.ProcessEnvironmentDriver {
-		return nil, env.ErrProcessRuntimeUnavailable
+		return nil, errors.New("injecting a native process driver is not supported")
 	}
 	if scenario.Environment.Driver != spec.ProcessEnvironmentDriver {
 		for _, phase := range scenario.Phases {
@@ -112,6 +111,17 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 		}
 	}
 	if !opts.DryRun {
+		if opts.ConsoleEndpoints || opts.ConsolePortBase != 0 {
+			return nil, errors.New("process does not expose Console endpoints or accept port overrides")
+		}
+		if err := env.ValidateLiveProcessTopology(cluster); err != nil {
+			return nil, err
+		}
+		for _, phase := range scenario.Phases {
+			if len(phase.Events) > 0 {
+				return nil, fmt.Errorf("process live phase %q: %w: lifecycle events are planning-only", phase.Name, env.ErrUnsupportedCapability)
+			}
+		}
 		if err := env.RequireDestructiveConfirmation(env.Options{ConfirmDestructive: opts.ConfirmDestructive}); err != nil {
 			return nil, err
 		}

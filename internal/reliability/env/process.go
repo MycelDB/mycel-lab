@@ -9,8 +9,6 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 )
 
-var ErrProcessRuntimeUnavailable = errors.New("live process execution is not available yet; use --dry-run")
-
 type processOptions struct {
 	binary string
 }
@@ -58,5 +56,8 @@ func validateProcessEnvironment(environment spec.EnvironmentSpec, dryRun bool, g
 	if options.binary == "" {
 		return errors.New("process: live execution requires --environment-option binary=/absolute/path/to/myceld")
 	}
-	return ErrProcessRuntimeUnavailable
+	if missing := liveProcessCapabilities().Missing(environment.Capabilities.Required); len(missing) > 0 {
+		return fmt.Errorf("process live: %w: %s", ErrUnsupportedCapability, strings.Join(missing, ", "))
+	}
+	return nil
 }
