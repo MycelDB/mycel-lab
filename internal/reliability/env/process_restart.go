@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/env/processowner"
@@ -21,6 +22,7 @@ type processRestartEvidence struct {
 	Stop          *processowner.Action `json:"gracefulStop,omitempty"`
 	After         *processState        `json:"after,omitempty"`
 	CommitFence   map[string]uint64    `json:"commitFence,omitempty"`
+	Follower      *processFollowerRole `json:"observedFollower,omitempty"`
 	Elapsed       time.Duration        `json:"elapsedNanos"`
 	OK            bool                 `json:"ok"`
 	Error         string               `json:"error,omitempty"`
@@ -40,15 +42,19 @@ func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, nod
 		return errors.New("process restart requires a ready owned allocation")
 	}
 	n := d.nodes[0]
-	if n.restartUsed || n.evidence.Generation != 1 || n.admin == nil {
-		return errors.New("process restart requires the ready first generation and is allowed once")
-	}
 	if (node.Name == "" && node.Ordinal != 0) || (node.Name != "" && (node.Name != n.evidence.Node || (node.Ordinal != 0 && node.Ordinal != -1))) {
 		return errors.New("process restart must target myceld-0 by name or ordinal")
 	}
-	n.restartUsed = true
+	return d.restartLocked(ctx, n, nil, nil, nil, start)
+}
+
+func (d *ProcessDriver) restartLocked(ctx context.Context, n *processNode, role *processFollowerRole, fence map[string]uint64, check ProcessFollowerRead, start func(context.Context, processowner.Config) (*processowner.Child, error)) (err error) {
+	if d.restartUsed || n.evidence.Generation != 1 || n.admin == nil {
+		return errors.New("process restart requires the ready first generation and is allowed once")
+	}
+	d.restartUsed = true
 	started := time.Now()
-	evidence := processRestartEvidence{SchemaVersion: "reliability.mycel.io/process-restart/v1alpha1", Before: n.snapshotState()}
+	evidence := processRestartEvidence{SchemaVersion: "reliability.mycel.io/process-restart/v1alpha1", Before: n.snapshotState(), Follower: role}
 	defer func() {
 		evidence.Elapsed = time.Since(started)
 		if n.evidence.Generation == 2 {
@@ -66,12 +72,20 @@ func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, nod
 	if err != nil {
 		return err
 	}
-	evidence.CommitFence = make(map[string]uint64, len(groups.GetGroups()))
-	for _, group := range groups.GetGroups() {
-		if group.GetCommitIndex() == 0 {
-			return errors.New("process restart cannot establish a nonzero commit fence")
+	if fence == nil {
+		fence = make(map[string]uint64, len(groups.GetGroups()))
+	}
+	if err := recordProcessCommitFence(fence, groups); err != nil {
+		return err
+	}
+	evidence.CommitFence = fence
+	if role != nil {
+		if err := role.confirm(n, groups); err != nil {
+			return err // never reselect after observing an ambiguous role
 		}
-		evidence.CommitFence[group.GetGroupId()] = group.GetCommitIndex()
+	}
+	if err := d.running(); err != nil {
+		return err
 	}
 	n.evidence.Stage = "restart-stop"
 	stop, err := n.child.Stop(ctx)
@@ -79,8 +93,14 @@ func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, nod
 	if err != nil {
 		return fmt.Errorf("process restart did not verify graceful stop: %w", err)
 	}
+	if check != nil {
+		if err := d.sampleSurvivingReads(ctx, n, check); err != nil {
+			return err
+		}
+	}
 	n.evidence.Stage = "restart-revalidate"
-	if !n.ownsRoot() || !sameProcessDirectory(n.dataDir(), n.dataID) || !sameProcessDirectory(n.runtimeDir(), n.runtimeID) {
+	if !sameProcessDirectory(d.root, d.rootID) || !sameProcessDirectory(filepath.Dir(n.launchConfig.Path), d.sharedRuntimeID) ||
+		!n.ownsRoot() || !sameProcessDirectory(n.dataDir(), n.dataID) || !sameProcessDirectory(n.runtimeDir(), n.runtimeID) {
 		return errors.New("process restart refused changed run directories")
 	}
 	if err := verifyStagedProcessBinary(ctx, n.launchConfig.Path, n.evidence.Binary.SHA256); err != nil {
@@ -111,7 +131,42 @@ func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, nod
 	n.evidence.Generation, n.evidence.Stage = 2, "listener-identity"
 	n.evidence.LiveElapsed, n.evidence.ReadyElapsed, n.evidence.RaftGroups = 0, 0, 0
 	n.evidence.Authenticated, n.evidence.ClusterHash, n.evidence.NodeHash = false, "", ""
-	return d.waitReady(ctx, evidence.CommitFence)
+	if err := d.waitReady(ctx, n, evidence.CommitFence); err != nil {
+		return err
+	}
+	if check != nil {
+		return check(ctx, n.readEndpoint(), 0)
+	}
+	return nil
+}
+
+func recordProcessCommitFence(fence map[string]uint64, groups *adminv1.ListRaftGroupsResponse) error {
+	for _, group := range groups.GetGroups() {
+		if group.GetCommitIndex() == 0 {
+			return errors.New("process restart cannot establish a nonzero commit fence")
+		}
+		id := group.GetGroupId()
+		fence[id] = max(fence[id], group.GetCommitIndex())
+	}
+	return nil
+}
+
+func (n *processNode) waitProcessFence(ctx context.Context, groups *adminv1.ListRaftGroupsResponse, fence map[string]uint64) (map[string]uint64, error) {
+	for {
+		applied, err := checkProcessFence(groups, fence)
+		if err == nil {
+			return applied, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(err, ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
+		groups, err = n.readProcessGroups(ctx) // validates exact group inventory on each poll
+		if err != nil {
+			return nil, err
+		}
+	}
 }
 
 func verifyStagedProcessBinary(ctx context.Context, path, want string) error {

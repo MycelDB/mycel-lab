@@ -21,6 +21,7 @@ type DriverRuntime struct {
 	Scenario                      spec.ResolvedScenario
 	Resources                     *provision.ScenarioResources
 	EndpointRecovery              env.EndpointRecovery
+	ProcessFollowerRead           env.ProcessFollowerRead // set only for the native restart oracle
 	endpointProbe                 func(context.Context, *provision.ScenarioResources, string) (endpointProbeObservation, error)
 	userBackups                   map[string]UserBackupOperationResult
 	systemBackups                 map[string]SystemBackupOperationResult
@@ -206,7 +207,16 @@ func (r *DriverRuntime) applyEvent(ctx context.Context, event spec.EventSpec) (m
 	case spec.SemanticScalingEvent:
 		report, err := r.executeSemanticScaling(ctx, event.Target)
 		return map[string]any{"semanticSearchScaling": report}, err
-	case "pod-stop", "pod-restart", "pod-delete", "node-stop", "node-restart":
+	case "node-restart":
+		if group := ProcessFollowerGroup(event.Target); group != "" {
+			driver, ok := r.Driver.(*env.ProcessDriver)
+			if !ok {
+				return nil, fmt.Errorf("%w: follower restart requires the native process driver", env.ErrUnsupportedCapability)
+			}
+			return nil, driver.RestartFollower(ctx, r.Environment, group, r.ProcessFollowerRead)
+		}
+		return r.restartNodeAndRecoverEndpoint(ctx, event.Target)
+	case "pod-stop", "pod-restart", "pod-delete", "node-stop":
 		return r.restartNodeAndRecoverEndpoint(ctx, event.Target)
 	case "rolling-restart":
 		return r.rollingRestartAndRecoverEndpoints(ctx)

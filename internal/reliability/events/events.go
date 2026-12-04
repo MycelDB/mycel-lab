@@ -133,6 +133,9 @@ func validateEvent(event spec.EventSpec) error {
 			return fmt.Errorf("%s requires target.pod", event.Type)
 		}
 	case "node-stop", "node-restart":
+		if event.Type == "node-restart" && ProcessFollowerGroup(event.Target) != "" {
+			return nil // the native planner and driver validate the exact group and role
+		}
 		if PodName(event.Target) == "" && nodeTargetName(event.Target) == "" && nodeTargetOrdinal(event.Target) < 0 && len(nodeTargetOrdinalSequence(event.Target)) == 0 {
 			return fmt.Errorf("%s requires target.node, target.service, target.pod, target.ordinal, or target.ordinalSequence", event.Type)
 		}

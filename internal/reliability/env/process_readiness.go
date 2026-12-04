@@ -29,23 +29,29 @@ func (d *ProcessDriver) WaitReady(ctx context.Context, handle Environment) error
 	if handle.processOwner != d || d.closing || len(d.nodes) != d.raft.NodeCount || len(d.nodes) == 0 {
 		return errors.New("process readiness requires the owned allocation")
 	}
-	return d.waitReady(ctx, nil)
+	return d.waitReady(ctx, nil, nil)
 }
 
 // waitReady uses one budget for the cohort. No admin session (including one
 // borrowed for actor provisioning) is exposed until every voter is verified.
-func (d *ProcessDriver) waitReady(ctx context.Context, fence map[string]uint64) error {
+func (d *ProcessDriver) waitReady(ctx context.Context, recovering *processNode, fence map[string]uint64) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	transport := &http.Transport{DisableKeepAlives: true, MaxResponseHeaderBytes: 8 << 10}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: 500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, n := range d.nodes {
+		if recovering != nil && n != recovering {
+			continue
+		}
 		if err := n.waitListener(ctx, client, d.running); err != nil {
 			return fmt.Errorf("%s: %w", n.evidence.Node, err)
 		}
 	}
 	for _, n := range d.nodes {
+		if recovering != nil && n != recovering {
+			continue
+		}
 		if err := n.waitApplication(ctx, client, d.running); err != nil {
 			return fmt.Errorf("%s: %w", n.evidence.Node, err)
 		}
@@ -61,11 +67,13 @@ func (d *ProcessDriver) waitReady(ctx context.Context, fence map[string]uint64) 
 		if err != nil {
 			return fmt.Errorf("%s: %w", n.evidence.Node, err)
 		}
-		applied, err := checkProcessFence(groups, fence)
-		if err != nil {
-			return err
+		if n == recovering {
+			applied, err := n.waitProcessFence(ctx, groups, fence)
+			if err != nil {
+				return err
+			}
+			n.evidence.AppliedFence = applied
 		}
-		n.evidence.AppliedFence = applied
 		n.evidence.RaftGroups = len(groups.GetGroups())
 	}
 	for i, view := range views {
@@ -87,8 +95,10 @@ func (d *ProcessDriver) waitReady(ctx context.Context, fence map[string]uint64) 
 		n.clusterID, n.nodeID, n.nodeKey = view.clusterID, view.nodeID, view.nodeKey
 		n.evidence.ClusterHash, n.evidence.NodeHash = processIDHash(n.clusterID), processIDHash(n.nodeID)
 		n.evidence.Authenticated = true
-		n.evidence.ReadyElapsed = time.Since(n.child.Snapshot().StartedAt)
-		n.evidence.Stage = "ready"
+		if recovering == nil || n == recovering {
+			n.evidence.ReadyElapsed = time.Since(n.child.Snapshot().StartedAt)
+			n.evidence.Stage = "ready"
+		}
 	}
 	return nil
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/actors"
 	"github.com/MycelDB/mycel-lab/internal/reliability/artifacts"
+	"github.com/MycelDB/mycel-lab/internal/reliability/env"
 	"github.com/MycelDB/mycel-lab/internal/reliability/oracle"
 	"github.com/MycelDB/mycel-lab/internal/reliability/provision"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
@@ -37,13 +38,14 @@ type processRestartGraphReport struct {
 	UnresolvedGraphCommits    int                   `json:"unresolvedGraphCommits"`
 	Before                    *processGraphSnapshot `json:"before,omitempty"`
 	After                     *processGraphSnapshot `json:"after,omitempty"`
+	ReadbackNode              string                `json:"readbackNode,omitempty"`
 	OK                        bool                  `json:"ok"`
 }
 
 // The scheduler has stopped and joined before this check. No new writes are
 // allowed. Verify the actual acknowledged records both sides of the owned stop,
 // and pin the generated edge IDs too, without exporting any record or payload.
-func runProcessRestartOracle(ctx context.Context, sink *artifacts.Sink, scenario spec.ResolvedScenario, resources provision.ScenarioResources, recorder *runRecorder, restart func() error) (err error) {
+func runProcessRestartOracle(ctx context.Context, sink *artifacts.Sink, scenario spec.ResolvedScenario, resources provision.ScenarioResources, recorder *runRecorder, restart func(env.ProcessFollowerRead) error) (err error) {
 	recorder.mu.Lock()
 	acknowledged := append([]oracle.Transaction(nil), recorder.acknowledged...)
 	unresolved := recorder.unresolvedGraphCommits
@@ -69,21 +71,40 @@ func runProcessRestartOracle(ctx context.Context, sink *artifacts.Sink, scenario
 	if err != nil {
 		return err
 	}
-	before, err := readProcessGraph(ctx, assignment, expected, payloadBytes)
+	voters := uint64(scenario.Cluster.Nodes)
+	before, err := readProcessGraph(ctx, assignment, expected, payloadBytes, voters, 0)
 	if err != nil {
 		return fmt.Errorf("process restart baseline: %w", err)
 	}
 	report.Before, report.Stage = &before, "restart"
-	if err := restart(); err != nil {
+	check := func(ctx context.Context, endpoint env.ProcessRestartEndpoint, stoppedRaftID uint64) error {
+		routed := assignment
+		routed.DaemonAddr, routed.TLSCAFile = endpoint.Addr, endpoint.TLSCAFile
+		if stoppedRaftID == 0 {
+			report.Stage = "readback"
+		}
+		after, err := readProcessGraph(ctx, routed, expected, payloadBytes, voters, stoppedRaftID)
+		if err != nil {
+			return fmt.Errorf("process restart graph read: %w", err)
+		}
+		if stoppedRaftID == 0 {
+			report.After, report.ReadbackNode = &after, endpoint.Node
+			return nil
+		}
+		if after != before {
+			return errors.New("process survivor read did not match the acknowledged baseline")
+		}
+		return nil
+	}
+	if err := restart(check); err != nil {
 		return err
 	}
-	report.Stage = "readback"
-	after, err := readProcessGraph(ctx, assignment, expected, payloadBytes)
-	if err != nil {
-		return fmt.Errorf("process restart readback: %w", err)
+	if voters == 1 {
+		if err := check(ctx, env.ProcessRestartEndpoint{Node: "myceld-0", Addr: assignment.DaemonAddr, TLSCAFile: assignment.TLSCAFile}, 0); err != nil {
+			return err
+		}
 	}
-	report.After = &after
-	if after != before {
+	if report.After == nil || *report.After != before {
 		return errors.New("process restart graph record digest differs from the pre-stop snapshot")
 	}
 	report.VerifiedAfterRestart, report.OK, report.Stage = len(acknowledged), true, "verified"
@@ -160,7 +181,7 @@ func processGraphDigest(record proto.Message) ([32]byte, error) {
 	return sha256.Sum256(bytes), nil
 }
 
-func readProcessGraph(ctx context.Context, assignment provision.ActorAssignment, expected processExpectedGraph, payloadBytes int) (processGraphSnapshot, error) {
+func readProcessGraph(ctx context.Context, assignment provision.ActorAssignment, expected processExpectedGraph, payloadBytes int, voters, stoppedRaftID uint64) (processGraphSnapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	cfg := mycel.Config{Addr: assignment.DaemonAddr, AccessToken: assignment.AccessToken, RefreshToken: assignment.RefreshToken,
@@ -184,10 +205,10 @@ func readProcessGraph(ctx context.Context, assignment provision.ActorAssignment,
 	// Keep each page below the gRPC receive limit even at the largest actor
 	// payload size; no unbounded stream or token polling.
 	pageSize := int32(min(32, (2<<20)/max(1024, payloadBytes+1024)))
-	return checkProcessGraphPages(client.AuthContext(ctx), client.Graph, tx, assignment.DomainID, pageSize, expected)
+	return checkProcessGraphPages(client.AuthContext(ctx), client.Graph, tx, assignment.DomainID, pageSize, expected, voters, stoppedRaftID)
 }
 
-func checkProcessGraphPages(ctx context.Context, graph clientv1.GraphServiceClient, tx, domain string, pageSize int32, expected processExpectedGraph) (processGraphSnapshot, error) {
+func checkProcessGraphPages(ctx context.Context, graph clientv1.GraphServiceClient, tx, domain string, pageSize int32, expected processExpectedGraph, voters, stoppedRaftID uint64) (processGraphSnapshot, error) {
 	var result processGraphSnapshot
 	seenNodes, seenEdges := map[string]bool{}, map[string]bool{}
 	seenKinds := map[[32]byte]int{}
@@ -198,7 +219,7 @@ func checkProcessGraphPages(ctx context.Context, graph clientv1.GraphServiceClie
 		if err != nil {
 			return result, fmt.Errorf("list graph nodes (%s)", status.Code(err))
 		}
-		if !processStrongRead(out.GetReadMetadata()) {
+		if !processStrongRead(out.GetReadMetadata(), voters, stoppedRaftID) {
 			return result, errors.New("node inventory lacks a strong Raft read receipt")
 		}
 		for _, node := range out.GetNodes() {
@@ -228,7 +249,7 @@ func checkProcessGraphPages(ctx context.Context, graph clientv1.GraphServiceClie
 		if err != nil {
 			return result, fmt.Errorf("list graph edges (%s)", status.Code(err))
 		}
-		if !processStrongRead(out.GetReadMetadata()) {
+		if !processStrongRead(out.GetReadMetadata(), voters, stoppedRaftID) {
 			return result, errors.New("edge inventory lacks a strong Raft read receipt")
 		}
 		for _, edge := range out.GetEdges() {
@@ -276,6 +297,8 @@ func processPageProgress(token, next string, items, observed, expected int) erro
 	return nil
 }
 
-func processStrongRead(m *clientv1.ReadMetadata) bool {
-	return m.GetConsistency() == "strong" && !m.GetStale() && m.GetLeaderNodeId() == 1 && m.GetRaftGroupId() != "" && m.GetReadIndex() > 0 && m.GetAppliedIndex() >= m.GetReadIndex()
+func processStrongRead(m *clientv1.ReadMetadata, voters, stoppedRaftID uint64) bool {
+	leader := m.GetLeaderNodeId()
+	return m.GetConsistency() == "strong" && !m.GetStale() && leader > 0 && leader <= voters && leader != stoppedRaftID &&
+		m.GetRaftGroupId() != "" && m.GetReadIndex() > 0 && m.GetAppliedIndex() >= m.GetReadIndex()
 }

@@ -30,7 +30,7 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 	if scenario.Environment.Driver != spec.ProcessEnvironmentDriver {
 		for _, phase := range scenario.Phases {
 			for _, event := range phase.Events {
-				if spec.IsProcessLifecycleEvent(event.Type) {
+				if spec.IsProcessLifecycleEvent(event.Type) || (event.Type == "node-restart" && events.ProcessFollowerGroup(event.Target) != "") {
 					return nil, fmt.Errorf("phase %q: event %q requires environment driver process", phase.Name, event.Type)
 				}
 			}
@@ -141,19 +141,19 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 	}, nil
 }
 
-// The first live restart is a quiesced durability check, not an outage load
-// test. Prevent post-restart writes from replacing a missing pre-stop record.
+// Native restart checks quiesce writers so later updates cannot hide a missing
+// pre-stop record. Three-voter restart separately samples survivor reads.
 func validateLiveProcessRestart(scenario spec.ResolvedScenario, opts Options) (string, error) {
 	for i, phase := range scenario.Phases {
 		if len(phase.Events) == 0 {
 			continue
 		}
-		if scenario.Cluster.Nodes != 1 {
-			return "", fmt.Errorf("process live phase %q: %w: multi-voter lifecycle is planning-only", phase.Name, env.ErrUnsupportedCapability)
-		}
 		for _, event := range phase.Events {
 			if event.Type != "node-restart" {
 				return "", fmt.Errorf("process live phase %q: %w: other lifecycle events are planning-only", phase.Name, env.ErrUnsupportedCapability)
+			}
+			if scenario.Cluster.Nodes == 3 && events.ProcessFollowerGroup(event.Target) == "" {
+				return "", fmt.Errorf("process live phase %q: %w: three-voter restart requires an observed follower and explicit groupId", phase.Name, env.ErrUnsupportedCapability)
 			}
 		}
 		event := phase.Events[0]

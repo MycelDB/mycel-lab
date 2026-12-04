@@ -25,17 +25,19 @@ type ProcessDriver struct {
 	confirmed bool
 	binary    string
 
-	mu         sync.Mutex
-	root       string
-	rootID     os.FileInfo
-	nodes      []*processNode
-	raft       spec.RaftSpec
-	artifacts  *artifacts.Sink
-	addSecrets func(...string)
-	closing    bool
-	finished   bool
-	retained   bool
-	cleanupErr error
+	mu              sync.Mutex
+	root            string
+	rootID          os.FileInfo
+	sharedRuntimeID os.FileInfo
+	restartUsed     bool
+	nodes           []*processNode
+	raft            spec.RaftSpec
+	artifacts       *artifacts.Sink
+	addSecrets      func(...string)
+	closing         bool
+	finished        bool
+	retained        bool
+	cleanupErr      error
 }
 
 type processNode struct {
@@ -54,7 +56,6 @@ type processNode struct {
 	clusterID    string
 	nodeID       string
 	nodeKey      string
-	restartUsed  bool
 	evidence     processState
 }
 
@@ -118,7 +119,7 @@ func (d *ProcessDriver) Capabilities() CapabilitySet {
 
 func liveProcessCapabilities(voters int) CapabilitySet {
 	caps := NewCapabilitySet(CapabilityArtifacts, CapabilityPerNodeEndpoints)
-	if voters <= 1 { // Selection does not know the topology yet; plan validation does.
+	if voters <= 1 || voters == 3 { // Live target restrictions are checked in the plan and again at restart.
 		caps[CapabilityNodeRestart] = struct{}{}
 	}
 	return caps
@@ -213,6 +214,10 @@ func (d *ProcessDriver) create(ctx context.Context, scenario spec.ResolvedScenar
 			return handle, errors.New("create shared process runtime directory")
 		}
 	}
+	d.sharedRuntimeID, err = os.Lstat(sharedRuntime)
+	if err != nil || !sameProcessDirectory(sharedRuntime, d.sharedRuntimeID) {
+		return handle, errors.New("shared process runtime ownership is not verified")
+	}
 	for _, n := range d.nodes {
 		n.evidence.Stage = "stage-binary"
 	}
@@ -291,9 +296,7 @@ func (n *processNode) start(ctx context.Context, staged, peerAddrs, peerCA, peer
 		return errors.New("release process reservation sockets for launch")
 	}
 	cfg := processowner.Config{Path: staged, Dir: runtimeDir, Env: variables}
-	if raft.NodeCount == 1 {
-		n.launchConfig = cfg // only the singleton may be restarted
-	}
+	n.launchConfig = cfg // restart never reuses bootstrap credentials
 	cfg.Env = append(append([]string(nil), variables...), "MYCELD_BOOTSTRAP_ADMIN_USERNAME=admin", "MYCELD_BOOTSTRAP_ADMIN_PASSWORD="+n.password)
 	n.child, err = launch(ctx, cfg)
 	if err != nil {

@@ -44,7 +44,7 @@ func validateProcessNodeTarget(event spec.EventSpec, cluster spec.ClusterSpec) e
 		}
 	}
 	if role, ok := target["role"]; ok {
-		if event.Type == "process-start" || event.Type == "process-resume" || event.Type == "node-restart" {
+		if event.Type == "process-start" || event.Type == "process-resume" {
 			return fmt.Errorf("%s requires a stable node name or ordinal", event.Type)
 		}
 		if len(target) != 2 {
@@ -52,6 +52,9 @@ func validateProcessNodeTarget(event spec.EventSpec, cluster spec.ClusterSpec) e
 		}
 		if role != "leader" && role != "follower" {
 			return errors.New("target.role must be leader or follower")
+		}
+		if event.Type == "node-restart" && (role != "follower" || cluster.Nodes != 3) {
+			return errors.New("a role-selected process node-restart requires an observed follower in a three-voter cluster")
 		}
 		group, _ := target["groupId"].(string)
 		if group != "system" {
@@ -79,6 +82,16 @@ func validateProcessNodeTarget(event spec.EventSpec, cluster spec.ClusterSpec) e
 		}
 	}
 	return errors.New("target must select exactly one configured node by name or ordinal, or one Raft role and groupId")
+}
+
+// ProcessFollowerGroup recognizes the native-only node-restart selector. The
+// process planner validates the group against the actual topology.
+func ProcessFollowerGroup(target map[string]any) string {
+	if target["role"] != "follower" || len(target) != 2 {
+		return ""
+	}
+	group, _ := target["groupId"].(string)
+	return group
 }
 
 func validateProcessRecoveryTarget(target map[string]any, cluster spec.ClusterSpec) error {

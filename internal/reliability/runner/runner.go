@@ -930,7 +930,17 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		if err := recorder.budgetError(); err != nil {
 			return err
 		}
-		return runProcessRestartOracle(ctx, sink, scenario, resources, recorder, execute)
+		return runProcessRestartOracle(ctx, sink, scenario, resources, recorder, func(read env.ProcessFollowerRead) error {
+			if scenario.Cluster.Nodes == 3 {
+				runtime, ok := eventRuntime.(*events.DriverRuntime)
+				if !ok {
+					return errors.New("process follower restart requires the driver event runtime")
+				}
+				runtime.ProcessFollowerRead = read
+				defer func() { runtime.ProcessFollowerRead = nil }()
+			}
+			return execute()
+		})
 	}
 
 	for i := range result.Phases {

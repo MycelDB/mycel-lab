@@ -167,7 +167,7 @@ func TestLiveProcessRejectsUnsupportedTopologyAndLifecycleBeforeAllocation(t *te
 		voters            int
 	}{
 		{"one-node-graph-smoke", "process-stop", "lifecycle events are planning-only", 1},
-		{"three-node-graph-smoke", "node-restart", "multi-voter lifecycle is planning-only", 3},
+		{"three-node-graph-smoke", "node-restart", "requires an observed follower and explicit groupId", 3},
 		{"three-node-graph-smoke", "", "one or three full-placement Raft voters", 5},
 	} {
 		scenario := resolveProcessSmoke(t, tc.name)
@@ -352,11 +352,23 @@ func TestLiveProcessRestartPreflight(t *testing.T) {
 }
 
 func TestLiveProcessGraphRestart(t *testing.T) {
-	binary := os.Getenv("MYCEL_LAB_TEST_PROCESS_BINARY")
-	if binary == "" {
-		t.Skip("set MYCEL_LAB_TEST_PROCESS_BINARY to an absolute path to a compatible myceld")
+	for _, tc := range []struct{ scenario, binaryEnv string }{
+		{"one-node-graph-restart", "MYCEL_LAB_TEST_PROCESS_BINARY"},
+		{"three-node-graph-follower-restart", "MYCEL_LAB_TEST_PROCESS_PEER_TLS_BINARY"},
+	} {
+		t.Run(tc.scenario, func(t *testing.T) {
+			binary := os.Getenv(tc.binaryEnv)
+			if binary == "" {
+				t.Skipf("set %s to an absolute path to a compatible myceld", tc.binaryEnv)
+			}
+			verifyLiveProcessGraphRestart(t, tc.scenario, binary)
+		})
 	}
-	scenario := resolveProcessSmoke(t, "one-node-graph-restart")
+}
+
+func verifyLiveProcessGraphRestart(t *testing.T, name, binary string) {
+	t.Helper()
+	scenario := resolveProcessSmoke(t, name)
 	scenario.Environment.Options = map[string]any{"binary": binary}
 	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
 	defer cancel()
@@ -370,19 +382,59 @@ func TestLiveProcessGraphRestart(t *testing.T) {
 		t.Fatalf("missing nonvacuous graph restart proof: %+v", oracleReport)
 	}
 	type generation struct {
+		Node                      string
 		Generation                int
 		ClusterIDHash, NodeIDHash string
 		AppliedFence              map[string]uint64
+		Child                     processowner.Snapshot
 	}
 	var restart struct {
-		Before, After generation
-		GracefulStop  processowner.Action
-		CommitFence   map[string]uint64
-		OK            bool
+		Before, After    generation
+		GracefulStop     processowner.Action
+		CommitFence      map[string]uint64
+		OK               bool
+		ObservedFollower *struct {
+			GroupID                        string
+			RaftNodeID, LeaderNodeID, Term uint64
+			Generation                     int
+			RecheckedAt                    time.Time
+		}
 	}
 	readProcessJSON(t, result.ArtifactRoot, "environment/process-restart.json", &restart)
 	if !restart.OK || restart.Before.Generation != 1 || restart.After.Generation != 2 || restart.Before.ClusterIDHash == "" || restart.Before.ClusterIDHash != restart.After.ClusterIDHash || restart.Before.NodeIDHash == "" || restart.Before.NodeIDHash != restart.After.NodeIDHash || restart.GracefulStop.Final.State != processowner.Reaped || restart.GracefulStop.Final.Exit == nil || restart.GracefulStop.Final.Exit.Code != 0 || !restart.GracefulStop.Final.StreamsClosed {
 		t.Fatalf("missing identity continuity or graceful generation transition: %+v", restart)
+	}
+	if oracleReport.ReadbackNode != restart.Before.Node || restart.After.Node != restart.Before.Node || !restart.After.Child.StartedAt.After(restart.GracefulStop.CompletedAt) {
+		t.Fatal("readback was not through the same voter after confirmed reap")
+	}
+	if scenario.Cluster.Nodes == 3 {
+		role := restart.ObservedFollower
+		if role == nil || role.GroupID != "system" || role.Term == 0 || role.Generation != 1 || role.RaftNodeID == 0 || role.RaftNodeID > 3 ||
+			role.LeaderNodeID == 0 || role.LeaderNodeID > 3 || role.RaftNodeID == role.LeaderNodeID || role.RecheckedAt.IsZero() || role.RecheckedAt.After(restart.GracefulStop.RequestedAt) {
+			t.Fatal("restart lacked a rechecked follower observation")
+		}
+		var availability struct {
+			StoppedNode          string
+			StoppedGeneration    int
+			GraphWritesExercised *bool
+			Samples              []struct {
+				Node                  string
+				StartedAt, FinishedAt time.Time
+				StrongReadOK          bool
+				Failure               string
+			}
+		}
+		readProcessJSON(t, result.ArtifactRoot, "environment/process-restart-availability.json", &availability)
+		if availability.StoppedNode != restart.Before.Node || availability.StoppedGeneration != 1 || availability.GraphWritesExercised == nil || *availability.GraphWritesExercised || len(availability.Samples) != 2 {
+			t.Fatal("restart lacked a separate survivor read report")
+		}
+		seen := map[string]bool{restart.Before.Node: true}
+		for _, sample := range availability.Samples {
+			if sample.Node == "" || seen[sample.Node] || sample.StartedAt.Before(restart.GracefulStop.CompletedAt) || sample.FinishedAt.After(restart.After.Child.StartedAt) || sample.StrongReadOK != (sample.Failure == "") {
+				t.Fatal("survivor sample was not observed while only the two original peers were running")
+			}
+			seen[sample.Node] = true
+		}
 	}
 	if len(restart.CommitFence) != scenario.Cluster.Raft.PartitionCount+1 || len(restart.After.AppliedFence) != len(restart.CommitFence) {
 		t.Fatal("incomplete Raft fence evidence")

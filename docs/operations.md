@@ -109,12 +109,15 @@ that directory. `environment/process-terminal.json` and
 without raw daemon logs or private paths. A forced reap does not turn a failed
 graceful shutdown into a pass.
 
-For a graceful restart, run `one-node-graph-restart` with the same binary and
-confirmation flags. It stops the writer before restart, proves the original
-node and Raft commit fences recovered, and compares strong reads of the exact
-acknowledged records before and after. One terminal `node-restart` is supported;
-all multi-voter lifecycle events, other lifecycle events, and five-voter live
-execution remain unsupported.
+For a graceful restart, run `one-node-graph-restart` or
+`three-node-graph-follower-restart` with the same binary and confirmation flags.
+Both quiesce the writer, verify the original node reapplies its Raft commit
+fences, and compare the exact acknowledged graph before and after. The
+three-voter case selects one observed follower of the system group and records
+bounded strong-read samples through the surviving voters while it is stopped.
+The availability report is separate from durability and does not exercise
+writes during the restart. Other lifecycle actions, including leader and
+rolling restarts, and five-voter live execution remain unsupported.
 
 Native runs are local diagnostics, not release qualification. Use Compose and
 k3d for deployment and release validation. The native driver rejects image

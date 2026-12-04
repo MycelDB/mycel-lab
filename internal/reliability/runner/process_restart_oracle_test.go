@@ -11,6 +11,17 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
+func TestProcessStrongReadRejectsStoppedOrUnknownLeader(t *testing.T) {
+	m := &clientv1.ReadMetadata{Consistency: "strong", LeaderNodeId: 3, RaftGroupId: "space-partition-0", ReadIndex: 10, AppliedIndex: 10}
+	if !processStrongRead(m, 3, 1) || processStrongRead(m, 3, 3) || processStrongRead(m, 1, 0) {
+		t.Fatal("strong read must name an in-topology leader other than the stopped voter")
+	}
+	m.AppliedIndex--
+	if processStrongRead(m, 3, 1) {
+		t.Fatal("strong read with an unapplied index passed")
+	}
+}
+
 func TestProcessRestartGraphRejectsEqualCountSubstitutions(t *testing.T) {
 	const actor = "graph-writers-0"
 	props := map[string]any{"transactionSeq": 1}
@@ -42,7 +53,7 @@ func TestProcessRestartGraphRejectsEqualCountSubstitutions(t *testing.T) {
 		}
 	}
 	check := func(g *processGraphInventory) (processGraphSnapshot, error) {
-		return checkProcessGraphPages(context.Background(), g, "tx", "domain", 32, expected)
+		return checkProcessGraphPages(context.Background(), g, "tx", "domain", 32, expected, 1, 0)
 	}
 	before, err := check(fixture())
 	if err != nil || before.Nodes != 2 || before.Edges != 1 || before.SHA256 == "" {
