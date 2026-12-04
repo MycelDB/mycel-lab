@@ -250,6 +250,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	var boundDaemonImage *releasebundle.ImageIdentity
 	if opts.ReleaseBundle != nil {
+		if scenario.Environment.Driver == spec.ProcessEnvironmentDriver {
+			return finalize(parentCtx, opts.Store, sink, result, RunFailed, errors.New("process is not supported for release bundles"))
+		}
 		if err := rejectIndependentReleaseOverrides(opts); err != nil {
 			return finalize(parentCtx, opts.Store, sink, result, RunFailed, err)
 		}
@@ -407,6 +410,10 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if opts.EnvironmentOverride != nil {
 		scenario.Environment = mergeEnvironmentOverride(scenario.Environment, *opts.EnvironmentOverride)
 	}
+	nativePlan, err := validateProcessPlan(scenario, opts)
+	if err != nil {
+		return finish(RunFailed, err)
+	}
 	if err := validateComposeRaftTopology(scenario, opts.ScenarioSourcePath); err != nil {
 		return finish(RunFailed, err)
 	}
@@ -425,7 +432,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	driver := opts.EnvironmentDriver
 	effectiveEnvironment := scenario.Environment
-	if driver == nil {
+	if driver == nil || nativePlan != nil {
 		var selectErr error
 		driver, effectiveEnvironment, selectErr = env.SelectDriver(scenario.Environment, env.DriverSelectionOptions{DryRun: opts.DryRun, ConfirmDestructive: opts.ConfirmDestructive})
 		if selectErr != nil {
@@ -438,12 +445,19 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return finish(RunFailed, errors.New("cluster release gate requires a Compose or k3d driver for runtime daemon provenance"))
 	}
 	applyComposeImageOverride(&effectiveEnvironment, imageOverride)
+	if nativePlan != nil {
+		// Neither planning nor live native evidence contains fixture secrets,
+		// an executable path, or an image identity.
+		effectiveEnvironment.Options = nil
+		scenario.Cluster.Env = nil
+		scenario.Cluster.Image = ""
+	}
 	scenario.Environment = effectiveEnvironment
 	buildIdentity := currentHarnessBuildIdentity()
 	if opts.harnessBuildIdentityOverride != nil {
 		buildIdentity = *opts.harnessBuildIdentityOverride
 	}
-	if err := writeInitialArtifacts(sink, scenario, buildIdentity); err != nil {
+	if err := writeInitialArtifacts(sink, scenario, buildIdentity, nativePlan); err != nil {
 		return finish(RunFailed, err)
 	}
 	if !opts.DryRun && requiresImmutableBuildProvenance(scenario) && !validHarnessBuildIdentity(buildIdentity) {
@@ -472,6 +486,8 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			return finish(RunFailed, err)
 		}
 	}
+	ctx, releaseRun := bindProcessRun(ctx, driver, sink, redactor.AddSecrets)
+	defer releaseRun()
 	if err := driver.Preflight(ctx, effectiveEnvironment); err != nil {
 		return finish(RunFailed, err)
 	}
@@ -508,11 +524,24 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	scenarioCleanupCompleted := false
 	scenarioCleanupInFlight := false
 	var endpointAddrs []string
+	var endpointProvision provision.Options
+	provisionOpts := func(dry bool) provision.Options {
+		out := endpointProvision
+		out.RunID, out.DaemonAddrs, out.DryRun = runID, endpointAddrs, dry
+		return out
+	}
+	diskRetainer, supportsDiskRetention := driver.(env.EnvironmentDiskRetainer)
+	dispose := func(operationCtx context.Context, retain bool) error {
+		if supportsDiskRetention {
+			return diskRetainer.Dispose(operationCtx, environment, retain)
+		}
+		return driver.Delete(operationCtx, environment)
+	}
 	defer func() {
-		if cleanupEnvironment && !retainEnvironmentOnFailure {
+		if cleanupEnvironment && (!retainEnvironmentOnFailure || supportsDiskRetention) {
 			deleteCtx, cancel := context.WithTimeout(context.Background(), finalizationBounds.EnvironmentDelete)
 			_, _ = runOperationBounded(deleteCtx, func(operationCtx context.Context) error {
-				return driver.Delete(operationCtx, environment)
+				return dispose(operationCtx, retainEnvironmentOnFailure)
 			})
 			cancel()
 		}
@@ -529,7 +558,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			"driverDeleteCompleted":    false,
 			"completed":                false,
 		}
-		if retentionRequested {
+		if retentionRequested && !supportsDiskRetention {
 			cleanupEnvironment = false
 			evidence["retained"] = true
 			if resourcesPlanned {
@@ -541,7 +570,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			return writeErr
 		}
 		errorCategories := []string{}
-		if resourcesPlanned && !scenarioCleanupCompleted {
+		if resourcesPlanned && !scenarioCleanupCompleted && !retentionRequested {
 			evidence["scenarioCleanupAttempted"] = true
 			if scenarioCleanupInFlight {
 				errorCategories = append(errorCategories, "scenario_cleanup_in_flight")
@@ -550,7 +579,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 				cleanupDryRun := opts.DryRun || environment.Driver == "dry-run" || len(endpointAddrs) == 0
 				cleanupResources := provision.CloneScenarioResources(resources)
 				attempts, inFlight, cleanupErr := runBoundedCleanupAttempts(3, finalizationBounds.ScenarioCleanup, func(cleanupCtx context.Context) error {
-					return cleanupScenario(cleanupCtx, &cleanupResources, provision.Options{RunID: runID, DaemonAddrs: endpointAddrs, DryRun: cleanupDryRun})
+					return cleanupScenario(cleanupCtx, &cleanupResources, provisionOpts(cleanupDryRun))
 				})
 				evidence["scenarioCleanupAttempts"] = attempts
 				scenarioCleanupInFlight = inFlight
@@ -569,11 +598,15 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			_, _ = sink.WriteJSON("environment/scenario-resources.json", resources)
 		}
 		deleteCompleted := false
-		for attempt := 1; attempt <= 3; attempt++ {
+		maxDeleteAttempts := 3
+		if supportsDiskRetention {
+			maxDeleteAttempts = 1 // preserve the graceful/forced result of the only owned shutdown
+		}
+		for attempt := 1; attempt <= maxDeleteAttempts; attempt++ {
 			evidence["driverDeleteAttempts"] = attempt
 			deleteCtx, deleteCancel := context.WithTimeout(context.Background(), finalizationBounds.EnvironmentDelete)
 			completed, deleteErr := runOperationBounded(deleteCtx, func(operationCtx context.Context) error {
-				return driver.Delete(operationCtx, environment)
+				return dispose(operationCtx, retentionRequested)
 			})
 			deleteCancel()
 			if !completed {
@@ -613,6 +646,12 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			errorCategories = append(errorCategories, "environment_absence_check_unsupported")
 		}
 		evidence["absenceCheck"] = verification
+		if supportsDiskRetention && retentionRequested && verification.Completed {
+			evidence["retained"] = true
+			if opts.ProgressWriter != nil {
+				fmt.Fprintf(opts.ProgressWriter, "Private process data retained locally at %s\n", diskRetainer.RetainedDataDir())
+			}
+		}
 		verificationComplete := verification.Supported && verification.Completed
 		if opts.DryRun && !verification.Supported {
 			verificationComplete = true
@@ -672,7 +711,16 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
-	if err := env.WriteEnvironmentArtifacts(sink, environment, driver, nodes, driverEndpoints); err != nil {
+	endpointProvision, err = processProvisioning(driver, environment, redactor.AddSecrets)
+	if err != nil {
+		return failAfterEnvironmentCreate(RunFailed, err)
+	}
+	privateEndpoints := endpointProvision.VerifiedEndpoints != nil
+	artifactEndpoints := driverEndpoints
+	if privateEndpoints {
+		artifactEndpoints = nil
+	}
+	if err := env.WriteEnvironmentArtifacts(sink, environment, driver, nodes, artifactEndpoints); err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
 	if err := driver.CaptureState(ctx, environment, sink); err != nil {
@@ -681,7 +729,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	endpoints := consoleEndpointsFromDriver(driverEndpoints)
 	endpointAddrs = endpointAddresses(endpoints)
-	resources, err = provision.PlanScenario(scenario, provision.Options{RunID: runID, DaemonAddrs: endpointAddrs, DryRun: opts.DryRun})
+	resources, err = provision.PlanScenario(scenario, provisionOpts(opts.DryRun))
 	if err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
@@ -695,7 +743,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	portForwardStopAttempted := false
 	portForwardStopped := false
 	needsProvisioningEndpoint := portForwardEnvironment && len(endpointAddrs) > 0
-	if (opts.ConsoleEndpoints || needsActorEndpoints || needsProvisioningEndpoint) && !opts.DryRun {
+	if !privateEndpoints && (opts.ConsoleEndpoints || needsActorEndpoints || needsProvisioningEndpoint) && !opts.DryRun {
 		if _, err := sink.WriteJSON("environment/console-endpoints.json", endpoints); err != nil {
 			return failAfterEnvironmentCreate(RunFailed, err)
 		}
@@ -729,10 +777,13 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if err != nil {
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
-	provisionErr := provisionScenario(provisionCtx, &resources, provision.Options{RunID: runID, DaemonAddrs: endpointAddrs, DryRun: provisionDryRun, ProviderSecretObserver: func(secret string) { redactor.AddSecrets(secret) }, PersistResources: func(snapshot provision.ScenarioResources) error {
+	setupOpts := provisionOpts(provisionDryRun)
+	setupOpts.ProviderSecretObserver = func(secret string) { redactor.AddSecrets(secret) }
+	setupOpts.PersistResources = func(snapshot provision.ScenarioResources) error {
 		_, err := sink.WriteJSON("environment/scenario-resources.json", snapshot)
 		return err
-	}})
+	}
+	provisionErr := provisionScenario(provisionCtx, &resources, setupOpts)
 	provisionErr = errors.Join(provisionErr, releaseProvision())
 	if provisionErr != nil {
 		return failAfterEnvironmentCreate(RunFailed, provisionErr)
@@ -852,6 +903,22 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		captureRunFailureEvidence()
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
+	stopActors := func() error {
+		actorStopRun, err := runFinalizationStage("actor-stop", finalizationBounds.ActorStop, scheduler.Stop)
+		schedulerStopAttempted = actorStopRun.Launched
+		if actorStopRun.Launched {
+			schedulerStopped = actorStopRun.Completed && err == nil
+		} else {
+			stopActorsForFailure()
+		}
+		return err
+	}
+	executePhaseEvents := func(phase spec.PhaseSpec) error {
+		if nativePlan != nil && nativePlan.RestartPhase == phase.Name {
+			return runProcessRestartPhase(ctx, sink, scenario, phase, resources, recorder, eventRuntime, stopActors)
+		}
+		return eventRuntime.ExecutePhaseEvents(ctx, phase, opts.DryRun, recorder)
+	}
 
 	for i := range result.Phases {
 		select {
@@ -873,15 +940,17 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		phaseSpec := scenario.Phases[i]
 		phaseOracleStart := recorder.oracleSnapshot()
 		_ = appendEvent(ctx, opts.Store, sink, runID, artifacts.EventNow("phase-started", phaseSpec.Name, "", map[string]any{"dryRun": opts.DryRun}))
-		if err := eventRuntime.ExecutePhaseEvents(ctx, phaseSpec, opts.DryRun, recorder); err != nil {
+		if err := executePhaseEvents(phaseSpec); err != nil {
 			_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
 			captureRunFailureEvidence()
 			return failAfterEnvironmentCreate(RunFailed, err)
 		}
-		if err := scheduler.ApplyPhase(ctx, phaseSpec); err != nil {
-			_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
-			captureRunFailureEvidence()
-			return failAfterEnvironmentCreate(RunFailed, err)
+		if !schedulerStopped {
+			if err := scheduler.ApplyPhase(ctx, phaseSpec); err != nil {
+				_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
+				captureRunFailureEvidence()
+				return failAfterEnvironmentCreate(RunFailed, err)
+			}
 		}
 		if budgetErr := recorder.budgetError(); budgetErr != nil {
 			_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
@@ -920,10 +989,12 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			captureRunFailureEvidence()
 			return failAfterEnvironmentCreate(RunFailed, progressErr)
 		}
-		if err := scheduler.RestoreBaseRates(ctx); err != nil {
-			_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
-			captureRunFailureEvidence()
-			return failAfterEnvironmentCreate(RunFailed, err)
+		if !schedulerStopped {
+			if err := scheduler.RestoreBaseRates(ctx); err != nil {
+				_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
+				captureRunFailureEvidence()
+				return failAfterEnvironmentCreate(RunFailed, err)
+			}
 		}
 		if err := Transition(&result.Phases[i], PhasePassed, time.Now().UTC()); err != nil {
 			captureRunFailureEvidence()
@@ -931,17 +1002,13 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		}
 		_ = appendEvent(ctx, opts.Store, sink, runID, artifacts.EventNow("phase-passed", phaseSpec.Name, "", nil))
 	}
-	actorStopRun, err := runFinalizationStage("actor-stop", finalizationBounds.ActorStop, scheduler.Stop)
-	schedulerStopAttempted = actorStopRun.Launched
-	if actorStopRun.Launched {
-		schedulerStopped = actorStopRun.Completed
-		recorder.Disable()
-	} else {
-		stopActorsForFailure()
+	if !schedulerStopped {
+		if err := stopActors(); err != nil {
+			recorder.Disable()
+			return failAfterEnvironmentCreate(RunFailed, err)
+		}
 	}
-	if err != nil {
-		return failAfterEnvironmentCreate(RunFailed, err)
-	}
+	recorder.Disable()
 	if budgetErr := recorder.budgetError(); budgetErr != nil {
 		return failAfterEnvironmentCreate(RunFailed, budgetErr)
 	}
@@ -983,7 +1050,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	cleanupResources := provision.CloneScenarioResources(resources)
 	cleanupRun, stageErr := runFinalizationStage("scenario-cleanup", finalizationBounds.ScenarioCleanup, func(stageCtx context.Context) error {
-		return cleanupScenario(stageCtx, &cleanupResources, provision.Options{RunID: runID, DaemonAddrs: endpointAddrs, DryRun: provisionDryRun})
+		return cleanupScenario(stageCtx, &cleanupResources, provisionOpts(provisionDryRun))
 	})
 	scenarioCleanupAttempted = cleanupRun.Launched
 	if cleanupRun.Completed {
@@ -1081,8 +1148,9 @@ func mergeEnvironmentOverride(base spec.EnvironmentSpec, override spec.Environme
 		out.KeepOnFailure = true
 	}
 	if len(override.Options) > 0 {
-		if out.Options == nil {
-			out.Options = map[string]any{}
+		out.Options = make(map[string]any, len(base.Options)+len(override.Options))
+		for key, value := range base.Options {
+			out.Options[key] = value
 		}
 		for key, value := range override.Options {
 			out.Options[key] = value
@@ -1246,6 +1314,9 @@ func RunSuiteFile(ctx context.Context, path string, opts Options) (SuiteResult, 
 		} else if opts.EnvironmentOverride != nil {
 			candidate.Environment = mergeEnvironmentOverride(candidate.Environment, *opts.EnvironmentOverride)
 		}
+		if _, err := validateProcessPlan(candidate, opts); err != nil {
+			return out, fmt.Errorf("suite scenario %q: %w", candidate.Metadata.Name, err)
+		}
 		if err := validateComposeRaftTopology(candidate, resolved.path); err != nil {
 			return out, err
 		}
@@ -1348,7 +1419,7 @@ func resolvedScenarioSHA256(scenario spec.ResolvedScenario) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func writeInitialArtifacts(sink *artifacts.Sink, scenario spec.ResolvedScenario, buildIdentity harnessBuildIdentity) error {
+func writeInitialArtifacts(sink *artifacts.Sink, scenario spec.ResolvedScenario, buildIdentity harnessBuildIdentity, nativePlan *processPlan) error {
 	if _, err := sink.WriteJSON("harness-build.json", buildIdentity); err != nil {
 		return err
 	}
@@ -1367,12 +1438,18 @@ func writeInitialArtifacts(sink *artifacts.Sink, scenario spec.ResolvedScenario,
 			return err
 		}
 	}
-	manifests, err := deploy.RenderKubernetesManifests(scenario)
-	if err != nil {
-		return err
-	}
-	if _, err := sink.WriteText("manifests/myceld.yaml", manifests.YAML); err != nil {
-		return err
+	if nativePlan != nil {
+		if _, err := sink.WriteJSON("environment/process-plan.json", nativePlan); err != nil {
+			return err
+		}
+	} else {
+		manifests, err := deploy.RenderKubernetesManifests(scenario)
+		if err != nil {
+			return err
+		}
+		if _, err := sink.WriteText("manifests/myceld.yaml", manifests.YAML); err != nil {
+			return err
+		}
 	}
 	_, err = sink.AppendJSONL("events.jsonl", artifacts.EventNow("run-created", "", "", map[string]any{"scenario": scenario.Metadata.Name}))
 	return err
@@ -1741,7 +1818,8 @@ func readFinalGraphCountsWithEdgeLimit(ctx context.Context, assignment provision
 		cfg.RefreshToken = assignment.RefreshToken
 		cfg.AccessTokenExpireTime = assignment.TokenExpires
 	}
-	client, err := mycel.Dial(ctx, cfg)
+	dialOpts := assignment.ApplyTLS(&cfg)
+	client, err := mycel.Dial(ctx, cfg, dialOpts...)
 	if err != nil {
 		return graphCounts{}, err
 	}

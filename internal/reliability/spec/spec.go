@@ -509,7 +509,7 @@ func (s Scenario) Validate() error {
 	if err := validateEnvironmentSpec(s.Environment); err != nil {
 		return err
 	}
-	if len(s.ActorGroups) == 0 {
+	if len(s.ActorGroups) == 0 && s.Environment.Driver != ProcessEnvironmentDriver {
 		return errors.New("actorGroups must not be empty")
 	}
 	seenActors := map[string]bool{}
@@ -616,7 +616,7 @@ func (s Scenario) Validate() error {
 
 func validateEnvironmentSpec(environment EnvironmentSpec) error {
 	switch environment.Driver {
-	case "", "dry-run", "k3d", "compose":
+	case "", "dry-run", "k3d", "compose", ProcessEnvironmentDriver:
 	default:
 		return fmt.Errorf("environment.driver %q is not supported", environment.Driver)
 	}
@@ -629,6 +629,9 @@ func validateEnvironmentSpec(environment EnvironmentSpec) error {
 }
 
 func isSupportedEventType(eventType string) bool {
+	if IsProcessLifecycleEvent(eventType) {
+		return true
+	}
 	switch eventType {
 	case "graph-usage-check", SemanticScalingEvent:
 		return true
