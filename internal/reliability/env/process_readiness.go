@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,7 +25,15 @@ import (
 func (d *ProcessDriver) WaitReady(ctx context.Context, handle Environment) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if handle.processOwner != d || d.closing || d.child == nil || d.evidence.Stage != "listener-identity" {
+	if handle.processOwner != d || d.closing {
+		return errors.New("process readiness requires the owned allocation")
+	}
+	return d.waitReady(ctx, nil)
+}
+
+// waitReady observes the current generation under the allocation lock.
+func (d *ProcessDriver) waitReady(ctx context.Context, fence map[string]uint64) error {
+	if d.child == nil || d.evidence.Stage != "listener-identity" {
 		return errors.New("process readiness requires a fresh owned launch")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -47,29 +56,34 @@ func (d *ProcessDriver) WaitReady(ctx context.Context, handle Environment) error
 	if err := d.waitProbe(ctx, client, "ready"); err != nil {
 		return fmt.Errorf("process application readiness: %w", err)
 	}
-	d.evidence.Stage = "authenticate"
-	loginCtx, cancelLogin := context.WithTimeout(ctx, 3*time.Second)
-	admin, err := mycel.DialAdmin(loginCtx, mycel.Config{Addr: d.port.addr, Username: "admin", Password: d.password,
-		TLS: true, TLSCAFile: d.caFile(), ClientName: "mycel-lab-process"}, grpc.WithNoProxy())
-	cancelLogin()
-	if err != nil {
-		return fmt.Errorf("process pinned TLS/login failed (%s)", status.Code(err))
+	if d.admin == nil {
+		d.evidence.Stage = "authenticate"
+		loginCtx, cancelLogin := context.WithTimeout(ctx, 3*time.Second)
+		admin, err := mycel.DialAdmin(loginCtx, mycel.Config{Addr: d.port.addr, Username: "admin", Password: d.password,
+			TLS: true, TLSCAFile: d.caFile(), ClientName: "mycel-lab-process"}, grpc.WithNoProxy())
+		cancelLogin()
+		if err != nil {
+			return fmt.Errorf("process pinned TLS/login failed (%s)", status.Code(err))
+		}
+		d.admin = admin
+		d.password = ""
 	}
-	d.admin = admin
-	d.evidence.Authenticated = true
 	d.evidence.Stage = "cluster-verify"
-	if _, err := d.observeCluster(ctx); err != nil {
-		return err
-	}
-	rpcCtx, cancelRPC := admin.AuthCallContext(ctx)
-	groups, err := adminv1.NewAdminClusterServiceClient(admin.Conn).ListRaftGroups(rpcCtx, &adminv1.ListRaftGroupsRequest{})
-	cancelRPC()
+	observation, err := d.observeCluster(ctx)
 	if err != nil {
-		return fmt.Errorf("process read Raft groups failed (%s)", status.Code(err))
-	}
-	if err := checkProcessGroups(groups, d.partitionCount); err != nil {
 		return err
 	}
+	d.evidence.Authenticated = true
+	d.evidence.ClusterHash, d.evidence.NodeHash = observation.ClusterID, observation.NodeID
+	groups, err := d.readProcessGroups(ctx)
+	if err != nil {
+		return err
+	}
+	applied, err := checkProcessFence(groups, fence)
+	if err != nil {
+		return err
+	}
+	d.evidence.AppliedFence = applied
 	d.evidence.RaftGroups = len(groups.GetGroups())
 	if err := d.running(); err != nil {
 		return err
@@ -146,6 +160,16 @@ func (d *ProcessDriver) running() error {
 	return nil
 }
 
+func (d *ProcessDriver) readProcessGroups(ctx context.Context) (*adminv1.ListRaftGroupsResponse, error) {
+	callCtx, cancel := context.WithTimeout(d.admin.AuthContext(ctx), 3*time.Second)
+	defer cancel()
+	out, err := adminv1.NewAdminClusterServiceClient(d.admin.Conn).ListRaftGroups(callCtx, &adminv1.ListRaftGroupsRequest{}, grpc.WaitForReady(true))
+	if err != nil {
+		return nil, fmt.Errorf("process read Raft groups failed (%s)", status.Code(err))
+	}
+	return out, checkProcessGroups(out, d.partitionCount)
+}
+
 func checkProcessGroups(out *adminv1.ListRaftGroupsResponse, partitions int) error {
 	seen := make(map[uint32]bool, partitions)
 	system := false
@@ -162,7 +186,7 @@ func checkProcessGroups(out *adminv1.ListRaftGroupsResponse, partitions int) err
 			system = true
 		case adminv1.RaftGroupKind_RAFT_GROUP_KIND_PARTITION:
 			id := group.GetPartitionId()
-			if uint64(id) >= uint64(partitions) || seen[id] {
+			if uint64(id) >= uint64(partitions) || seen[id] || group.GetGroupId() != "space-partition-"+strconv.FormatUint(uint64(id), 10) {
 				return errors.New("unexpected process partition group")
 			}
 			seen[id] = true
@@ -211,7 +235,7 @@ func (d *ProcessDriver) observeCluster(ctx context.Context) (ProcessClusterObser
 	}
 	client := adminv1.NewAdminClusterServiceClient(d.admin.Conn)
 	rpcCtx, cancel := d.admin.AuthCallContext(ctx)
-	out, err := client.GetClusterStatus(rpcCtx, &adminv1.GetClusterStatusRequest{})
+	out, err := client.GetClusterStatus(rpcCtx, &adminv1.GetClusterStatusRequest{}, grpc.WaitForReady(true))
 	cancel()
 	if err != nil {
 		return result, fmt.Errorf("process cluster status failed (%s)", status.Code(err))
@@ -221,12 +245,12 @@ func (d *ProcessDriver) observeCluster(ctx context.Context) (ProcessClusterObser
 		cluster.GetClusterName() != d.clusterName || cluster.GetClusterId() == "" || node.GetState() != adminv1.ClusterNodeState_CLUSTER_NODE_STATE_CLUSTERED || cluster.GetMode() != adminv1.ClusterMode_CLUSTER_MODE_CLUSTERED {
 		return result, errors.New("process reported unexpected identity or admission")
 	}
-	if d.clusterID != "" && (d.clusterID != cluster.GetClusterId() || d.nodeID != node.GetNodeId()) {
+	if d.clusterID != "" && (d.clusterID != cluster.GetClusterId() || d.nodeID != node.GetNodeId() || d.nodeKey != node.GetNodePublicKeyFingerprint()) {
 		return result, errors.New("process identity changed after startup")
 	}
 	if d.clusterID == "" {
-		d.clusterID, d.nodeID = cluster.GetClusterId(), node.GetNodeId()
-		d.addSecrets(d.clusterID, d.nodeID, node.GetNodePublicKeyFingerprint())
+		d.clusterID, d.nodeID, d.nodeKey = cluster.GetClusterId(), node.GetNodeId(), node.GetNodePublicKeyFingerprint()
+		d.addSecrets(d.clusterID, d.nodeID, d.nodeKey)
 	}
 	rpcCtx, cancel = d.admin.AuthCallContext(ctx)
 	health, err := client.GetClusterHealth(rpcCtx, &adminv1.GetClusterHealthRequest{})

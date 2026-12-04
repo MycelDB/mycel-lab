@@ -28,6 +28,9 @@ type ProcessDriver struct {
 	mu             sync.Mutex
 	root           string
 	rootID         os.FileInfo
+	dataID         os.FileInfo
+	runtimeID      os.FileInfo
+	launchConfig   processowner.Config // private staged path and allowlisted settings; never evidence
 	artifacts      *artifacts.Sink
 	addSecrets     func(...string)
 	created        bool
@@ -43,6 +46,8 @@ type ProcessDriver struct {
 	clusterName    string
 	clusterID      string
 	nodeID         string
+	nodeKey        string
+	restartUsed    bool
 	partitionCount int
 	evidence       processState
 }
@@ -87,6 +92,9 @@ type processState struct {
 	ReadyElapsed  time.Duration               `json:"readyElapsedNanos,omitempty"`
 	Authenticated bool                        `json:"authenticated"`
 	RaftGroups    int                         `json:"raftGroups,omitempty"`
+	ClusterHash   string                      `json:"clusterIdHash,omitempty"`
+	NodeHash      string                      `json:"nodeIdHash,omitempty"`
+	AppliedFence  map[string]uint64           `json:"appliedFence,omitempty"`
 	Child         *processowner.Snapshot      `json:"child,omitempty"`
 	Stdout        *processowner.StreamCapture `json:"stdout,omitempty"`
 	Stderr        *processowner.StreamCapture `json:"stderr,omitempty"`
@@ -109,7 +117,7 @@ func (d *ProcessDriver) Capabilities() CapabilitySet {
 }
 
 func liveProcessCapabilities() CapabilitySet {
-	return NewCapabilitySet(CapabilityArtifacts, CapabilityPerNodeEndpoints)
+	return NewCapabilitySet(CapabilityArtifacts, CapabilityPerNodeEndpoints, CapabilityNodeRestart)
 }
 
 func (d *ProcessDriver) Validate(spec.EnvironmentSpec) error { return nil } // selection validates the original options
@@ -177,6 +185,14 @@ func (d *ProcessDriver) create(ctx context.Context, scenario spec.ResolvedScenar
 			return handle, errors.New("create isolated process directory")
 		}
 	}
+	d.dataID, err = os.Lstat(data)
+	if err != nil {
+		return handle, errors.New("record owned process data directory")
+	}
+	d.runtimeID, err = os.Lstat(runtimeDir)
+	if err != nil {
+		return handle, errors.New("record owned process runtime directory")
+	}
 	d.evidence.Stage = "stage-binary"
 	staged := filepath.Join(runtimeDir, "myceld")
 	d.evidence.Binary, err = stageProcessBinary(ctx, d.binary, staged)
@@ -206,7 +222,6 @@ func (d *ProcessDriver) create(ctx context.Context, scenario spec.ResolvedScenar
 		"MYCELD_DATA_DIR=" + data, "MYCELD_MODE=mesh", "MYCELD_NODE_NAME=" + processNodeName,
 		"MYCELD_GRPC_ADDR=" + d.port.addr, "MYCELD_HEALTH_ADDR=" + d.health.addr,
 		"MYCELD_CLUSTER_NAME=" + d.clusterName, "MYCELD_CLUSTER_BACKEND_ADVERTISE_ADDR=" + d.port.addr,
-		"MYCELD_BOOTSTRAP_ADMIN_USERNAME=admin", "MYCELD_BOOTSTRAP_ADMIN_PASSWORD=" + d.password,
 		"MYCELD_CLUSTER_BACKEND_AUTH_TOKEN=" + peerToken, "MYCELD_ACCESS_TOKEN_SIGNING_SECRET_B64=" + signingKey,
 		"MYCELD_TLS_CERT_FILE=" + d.caFile(), "MYCELD_TLS_KEY_FILE=" + filepath.Join(runtimeDir, "key.pem"),
 		"MYCELD_CLUSTER_RAFT_NODE_COUNT=1", "MYCELD_CLUSTER_RAFT_REPLICA_FACTOR=1", "MYCELD_CLUSTER_RAFT_LOCAL_NODE_ID=1",
@@ -218,7 +233,10 @@ func (d *ProcessDriver) create(ctx context.Context, scenario spec.ResolvedScenar
 	if err := errors.Join(d.port.handoff(), d.health.handoff()); err != nil {
 		return handle, errors.New("release process reservation sockets for launch")
 	}
-	d.child, err = launch(ctx, processowner.Config{Path: staged, Dir: runtimeDir, Env: variables})
+	d.launchConfig = processowner.Config{Path: staged, Dir: runtimeDir, Env: variables}
+	bootstrap := d.launchConfig
+	bootstrap.Env = append(append([]string(nil), variables...), "MYCELD_BOOTSTRAP_ADMIN_USERNAME=admin", "MYCELD_BOOTSTRAP_ADMIN_PASSWORD="+d.password)
+	d.child, err = launch(ctx, bootstrap)
 	if err != nil {
 		return handle, err
 	}
@@ -262,10 +280,6 @@ func (d *ProcessDriver) Exec(context.Context, Environment, NodeRef, ExecRequest)
 	return ExecResult{}, ErrUnsupportedCapability
 }
 
-func (d *ProcessDriver) RestartNode(context.Context, Environment, NodeRef) error {
-	return ErrUnsupportedCapability
-}
-
 func (d *ProcessDriver) RollingRestart(context.Context, Environment) error {
 	return ErrUnsupportedCapability
 }
@@ -280,14 +294,18 @@ func (d *ProcessDriver) CaptureState(_ context.Context, handle Environment, sink
 }
 
 func (d *ProcessDriver) captureState(sink *artifacts.Sink, name string) error {
+	_, err := sink.WriteJSON(name, d.snapshotState())
+	return err
+}
+
+func (d *ProcessDriver) snapshotState() processState {
 	state := d.evidence
 	if d.child != nil {
 		snapshot := d.child.Snapshot()
 		stdout, stderr := d.child.Logs()
 		state.Child, state.Stdout, state.Stderr = &snapshot, &stdout, &stderr
 	}
-	_, err := sink.WriteJSON(name, state)
-	return err
+	return state
 }
 
 func (d *ProcessDriver) Delete(ctx context.Context, handle Environment) error {
@@ -325,6 +343,7 @@ func (d *ProcessDriver) dispose(ctx context.Context, retain bool, evidence *proc
 		d.admin = nil
 	}
 	d.password = ""
+	d.launchConfig = processowner.Config{}
 	var stopErr error
 	if d.child != nil {
 		cleanup, err := d.child.Cleanup(ctx)
@@ -401,9 +420,11 @@ func (d *ProcessDriver) runtimeDir() string { return filepath.Join(d.root, "runt
 func (d *ProcessDriver) dataDir() string    { return filepath.Join(d.root, "data") }
 func (d *ProcessDriver) caFile() string     { return filepath.Join(d.runtimeDir(), "cert.pem") }
 
-func (d *ProcessDriver) ownsRoot() bool {
-	info, err := os.Lstat(d.root)
-	return err == nil && d.rootID != nil && info.IsDir() && info.Mode().Perm() == 0o700 && ownedProcessFile(info) && os.SameFile(d.rootID, info)
+func (d *ProcessDriver) ownsRoot() bool { return sameProcessDirectory(d.root, d.rootID) }
+
+func sameProcessDirectory(path string, original os.FileInfo) bool {
+	info, err := os.Lstat(path)
+	return err == nil && original != nil && info.IsDir() && info.Mode().Perm() == 0o700 && ownedProcessFile(info) && os.SameFile(original, info)
 }
 
 func pathAbsent(path string) bool { _, err := os.Lstat(path); return errors.Is(err, os.ErrNotExist) }

@@ -26,7 +26,8 @@ func TestProcessEnvironmentValidation(t *testing.T) {
 		{"missing-live-binary", "linux", false, nil, nil, "requires --environment-option binary="},
 		{"linux-live", "linux", false, map[string]any{"binary": "/nonexistent/daemon"}, nil, ""},
 		{"macos-live", "darwin", false, map[string]any{"binary": "/nonexistent/daemon"}, nil, ""},
-		{"live-lifecycle-unsupported", "linux", false, map[string]any{"binary": "/nonexistent/daemon"}, []string{"node-restart"}, "unsupported environment capability"},
+		{"live-node-restart", "linux", false, map[string]any{"binary": "/nonexistent/daemon"}, []string{"node-restart"}, ""},
+		{"other-live-lifecycle-unsupported", "linux", false, map[string]any{"binary": "/nonexistent/daemon"}, []string{"process-stop", "rolling-restart"}, "unsupported environment capability"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requirements := spec.CapabilityRequirements{Required: tc.caps}
@@ -51,7 +52,7 @@ func TestSelectProcessSeparatesPlanAndLiveCapabilities(t *testing.T) {
 		}
 		return
 	}
-	if _, ok := driver.(*ProcessDriver); err != nil || !ok || len(selected.Options) != 0 || driver.Capabilities().Has("process-stop") {
+	if _, ok := driver.(*ProcessDriver); err != nil || !ok || len(selected.Options) != 0 || driver.Capabilities().Has("process-stop") || !driver.Capabilities().Has(CapabilityNodeRestart) {
 		t.Fatalf("unexpected live selection or capability: %T, %v", driver, err)
 	}
 }

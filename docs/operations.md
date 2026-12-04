@@ -80,8 +80,7 @@ mycel-lab run scenario one-node-graph-smoke --environment-driver process --dry-r
 ```
 
 Inspect `environment/process-plan.json`. Dry runs do not start a daemon or
-allocate ports. Live native runs currently support one Raft voter and no
-lifecycle events; multi-node and lifecycle scenarios are planning-only. Use a
+allocate ports. Live native runs currently support one Raft voter. Use a
 trusted host build of `myceld` (v0.26.1 is the initial compatibility reference):
 
 ```sh
@@ -98,6 +97,12 @@ that directory. `environment/process-terminal.json` and
 `environment/process-cleanup.json` record readiness, shutdown, and cleanup
 without raw daemon logs or private paths. A forced reap does not turn a failed
 graceful shutdown into a pass.
+
+For a graceful restart, run `one-node-graph-restart` with the same binary and
+confirmation flags. It stops the writer before restart, proves the original
+node and Raft commit fences recovered, and compares strong reads of the exact
+acknowledged records before and after. One terminal `node-restart` is supported;
+other lifecycle events and multi-node scenarios are still planning-only.
 
 Native runs are local diagnostics, not release qualification. Use Compose and
 k3d for deployment and release validation. The native driver rejects image

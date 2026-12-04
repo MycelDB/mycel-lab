@@ -18,6 +18,7 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/env/processowner"
 	"github.com/MycelDB/mycel-lab/internal/reliability/provider"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
+	adminv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/admin/v1"
 )
 
 func TestProcessReservationAndLeaseAreIndependent(t *testing.T) {
@@ -163,6 +164,64 @@ func TestProcessRetentionStopsChildAndRemovesRuntime(t *testing.T) {
 	if err != nil || !verified.Completed || d.child.Snapshot().State != processowner.Reaped {
 		t.Fatalf("retention left live resources: %+v, %v", verified, err)
 	}
+}
+
+func TestProcessRestartRejectsRegressedRaftFence(t *testing.T) {
+	groups := &adminv1.ListRaftGroupsResponse{Groups: []*adminv1.RaftGroupStatus{{GroupId: "system", CommitIndex: 9, AppliedIndex: 8}}}
+	fence := map[string]uint64{"system": 9}
+	if _, err := checkProcessFence(groups, fence); err == nil {
+		t.Fatal("a committed but unapplied pre-stop index passed recovery")
+	}
+	groups.Groups[0].AppliedIndex = 9
+	if got, err := checkProcessFence(groups, fence); err != nil || got["system"] != 9 {
+		t.Fatalf("applied fence not verified: %v %v", got, err)
+	}
+}
+
+func TestProcessRestartBindConflictDoesNotTouchUnrelatedListener(t *testing.T) {
+	binary := os.Getenv("MYCEL_LAB_TEST_PROCESS_BINARY")
+	if binary == "" {
+		t.Skip("set MYCEL_LAB_TEST_PROCESS_BINARY to an absolute path to a compatible myceld")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	d := newProcessTestDriver(t, binary)
+	handle, err := d.Create(ctx, singletonProcessScenario(), spec.EnvironmentSpec{})
+	defer func() { _ = d.Delete(context.Background(), handle) }()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.WaitReady(ctx, handle); err != nil {
+		t.Fatal(err)
+	}
+	old := d.child
+	addr := d.port.addr
+	var binder net.Listener
+	err = d.restartNode(ctx, handle, NodeRef{Ordinal: 0}, func(ctx context.Context, cfg processowner.Config) (*processowner.Child, error) {
+		if seen := old.Snapshot(); seen.State != processowner.Reaped || seen.Exit == nil || seen.Exit.Code != 0 || !seen.StreamsClosed || d.port.addr != addr {
+			t.Fatal("launch attempted without a confirmed graceful exit on the original allocation")
+		}
+		var bindErr error
+		binder, bindErr = net.Listen("tcp4", addr)
+		if bindErr != nil {
+			return nil, bindErr
+		}
+		t.Cleanup(func() { _ = binder.Close() })
+		return processowner.Start(ctx, cfg)
+	})
+	if err == nil || binder == nil || ctx.Err() != nil || d.evidence.Generation != 2 || d.evidence.Authenticated {
+		t.Fatalf("foreign binder did not fail restart closed: %v", err)
+	}
+	if err := d.RestartNode(ctx, handle, NodeRef{Ordinal: 0}); err == nil {
+		t.Fatal("failed native restart silently retried")
+	}
+	if err := d.Delete(context.Background(), handle); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.VerifyDeleted(context.Background(), handle); err != nil || !got.Completed {
+		t.Fatalf("failed restart was not cleaned: %+v %v", got, err)
+	}
+	checkCompetingListener(t, binder)
 }
 
 func checkCompetingListener(t *testing.T, binder net.Listener) {

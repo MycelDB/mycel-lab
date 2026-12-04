@@ -522,12 +522,12 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 		switch op.Type {
 		case oracle.OperationCreateNode:
 			nodeID := op.NodeID
-			payload, _ := structpb.NewStruct(map[string]any{"text": graphNodePayloadText(a.ID, tx.Sequence, a.Profile.Transaction.DataModel.NodePayloadBytes)})
+			payload, _ := structpb.NewStruct(map[string]any{"text": GraphNodePayloadText(a.ID, tx.Sequence, a.Profile.Transaction.DataModel.NodePayloadBytes)})
 			if _, err := client.CreateNode(ctx, graphTx, &clientv1.NodeCreate{NodeId: &nodeID, Labels: []string{op.Label}, Properties: props, Payload: payload}); err != nil {
 				return err
 			}
 		case oracle.OperationUpdateNode:
-			if _, err := client.UpdateNodeContent(ctx, graphTx, op.NodeID, fmt.Sprintf("updated by %s seq %d", a.ID, tx.Sequence)); err != nil {
+			if _, err := client.UpdateNodeContent(ctx, graphTx, op.NodeID, GraphNodeUpdateText(a.ID, tx.Sequence)); err != nil {
 				return err
 			}
 		case oracle.OperationCreateEdge:
@@ -604,7 +604,13 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 	return nil
 }
 
-func graphNodePayloadText(actorID string, sequence int64, targetBytes int) string {
+// GraphNodeUpdateText is the graph writer's deterministic replacement payload.
+func GraphNodeUpdateText(actorID string, sequence int64) string {
+	return fmt.Sprintf("updated by %s seq %d", actorID, sequence)
+}
+
+// GraphNodePayloadText is the graph writer's deterministic creation payload.
+func GraphNodePayloadText(actorID string, sequence int64, targetBytes int) string {
 	text := fmt.Sprintf("%s %d", actorID, sequence)
 	if targetBytes > len(text) {
 		text += strings.Repeat("x", targetBytes-len(text))

@@ -20,6 +20,7 @@ type processPlan struct {
 	PartitionCount  int    `json:"partitionCount"`
 	ReplicaFactor   int    `json:"replicaFactor"`
 	BinarySpecified bool   `json:"binarySpecified"`
+	RestartPhase    string `json:"restartPhase,omitempty"`
 }
 
 func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*processPlan, error) {
@@ -110,6 +111,7 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 			}
 		}
 	}
+	var restartPhase string
 	if !opts.DryRun {
 		if opts.ConsoleEndpoints || opts.ConsolePortBase != 0 {
 			return nil, errors.New("process does not expose Console endpoints or accept port overrides")
@@ -117,10 +119,10 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 		if err := env.ValidateLiveProcessTopology(cluster); err != nil {
 			return nil, err
 		}
-		for _, phase := range scenario.Phases {
-			if len(phase.Events) > 0 {
-				return nil, fmt.Errorf("process live phase %q: %w: lifecycle events are planning-only", phase.Name, env.ErrUnsupportedCapability)
-			}
+		var err error
+		restartPhase, err = validateLiveProcessRestart(scenario, opts)
+		if err != nil {
+			return nil, err
 		}
 		if err := env.RequireDestructiveConfirmation(env.Options{ConfirmDestructive: opts.ConfirmDestructive}); err != nil {
 			return nil, err
@@ -132,8 +134,39 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 	_, specified := scenario.Environment.Options["binary"]
 	return &processPlan{
 		RequestedDriver: spec.ProcessEnvironmentDriver, Nodes: cluster.Nodes, PartitionCount: raft.PartitionCount,
-		ReplicaFactor: raft.ReplicaFactor, BinarySpecified: specified,
+		ReplicaFactor: raft.ReplicaFactor, BinarySpecified: specified, RestartPhase: restartPhase,
 	}, nil
+}
+
+// The first live restart is a quiesced durability check, not an outage load
+// test. Prevent post-restart writes from replacing a missing pre-stop record.
+func validateLiveProcessRestart(scenario spec.ResolvedScenario, opts Options) (string, error) {
+	for i, phase := range scenario.Phases {
+		if len(phase.Events) == 0 {
+			continue
+		}
+		for _, event := range phase.Events {
+			if event.Type != "node-restart" {
+				return "", fmt.Errorf("process live phase %q: %w: other lifecycle events are planning-only", phase.Name, env.ErrUnsupportedCapability)
+			}
+		}
+		event := phase.Events[0]
+		if i == 0 || i != len(scenario.Phases)-1 || len(phase.Events) != 1 || event.Repeat > 1 || event.Duration.Duration != 0 || event.Interval.Duration != 0 || len(phase.ActorGroupOverrides) != 0 || boolFromMap(phase.Assertions, "requireWorkloadProgress") {
+			return "", errors.New("process supports one node-restart as the only event in the terminal phase after workload; no phase workload or repeat")
+		}
+		if opts.EventRuntime != nil || opts.ActorFactory != nil {
+			return "", errors.New("process restart requires the real runner event and actor implementations")
+		}
+		if len(scenario.ActorGroups) != 1 || scenario.ActorGroups[0].Count != 1 || scenario.ActorGroups[0].Profile.Behavior["type"] != "graph-transaction" || scenario.ActorGroups[0].Rate.CommitsPerSecond <= 0 {
+			return "", errors.New("process restart requires one real graph writer")
+		}
+		final := finalOracleAssertionOptionsFrom(scenario.Assertions)
+		if !final.RequireConvergedCounts || !final.RequireNoAcknowledgedGraphTransactionLoss || !final.RequireNoUnresolvedGraphCommits || !finalClusterAssertionOptions(scenario.Assertions).RequireHealthyCluster {
+			return "", errors.New("process restart requires final health, converged counts, no acknowledged loss and zero unresolved commits")
+		}
+		return phase.Name, nil
+	}
+	return "", nil
 }
 
 func validProcessRateMode(mode string) bool {

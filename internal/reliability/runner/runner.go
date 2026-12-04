@@ -909,6 +909,29 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		captureRunFailureEvidence()
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
+	stopActors := func() error {
+		actorStopRun, err := runFinalizationStage("actor-stop", finalizationBounds.ActorStop, scheduler.Stop)
+		schedulerStopAttempted = actorStopRun.Launched
+		if actorStopRun.Launched {
+			schedulerStopped = actorStopRun.Completed && err == nil
+		} else {
+			stopActorsForFailure()
+		}
+		return err
+	}
+	executePhaseEvents := func(phase spec.PhaseSpec) error {
+		execute := func() error { return eventRuntime.ExecutePhaseEvents(ctx, phase, opts.DryRun, recorder) }
+		if nativePlan == nil || nativePlan.RestartPhase != phase.Name {
+			return execute()
+		}
+		if err := stopActors(); err != nil {
+			return err
+		}
+		if err := recorder.budgetError(); err != nil {
+			return err
+		}
+		return runProcessRestartOracle(ctx, sink, scenario, resources, recorder, execute)
+	}
 
 	for i := range result.Phases {
 		select {
@@ -930,15 +953,17 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		phaseSpec := scenario.Phases[i]
 		phaseOracleStart := recorder.oracleSnapshot()
 		_ = appendEvent(ctx, opts.Store, sink, runID, artifacts.EventNow("phase-started", phaseSpec.Name, "", map[string]any{"dryRun": opts.DryRun}))
-		if err := eventRuntime.ExecutePhaseEvents(ctx, phaseSpec, opts.DryRun, recorder); err != nil {
+		if err := executePhaseEvents(phaseSpec); err != nil {
 			_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
 			captureRunFailureEvidence()
 			return failAfterEnvironmentCreate(RunFailed, err)
 		}
-		if err := scheduler.ApplyPhase(ctx, phaseSpec); err != nil {
-			_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
-			captureRunFailureEvidence()
-			return failAfterEnvironmentCreate(RunFailed, err)
+		if !schedulerStopped {
+			if err := scheduler.ApplyPhase(ctx, phaseSpec); err != nil {
+				_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
+				captureRunFailureEvidence()
+				return failAfterEnvironmentCreate(RunFailed, err)
+			}
 		}
 		if budgetErr := recorder.budgetError(); budgetErr != nil {
 			_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
@@ -977,10 +1002,12 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			captureRunFailureEvidence()
 			return failAfterEnvironmentCreate(RunFailed, progressErr)
 		}
-		if err := scheduler.RestoreBaseRates(ctx); err != nil {
-			_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
-			captureRunFailureEvidence()
-			return failAfterEnvironmentCreate(RunFailed, err)
+		if !schedulerStopped {
+			if err := scheduler.RestoreBaseRates(ctx); err != nil {
+				_ = Transition(&result.Phases[i], PhaseFailed, time.Now().UTC())
+				captureRunFailureEvidence()
+				return failAfterEnvironmentCreate(RunFailed, err)
+			}
 		}
 		if err := Transition(&result.Phases[i], PhasePassed, time.Now().UTC()); err != nil {
 			captureRunFailureEvidence()
@@ -988,17 +1015,13 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		}
 		_ = appendEvent(ctx, opts.Store, sink, runID, artifacts.EventNow("phase-passed", phaseSpec.Name, "", nil))
 	}
-	actorStopRun, err := runFinalizationStage("actor-stop", finalizationBounds.ActorStop, scheduler.Stop)
-	schedulerStopAttempted = actorStopRun.Launched
-	if actorStopRun.Launched {
-		schedulerStopped = actorStopRun.Completed
-		recorder.Disable()
-	} else {
-		stopActorsForFailure()
+	if !schedulerStopped {
+		if err := stopActors(); err != nil {
+			recorder.Disable()
+			return failAfterEnvironmentCreate(RunFailed, err)
+		}
 	}
-	if err != nil {
-		return failAfterEnvironmentCreate(RunFailed, err)
-	}
+	recorder.Disable()
 	if budgetErr := recorder.budgetError(); budgetErr != nil {
 		return failAfterEnvironmentCreate(RunFailed, budgetErr)
 	}

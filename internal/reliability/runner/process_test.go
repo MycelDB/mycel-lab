@@ -255,6 +255,77 @@ func TestLiveProcessGraphSmoke(t *testing.T) {
 	}
 }
 
+func TestLiveProcessRestartPreflight(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*spec.ResolvedScenario)
+	}{
+		{"repeated-restart", func(s *spec.ResolvedScenario) { s.Phases[1].Events[0].Repeat = 2 }},
+		{"later-workload", func(s *spec.ResolvedScenario) { s.Phases = append(s.Phases, spec.PhaseSpec{Name: "later"}) }},
+		{"no-workload", func(s *spec.ResolvedScenario) { s.ActorGroups = nil }},
+		{"no-unresolved-assertion", func(s *spec.ResolvedScenario) {
+			delete(s.Assertions["final"].(map[string]any), "requireNoUnresolvedGraphCommits")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := resolveProcessSmoke(t, "one-node-graph-restart")
+			s.Environment.Options = map[string]any{"binary": "/nonexistent/myceld"}
+			tc.change(&s)
+			if _, err := validateProcessPlan(s, Options{ConfirmDestructive: true}); err == nil || strings.Contains(err.Error(), "regular executable") {
+				t.Fatalf("unsupported restart intent passed preflight: %v", err)
+			}
+		})
+	}
+}
+
+func TestLiveProcessGraphRestart(t *testing.T) {
+	binary := os.Getenv("MYCEL_LAB_TEST_PROCESS_BINARY")
+	if binary == "" {
+		t.Skip("set MYCEL_LAB_TEST_PROCESS_BINARY to an absolute path to a compatible myceld")
+	}
+	scenario := resolveProcessSmoke(t, "one-node-graph-restart")
+	scenario.Environment.Options = map[string]any{"binary": binary}
+	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
+	defer cancel()
+	result, err := RunScenario(ctx, scenario, Options{ConfirmDestructive: true, ArtifactRoot: t.TempDir()})
+	if err != nil || result.Status != RunPassed {
+		t.Fatalf("status=%s err=%v", result.Status, err)
+	}
+	var oracleReport processRestartGraphReport
+	readProcessJSON(t, result.ArtifactRoot, "oracle/process-restart-graph.json", &oracleReport)
+	if !oracleReport.OK || oracleReport.AcknowledgedBeforeRestart == 0 || oracleReport.VerifiedAfterRestart != oracleReport.AcknowledgedBeforeRestart || oracleReport.UnresolvedGraphCommits != 0 || oracleReport.Before == nil || oracleReport.After == nil || *oracleReport.Before != *oracleReport.After {
+		t.Fatalf("missing nonvacuous graph restart proof: %+v", oracleReport)
+	}
+	type generation struct {
+		Generation                int
+		ClusterIDHash, NodeIDHash string
+		AppliedFence              map[string]uint64
+	}
+	var restart struct {
+		Before, After generation
+		GracefulStop  processowner.Action
+		CommitFence   map[string]uint64
+		OK            bool
+	}
+	readProcessJSON(t, result.ArtifactRoot, "environment/process-restart.json", &restart)
+	if !restart.OK || restart.Before.Generation != 1 || restart.After.Generation != 2 || restart.Before.ClusterIDHash == "" || restart.Before.ClusterIDHash != restart.After.ClusterIDHash || restart.Before.NodeIDHash == "" || restart.Before.NodeIDHash != restart.After.NodeIDHash || restart.GracefulStop.Final.State != processowner.Reaped || restart.GracefulStop.Final.Exit == nil || restart.GracefulStop.Final.Exit.Code != 0 || !restart.GracefulStop.Final.StreamsClosed {
+		t.Fatalf("missing identity continuity or graceful generation transition: %+v", restart)
+	}
+	if len(restart.CommitFence) != scenario.Cluster.Raft.PartitionCount+1 || len(restart.After.AppliedFence) != len(restart.CommitFence) {
+		t.Fatal("incomplete Raft fence evidence")
+	}
+	for group, index := range restart.CommitFence {
+		if index == 0 || restart.After.AppliedFence[group] < index {
+			t.Fatal("pre-stop Raft fence was not observed applied")
+		}
+	}
+	var cleanup struct{ PortsReleased, ScratchAbsent, VerifiedAbsent bool }
+	readProcessJSON(t, result.ArtifactRoot, "environment/process-cleanup.json", &cleanup)
+	if !cleanup.PortsReleased || !cleanup.ScratchAbsent || !cleanup.VerifiedAbsent {
+		t.Fatal("restart run lacked verified cleanup")
+	}
+}
+
 func processTestEvent(name string, target map[string]any) func(*spec.ResolvedScenario, *Options) {
 	return func(s *spec.ResolvedScenario, _ *Options) {
 		s.Phases[0].Events = []spec.EventSpec{{Type: name, Target: target}}
