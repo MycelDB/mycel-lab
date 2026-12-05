@@ -73,7 +73,7 @@ func TestRunExecutesNonDestructivePhase5ScenarioAndWritesEvidence(t *testing.T) 
 		}
 	}
 	for _, name := range []string{"report.json", "redaction-scan.json", "01-daemon-continuation-recovery.log", "02-daemon-maintenance-race.log"} {
-		if _, err := os.Stat(filepath.Join(report.ArtifactRoot, name)); err != nil {
+		if _, err := os.Stat(filepath.Join(report.artifactPath, name)); err != nil {
 			t.Fatalf("artifact %s: %v", name, err)
 		}
 	}
@@ -111,12 +111,24 @@ func TestRunRedactsPhase5QueryVectorAndTokenEvidence(t *testing.T) {
 	if err == nil || report.RedactionPassed || report.FailureCategory != "artifact_redaction_failure" {
 		t.Fatalf("report=%+v err=%v", report, err)
 	}
-	raw, readErr := os.ReadFile(filepath.Join(report.ArtifactRoot, report.Steps[0].OutputLogPath))
+	raw, readErr := os.ReadFile(filepath.Join(report.artifactPath, report.Steps[0].OutputLogPath))
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
 	if contains(string(raw), "queryText") || contains(string(raw), "rawVector") || contains(string(raw), "pageToken") {
 		t.Fatalf("unsafe log=%q", raw)
+	}
+}
+
+func TestReportArtifactRootNeverExposesLocalPaths(t *testing.T) {
+	workspace := filepath.Join(string(filepath.Separator), "private", "workspace")
+	inside := filepath.Join(workspace, "mycel-lab", "artifacts", "phase5-contract", "run")
+	if value := publicArtifactRoot(inside, workspace); value != "[WORKSPACE]/mycel-lab/artifacts/phase5-contract/run" {
+		t.Fatalf("workspace artifact root=%q", value)
+	}
+	outside := filepath.Join(string(filepath.Separator), "other", "artifacts", "run")
+	if value := publicArtifactRoot(outside, workspace); value != "[ARTIFACT_ROOT]/run" {
+		t.Fatalf("external artifact root=%q", value)
 	}
 }
 

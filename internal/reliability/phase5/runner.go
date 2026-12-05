@@ -153,6 +153,7 @@ type Report struct {
 	CompletedChecks  []string     `json:"completedChecks,omitempty"`
 	ContractCheckSet []string     `json:"contractCheckSet"`
 	ImageProvenance  string       `json:"imageProvenance"`
+	artifactPath     string
 }
 
 type contractFixture struct {
@@ -240,7 +241,8 @@ func Run(ctx context.Context, scenarioID string, options Options) (Report, error
 		NonDestructive:   true,
 		Status:           "running",
 		StartedAt:        started,
-		ArtifactRoot:     artifactRoot,
+		ArtifactRoot:     publicArtifactRoot(artifactRoot, workspaceRoot),
+		artifactPath:     artifactRoot,
 		ContractSHA256:   digestBytes(fixtureBytes),
 		RequireClean:     options.RequireClean,
 		RedactionPassed:  true,
@@ -466,6 +468,13 @@ func scenarioRepositories(definition Definition) []string {
 		seen[step.Repository] = struct{}{}
 	}
 	return sortedSet(seen)
+}
+
+func publicArtifactRoot(artifactRoot, workspaceRoot string) string {
+	if relative, err := filepath.Rel(workspaceRoot, artifactRoot); err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return filepath.ToSlash(filepath.Join("[WORKSPACE]", relative))
+	}
+	return filepath.ToSlash(filepath.Join("[ARTIFACT_ROOT]", filepath.Base(artifactRoot)))
 }
 
 func redactLocalPath(raw []byte, workspaceRoot string) []byte {
