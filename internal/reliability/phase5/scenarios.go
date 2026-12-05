@@ -163,7 +163,7 @@ func Definitions() []Definition {
 					Command:    "go",
 					Args: []string{
 						"test", "./...", "-run",
-						"^(TestActivateIndexVersionDerivesOpaqueEtag|TestParseStructuredErrorPreservesTypedPhase5Details|TestRetrievalPolicyAndCoverageBudgetRemainIndependent|TestNaturalLanguageRetrievalPagerDoesNotResendSensitiveInput|TestRetrievalPagerRejectsRepeatedToken|TestRetrievalMaintenanceHelpersPreserveExactScopeAndIdentities|TestRetrievalMaintenanceWatchRetriesOnlyTransientFailures)$",
+						"^(TestIndexLifecycleRejectsMissingIdentityBeforeTransport|TestActivateIndexVersionDerivesOpaqueEtag|TestParseStructuredErrorPreservesTypedPhase5Details|TestRetrievalPolicyAndCoverageBudgetRemainIndependent|TestRetrievalRequestRejectsNonFiniteMinimumScore|TestNaturalLanguageRetrievalPagerDoesNotResendSensitiveInput|TestRetrievalPagerRejectsRepeatedToken|TestRetrievalMaintenanceHelpersPreserveExactScopeAndIdentities|TestRetrievalMaintenanceWatchRetriesOnlyTransientFailures)$",
 					},
 					Env: map[string]string{"GOWORK": "off"},
 					Checks: []string{
