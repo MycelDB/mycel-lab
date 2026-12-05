@@ -53,6 +53,12 @@ mycel-lab phase4 list
 mycel-lab phase4 run SR-EMBEDDING-LIFECYCLE-001 --workspace-root .. --require-clean
 mycel-lab phase4 run-all --workspace-root .. --require-clean
 make phase4-contracts
+# Execute credential-free, non-destructive Phase 5 exact-retrieval, index,
+# continuation, SDK, and Console contract scenarios.
+mycel-lab phase5 list
+mycel-lab phase5 run SR-RETRIEVAL-EXECUTION-001 --workspace-root .. --require-clean
+mycel-lab phase5 run-all --workspace-root .. --require-clean
+make phase5-contracts
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
@@ -139,6 +145,14 @@ runs, output digests, bounded redacted logs, and completed checks under
 `artifacts/phase4-contract/`. They never create Compose or k3d environments;
 destructive multi-node failover, backup/restore, and compaction still require
 separate approval and `--confirm-destructive`.
+
+Phase 5 contract scenarios cover authoritative logical indexes and rebuildable
+flat generations, exact retrieval policy/security behavior, read-write early
+rejection, provider-once retained pagination, continuation restart/corruption,
+structured errors, maintenance controls, and Go/Rust/Console operability. They
+use the same clean-source, bounded-output, redaction, and provenance controls and
+write reports under `artifacts/phase5-contract/`. They are source-only and do not
+authorize destructive Compose or k3d qualification.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:

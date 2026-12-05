@@ -24,6 +24,22 @@ func TestRunHelp(t *testing.T) {
 	}
 }
 
+func TestRunPhase5ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase5", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase5 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-RETRIEVAL-INDEX-001", "SR-RETRIEVAL-EXECUTION-001", "SR-RETRIEVAL-RECOVERY-001", "SR-RETRIEVAL-CLIENTS-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase5 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 4 {
+		t.Fatalf("phase5 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
 func TestApplyCandidateAllocationsUsesDriverSpecificOptions(t *testing.T) {
 	bundle := &releasebundle.Bundle{Scenarios: []releasebundle.ScenarioBinding{
 		{Name: "compose-gate", Environment: releasebundle.EnvironmentBinding{Driver: "compose", Options: map[string]any{"clusterNamePrefix": "draft"}}},
