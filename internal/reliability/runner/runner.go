@@ -245,6 +245,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	for _, phase := range scenario.Phases {
 		result.Phases = append(result.Phases, PhaseState{Name: phase.Name, Status: PhasePending, Duration: phase.Duration.Duration})
 	}
+	if err := validateGraphCommitOutcomeScenario(scenario, opts); err != nil {
+		return finalize(parentCtx, opts.Store, sink, result, RunFailed, err)
+	}
 	if opts.ReleaseBundle == nil && !opts.DryRun && (opts.releaseCandidateGate || hermeticCandidateScenario(scenario.Metadata.Name)) {
 		return finalize(parentCtx, opts.Store, sink, result, RunFailed, errors.New("destructive release-candidate suite requires a hermetic release execution bundle before provisioning"))
 	}
@@ -800,8 +803,14 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
 	recorder := &runRecorder{store: opts.Store, sink: sink.Scoped(), runID: runID, budget: budgetLedger, budgetCancel: budgetCancel, harnessIdentity: buildIdentity}
-	if !provisionDryRun && environment.Driver == "k3d" && scenario.Metadata.Name == "k3d-cluster-validation" && scenario.ProviderProfile == nil {
-		recorder.graphCommitEvidence = &actors.GraphCommitEvidence{}
+	if !provisionDryRun && environment.Driver == "k3d" && scenario.ProviderProfile == nil {
+		switch scenario.Metadata.Name {
+		case graphCommitOutcomeScenario:
+			recorder.graphCommitOutcome = &actors.GraphCommitOutcomeEvidence{}
+			fallthrough
+		case "k3d-cluster-validation":
+			recorder.graphCommitEvidence = &actors.GraphCommitEvidence{}
+		}
 	}
 	finalizationStages := []finalizationStageEvidence{}
 	persistFinalizationStages := func() error {
@@ -1040,6 +1049,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return writeFinalOracleReport(stageCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun)
 	})
 	oracleSink.DisableWrites()
+	if oracleRun.Completed && recorder.graphCommitOutcome != nil && finalOracleRecorded(stageErr) {
+		observeGraphCommitOutcome(ctx, sink, recorder.graphCommitOutcome, resources, endpointAddrs)
+	}
 	if oracleRun.Completed && recorder.graphCommitEvidence != nil {
 		// The final oracle verdict is already fixed. Collect only bounded, read-only
 		// evidence before scenario cleanup removes the actor's disposable scope.
@@ -1269,6 +1281,9 @@ func RunSuiteFile(ctx context.Context, path string, opts Options) (SuiteResult, 
 		resolved, resolveErr := catalog.ResolveScenarioFile(scenarioPath, catalog.ResolveOptions{ProfileDirs: opts.ProfileDirs, ProviderProfileOverride: opts.ProviderProfileOverride, ProviderDryRun: opts.DryRun, DeferLiveProviderValidation: true, ProviderManifest: opts.ProviderManifest})
 		if resolveErr != nil {
 			return out, resolveErr
+		}
+		if selectsGraphCommitOutcome(resolved) {
+			return out, errors.New("graph commit outcome diagnostic must be run alone, not from a suite")
 		}
 		resolvedScenarios = append(resolvedScenarios, resolvedSuiteScenario{path: scenarioPath, scenario: resolved})
 	}
@@ -1602,7 +1617,7 @@ func writeFinalOracleReport(ctx context.Context, sink *artifacts.Sink, recorder 
 		return err
 	}
 	if live && !report.AssertionsOK {
-		return fmt.Errorf("final oracle assertions failed: %s", strings.Join(report.AssertionErrors, "; "))
+		return finalOracleAssertionError{assertions: report.AssertionErrors}
 	}
 	return nil
 }
@@ -2093,6 +2108,7 @@ type runRecorder struct {
 	budgetCancel        context.CancelFunc
 	harnessIdentity     harnessBuildIdentity
 	graphCommitEvidence *actors.GraphCommitEvidence
+	graphCommitOutcome  *actors.GraphCommitOutcomeEvidence
 
 	recordingGate sync.RWMutex
 	disabled      bool
@@ -2208,9 +2224,10 @@ func (r *runRecorder) endRecording() {
 }
 
 func (r *runRecorder) RecordAmbiguousGraphCommit(target actors.AmbiguousGraphCommit) {
-	if r.graphCommitEvidence != nil && r.beginRecording() {
+	if (r.graphCommitEvidence != nil || r.graphCommitOutcome != nil) && r.beginRecording() {
 		defer r.endRecording()
 		r.graphCommitEvidence.Record(target)
+		r.graphCommitOutcome.Record(target)
 	}
 }
 

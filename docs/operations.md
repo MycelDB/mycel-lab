@@ -267,7 +267,9 @@ mycel-lab run suite k3d-cluster-validation --confirm-destructive
 ```
 
 These suites validate shared cluster identity/health, graph data-plane behavior,
-and rolling restart recovery. Additional migrated suites cover disruption,
+and rolling restart recovery. The separate [graph commit outcome diagnostic](../tests/reliability/scenarios/k3d-graph-commit-outcome-diagnostic/k3d-graph-commit-outcome-diagnostic.md)
+checks ambiguous commits after recording the strict verdict; it is not a release
+suite member. Additional migrated suites cover disruption,
 backup/restore, and soak/release-gate entrypoints:
 
 ```sh
