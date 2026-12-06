@@ -104,7 +104,7 @@
         "hnsw-storage-replica-local-rebuildable",
         "legacy-flat-reopen-preserved",
         "controlled-arm64-ann-latency-memory-storage-recorded",
-        "adaptive-thresholds-derived-from-recorded-evidence"
+        "adaptive-threshold-candidate-recorded-production-default-disabled"
       ]
     },
     {

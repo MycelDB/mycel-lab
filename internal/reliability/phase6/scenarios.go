@@ -61,7 +61,7 @@ func Definitions() []Definition {
 					ID: "controlled-ann-benchmark", Repository: "mycel", Command: "go",
 					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNBenchmarkGate$", "-count=1", "-v"},
 					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_CONTROLLED_BENCHMARK": "1"},
-					Checks: []string{"controlled-arm64-ann-latency-memory-storage-recorded", "adaptive-thresholds-derived-from-recorded-evidence"},
+					Checks: []string{"controlled-arm64-ann-latency-memory-storage-recorded", "adaptive-threshold-candidate-recorded-production-default-disabled"},
 				},
 			},
 		},
@@ -87,7 +87,7 @@ func Definitions() []Definition {
 			Steps: []Step{
 				{
 					ID: "daemon-adaptive-recovery", Repository: "mycel", Command: "go",
-					Args:   []string{"test", "./internal/index/service", "./internal/index/storage", "-run", "^(TestDefaultAdaptiveGenerationPolicyUsesRecordedBenchmarkThresholds|TestAdaptiveGenerationPolicyUsesHysteresis|TestAdaptiveGenerationPolicyHonorsImmutablePermissions|TestBuildWorkerBuildsHNSWFromAuthoritativeSnapshot|TestBuildWorkerAdaptivelyReplacesFlatAndHNSWWithHysteresis|TestBuildWorkerPromotedReplicaRebuildsHNSWWithNewFence|TestBuildWorkerReplacementRetainsPinnedPredecessor|TestBuildWorkerLeadershipChangeLeavesPredecessorServing|TestHNSWBuildMemoryEstimateFailsClosed)$"},
+					Args:   []string{"test", "./internal/index/service", "./internal/index/storage", "-run", "^(TestBenchmarkCandidateAdaptiveGenerationPolicyUsesRecordedSmallScaleThresholds|TestAdaptiveGenerationPolicyUsesHysteresis|TestAdaptiveGenerationPolicyHonorsImmutablePermissions|TestBuildWorkerBuildsHNSWFromAuthoritativeSnapshot|TestBuildWorkerAdaptivelyReplacesFlatAndHNSWWithHysteresis|TestBuildWorkerPromotedReplicaRebuildsHNSWWithNewFence|TestBuildWorkerReplacementRetainsPinnedPredecessor|TestBuildWorkerLeadershipChangeLeavesPredecessorServing|TestHNSWBuildMemoryEstimateFailsClosed)$"},
 					Env:    map[string]string{"GOWORK": "off"},
 					Checks: []string{"adaptive-switching-uses-hysteresis", "adaptive-switching-creates-new-generation", "failed-replacement-preserves-predecessor", "promoted-replica-rebuilds-hnsw", "hnsw-build-memory-bounded"},
 				},
