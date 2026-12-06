@@ -35,21 +35,29 @@ var repositoryDirectories = map[string]string{
 }
 
 var allowedCommands = map[string]struct{}{
-	"cargo": {},
-	"go":    {},
-	"npm":   {},
+	"cargo":   {},
+	"go":      {},
+	"npm":     {},
+	"python3": {},
 }
 
 func Definitions() []Definition {
 	return []Definition{
 		{
 			ID: "SR-ANN-CORE-001", Name: "deterministic-hnsw-format-recall-and-replica-local-storage",
-			Steps: []Step{{
-				ID: "daemon-hnsw-core", Repository: "mycel", Command: "go",
-				Args:   []string{"test", "./internal/index/hnsw", "./internal/index/storage", "./internal/search/reference", "-run", "^(TestCommittedReferenceRecallAt10|TestANNRecallReferenceContract|TestBuildIsDeterministicAndRejectsDuplicateEntries|TestSearchSupportsMetricsEligibilityAndSecurityExclusion|TestSearchCandidateBudgetIsHard|TestFormatRoundTripAndFileBackedSearch|TestFormatDetectsSectionCorruptionAndUnknownVersion|TestFormatRejectsMalformedTopologyBeforePublication|TestStorePublishesAndReopensHNSWGeneration|TestFailedHNSWReplacementLeavesServingPredecessor|TestStoreReopensLegacyFlatManifestWithoutMaterializerField)$"},
-				Env:    map[string]string{"GOWORK": "off"},
-				Checks: []string{"hnsw-build-search-deterministic", "hnsw-reference-recall-at10", "hnsw-format-versioned-checksummed", "hnsw-corruption-fails-closed", "hnsw-storage-replica-local-rebuildable", "legacy-flat-reopen-preserved"},
-			}},
+			Steps: []Step{
+				{
+					ID: "api-phase6-contract", Repository: "mycel-api", Command: "python3",
+					Args:   []string{"scripts/check-semantic-refactoring-contracts.py"},
+					Checks: []string{"phase6-api-contract-alignment"},
+				},
+				{
+					ID: "daemon-hnsw-core", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "./internal/index/storage", "./internal/search/reference", "-run", "^(TestCommittedReferenceRecallAt10|TestANNRecallReferenceContract|TestBuildIsDeterministicAndRejectsDuplicateEntries|TestSearchSupportsMetricsEligibilityAndSecurityExclusion|TestSearchCandidateBudgetIsHard|TestFormatRoundTripAndFileBackedSearch|TestFormatDetectsSectionCorruptionAndUnknownVersion|TestFormatRejectsMalformedTopologyBeforePublication|TestStorePublishesAndReopensHNSWGeneration|TestFailedHNSWReplacementLeavesServingPredecessor|TestStoreReopensLegacyFlatManifestWithoutMaterializerField)$"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"hnsw-build-search-deterministic", "hnsw-reference-recall-at10", "hnsw-format-versioned-checksummed", "hnsw-corruption-fails-closed", "hnsw-storage-replica-local-rebuildable", "legacy-flat-reopen-preserved"},
+				},
+			},
 		},
 		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",

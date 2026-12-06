@@ -96,6 +96,7 @@
       "name": "deterministic-hnsw-format-recall-and-replica-local-storage",
       "nonDestructive": true,
       "checks": [
+        "phase6-api-contract-alignment",
         "hnsw-build-search-deterministic",
         "hnsw-reference-recall-at10",
         "hnsw-format-versioned-checksummed",
