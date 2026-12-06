@@ -1,4 +1,4 @@
-.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts
+.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts phase6h1-tuning
 
 PROVIDER_EMULATOR_IMAGE ?= local/mycel-provider-emulator:dev
 
@@ -27,6 +27,9 @@ phase5-contracts:
 
 phase6-contracts:
 	GOWORK=off go run ./cmd/mycel-lab phase6 run-all --workspace-root .. --require-clean
+
+phase6h1-tuning:
+	GOWORK=off go run ./cmd/mycel-lab phase6 run SR-ANN-TUNING-001 --workspace-root .. --require-clean --timeout 45m
 
 fmt:
 	gofmt -w $$(find . -name '*.go')

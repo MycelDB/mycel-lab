@@ -65,6 +65,8 @@ mycel-lab phase6 list
 mycel-lab phase6 run SR-ANN-EXECUTION-001 --workspace-root .. --require-clean
 mycel-lab phase6 run-all --workspace-root .. --require-clean
 make phase6-contracts
+# Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
+make phase6h1-tuning
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
@@ -163,11 +165,15 @@ authorize destructive Compose or k3d qualification.
 Phase 6 contract scenarios cover deterministic `MYCLHNW1` artifacts, fixed-seed
 recall, authoritative ANN reranking, `APPROXIMATE`/`AUTO` evidence, current
 security exclusion, adaptive generation hysteresis, promoted-replica rebuild,
-and Go/Rust/Console operability. They write reports under
-`artifacts/phase6-contract/` with the same clean-source, bounded-output,
-redaction, and provenance controls. Production adaptive thresholds remain
-blocked on separately reviewed benchmark evidence, and these source-only runs do
-not authorize destructive Compose or k3d qualification.
+and Go/Rust/Console operability. The Phase 6H.1 tuning scenario additionally
+runs the pinned 100,000 × 768 random-inner-product stress, normalized-manifold,
+and clustered-semantic datasets against 100-query exact Top-100 ground truth.
+It records clean-source hardware, memory, storage, latency, candidate, recall and
+artifact evidence without treating a diagnostic run as an accepted production
+threshold. Reports are written under `artifacts/phase6-contract/` with bounded
+output, redaction and exact provenance. Production adaptive thresholds remain
+blocked, and these source-only runs do not authorize destructive Compose or k3d
+qualification.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:

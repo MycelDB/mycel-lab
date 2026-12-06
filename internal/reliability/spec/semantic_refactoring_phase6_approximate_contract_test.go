@@ -113,7 +113,7 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	expectedScenarios := []string{"SR-ANN-CORE-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"}
+	expectedScenarios := []string{"SR-ANN-CORE-001", "SR-ANN-TUNING-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"}
 	if fixture.Phase != 6 || fixture.Tranche != "replica-local-hnsw-approximate-retrieval-clients" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expectedScenarios) || len(fixture.Scenarios) != len(expectedScenarios) {
 		t.Fatal("invalid Phase 6 fixture identity")
 	}

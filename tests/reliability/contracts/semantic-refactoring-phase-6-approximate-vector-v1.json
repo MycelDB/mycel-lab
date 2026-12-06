@@ -6,6 +6,7 @@
   "apiContractId": "myceldb-semantic-refactoring-2.0",
   "scenarioIds": [
     "SR-ANN-CORE-001",
+    "SR-ANN-TUNING-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -105,6 +106,21 @@
         "legacy-flat-reopen-preserved",
         "controlled-arm64-ann-latency-memory-storage-recorded",
         "adaptive-threshold-candidate-recorded-production-default-disabled"
+      ]
+    },
+    {
+      "id": "SR-ANN-TUNING-001",
+      "name": "clean-source-representative-and-stress-ann-tuning-evidence",
+      "nonDestructive": true,
+      "checks": [
+        "ann-stress-manifest-and-ground-truth-frozen",
+        "ann-stress-100-query-tuning-evidence-recorded",
+        "ann-manifold-manifest-and-ground-truth-frozen",
+        "ann-manifold-100-query-tuning-evidence-recorded",
+        "ann-clustered-manifest-and-ground-truth-frozen",
+        "ann-clustered-100-query-tuning-evidence-recorded",
+        "ann-clean-source-hardware-memory-timeout-preflight",
+        "ann-tuning-output-bounded-and-redacted"
       ]
     },
     {

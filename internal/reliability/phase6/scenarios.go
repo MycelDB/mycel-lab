@@ -53,7 +53,7 @@ func Definitions() []Definition {
 				},
 				{
 					ID: "daemon-hnsw-core", Repository: "mycel", Command: "go",
-					Args:   []string{"test", "./internal/index/hnsw", "./internal/index/storage", "./internal/search/reference", "-run", "^(TestCommittedReferenceRecallAt10|TestANNRecallReferenceContract|TestBuildIsDeterministicAndRejectsDuplicateEntries|TestSearchSupportsMetricsEligibilityAndSecurityExclusion|TestSearchCandidateBudgetIsHard|TestFormatRoundTripAndFileBackedSearch|TestFormatDetectsSectionCorruptionAndUnknownVersion|TestFormatRejectsMalformedTopologyBeforePublication|TestStorePublishesAndReopensHNSWGeneration|TestFailedHNSWReplacementLeavesServingPredecessor|TestStoreReopensLegacyFlatManifestWithoutMaterializerField)$"},
+					Args:   []string{"test", "./internal/index/hnsw", "./internal/index/storage", "./internal/search/reference", "-run", "^(TestCommittedReferenceRecallAt10|TestANNRecallReferenceContract|TestANNQualificationContract|TestANNQualificationBoundedTopKMatchesExhaustiveReference|TestBuildIsDeterministicAndRejectsDuplicateEntries|TestSearchSupportsMetricsEligibilityAndSecurityExclusion|TestSearchCandidateBudgetIsHard|TestFormatRoundTripAndFileBackedSearch|TestFormatDetectsSectionCorruptionAndUnknownVersion|TestFormatRejectsMalformedTopologyBeforePublication|TestStorePublishesAndReopensHNSWGeneration|TestFailedHNSWReplacementLeavesServingPredecessor|TestStoreReopensLegacyFlatManifestWithoutMaterializerField)$"},
 					Env:    map[string]string{"GOWORK": "off"},
 					Checks: []string{"hnsw-build-search-deterministic", "hnsw-reference-recall-at10", "hnsw-format-versioned-checksummed", "hnsw-corruption-fails-closed", "hnsw-storage-replica-local-rebuildable", "legacy-flat-reopen-preserved"},
 				},
@@ -62,6 +62,29 @@ func Definitions() []Definition {
 					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNBenchmarkGate$", "-count=1", "-v"},
 					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_CONTROLLED_BENCHMARK": "1"},
 					Checks: []string{"controlled-arm64-ann-latency-memory-storage-recorded", "adaptive-threshold-candidate-recorded-production-default-disabled"},
+				},
+			},
+		},
+		{
+			ID: "SR-ANN-TUNING-001", Name: "clean-source-representative-and-stress-ann-tuning-evidence",
+			Steps: []Step{
+				{
+					ID: "ann-tuning-stress", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNTuningEvidence$", "-count=1", "-v", "-timeout=45m"},
+					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_TUNING_BENCHMARK": "1", "MYCEL_ANN_TUNING_DATASET": "ann-stress-random-ip-100k-768-v1"},
+					Checks: []string{"ann-stress-manifest-and-ground-truth-frozen", "ann-stress-100-query-tuning-evidence-recorded"},
+				},
+				{
+					ID: "ann-tuning-manifold", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNTuningEvidence$", "-count=1", "-v", "-timeout=45m"},
+					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_TUNING_BENCHMARK": "1", "MYCEL_ANN_TUNING_DATASET": "ann-representative-manifold-100k-768-v1"},
+					Checks: []string{"ann-manifold-manifest-and-ground-truth-frozen", "ann-manifold-100-query-tuning-evidence-recorded"},
+				},
+				{
+					ID: "ann-tuning-clustered", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNTuningEvidence$", "-count=1", "-v", "-timeout=45m"},
+					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_TUNING_BENCHMARK": "1", "MYCEL_ANN_TUNING_DATASET": "ann-representative-clustered-100k-768-v1"},
+					Checks: []string{"ann-clustered-manifest-and-ground-truth-frozen", "ann-clustered-100-query-tuning-evidence-recorded", "ann-clean-source-hardware-memory-timeout-preflight", "ann-tuning-output-bounded-and-redacted"},
 				},
 			},
 		},

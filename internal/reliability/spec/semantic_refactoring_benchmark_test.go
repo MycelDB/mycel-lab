@@ -50,12 +50,18 @@ func assertQualificationProfiles(t *testing.T, rawProfiles []any) {
 func assertQualificationDatasets(t *testing.T, rawDatasets []any) {
 	t.Helper()
 	wantNames := map[string]bool{
-		"exact-vectors-100k-1536-v1":       true,
-		"ann-vectors-1m-768-v1":            true,
-		"lexical-beir-msmarco-subsets-v1":  true,
-		"ldbc-sf1-v1":                      true,
-		"ldbc-sf10-v1":                     true,
-		"generic-portfolio-hybrid-100k-v1": true,
+		"exact-vectors-100k-1536-v1":               true,
+		"ann-vectors-1m-768-v1":                    true,
+		"ann-stress-random-ip-100k-768-v1":         true,
+		"ann-stress-random-ip-1m-768-v1":           true,
+		"ann-representative-manifold-100k-768-v1":  true,
+		"ann-representative-manifold-1m-768-v1":    true,
+		"ann-representative-clustered-100k-768-v1": true,
+		"ann-representative-clustered-1m-768-v1":   true,
+		"lexical-beir-msmarco-subsets-v1":          true,
+		"ldbc-sf1-v1":                              true,
+		"ldbc-sf10-v1":                             true,
+		"generic-portfolio-hybrid-100k-v1":         true,
 	}
 	seenSeeds := make(map[float64]bool, len(rawDatasets))
 	for _, raw := range rawDatasets {

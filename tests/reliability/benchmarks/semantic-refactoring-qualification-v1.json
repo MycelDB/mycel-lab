@@ -141,6 +141,228 @@
       }
     },
     {
+      "name": "ann-stress-random-ip-100k-768-v1",
+      "kind": "ann-vector",
+      "seed": 9042101,
+      "identity": {
+        "format": "myceldb.ann-qualification.v1",
+        "contractId": "myceldb-ann-qualification-v1",
+        "class": "STRESS",
+        "scale": "TUNING",
+        "generator": "random-inner-product-v1",
+        "datasetSeed": "0x6a09e667f3bcc909",
+        "querySeed": "0xbb67ae8584caa73b",
+        "vectors": 100000,
+        "dimensions": 768,
+        "metric": "INNER_PRODUCT",
+        "queries": 100,
+        "topK": [
+          1,
+          10,
+          100
+        ],
+        "filterSelectivityBasisPoints": [
+          10000,
+          1000,
+          100,
+          10
+        ],
+        "datasetSHA256": "b68ce6d28d9761ef0accb1a1967e1a467415ba83bdfe48354e3fc74ab6ff765b",
+        "groundTruthSHA256": "3481c0697ed24178bc649eb26c7bb1a09139ef40823fdc94243ad42f525ef549"
+      },
+      "identityDigest": "sha256:d3752e83e3b6cbc2ec392a524d05aadfe6208e991d7db6fdfb0d4009fbf6459d",
+      "materialization": {
+        "format": "myceldb.ann-qualification.v1",
+        "requireContentSha256InReport": true,
+        "requireGeneratorRevisionInReport": true
+      }
+    },
+    {
+      "name": "ann-stress-random-ip-1m-768-v1",
+      "kind": "ann-vector",
+      "seed": 9042102,
+      "identity": {
+        "format": "myceldb.ann-qualification.v1",
+        "contractId": "myceldb-ann-qualification-v1",
+        "class": "STRESS",
+        "scale": "RELEASE",
+        "generator": "random-inner-product-v1",
+        "datasetSeed": "0x6a09e667f3bcc909",
+        "querySeed": "0xbb67ae8584caa73b",
+        "vectors": 1000000,
+        "dimensions": 768,
+        "metric": "INNER_PRODUCT",
+        "queries": 100,
+        "topK": [
+          1,
+          10,
+          100
+        ],
+        "filterSelectivityBasisPoints": [
+          10000,
+          1000,
+          100,
+          10
+        ],
+        "datasetSHA256": "72f0be8a81c7daf39449492b5f7e9121d3af1693c987068e934d11f301dfbd47",
+        "groundTruthSHA256": "c94ce0d22b1a0d722d7672295017c6eacef60e20c55f83ecfaf13bd37d81d3ae"
+      },
+      "identityDigest": "sha256:2eae0bcf9cd944a38b10533421528ed4913f46a42f188b7eea5f8038e4c4ac9c",
+      "materialization": {
+        "format": "myceldb.ann-qualification.v1",
+        "requireContentSha256InReport": true,
+        "requireGeneratorRevisionInReport": true
+      }
+    },
+    {
+      "name": "ann-representative-manifold-100k-768-v1",
+      "kind": "ann-vector",
+      "seed": 9042103,
+      "identity": {
+        "format": "myceldb.ann-qualification.v1",
+        "contractId": "myceldb-ann-qualification-v1",
+        "class": "REPRESENTATIVE",
+        "scale": "TUNING",
+        "generator": "normalized-manifold-v1",
+        "datasetSeed": "0x510e527fade682d1",
+        "querySeed": "0x9b05688c2b3e6c1f",
+        "vectors": 100000,
+        "dimensions": 768,
+        "metric": "COSINE",
+        "queries": 100,
+        "topK": [
+          1,
+          10,
+          100
+        ],
+        "filterSelectivityBasisPoints": [
+          10000,
+          1000,
+          100,
+          10
+        ],
+        "datasetSHA256": "818b7ec304ac8aa55a5ec52c83b0a07ad19e4b10450ac971026ae56ad4bdf5a6",
+        "groundTruthSHA256": "0a72c59e53bc564433dada9137b5dbf2be0228584eb9e8b32eaa50b9479f590b"
+      },
+      "identityDigest": "sha256:2190a4c4f8a7c9bccadce02669e5dec2c8e0c271a4395e1b4ea04a5daca70bf9",
+      "materialization": {
+        "format": "myceldb.ann-qualification.v1",
+        "requireContentSha256InReport": true,
+        "requireGeneratorRevisionInReport": true
+      }
+    },
+    {
+      "name": "ann-representative-manifold-1m-768-v1",
+      "kind": "ann-vector",
+      "seed": 9042104,
+      "identity": {
+        "format": "myceldb.ann-qualification.v1",
+        "contractId": "myceldb-ann-qualification-v1",
+        "class": "REPRESENTATIVE",
+        "scale": "RELEASE",
+        "generator": "normalized-manifold-v1",
+        "datasetSeed": "0x510e527fade682d1",
+        "querySeed": "0x9b05688c2b3e6c1f",
+        "vectors": 1000000,
+        "dimensions": 768,
+        "metric": "COSINE",
+        "queries": 100,
+        "topK": [
+          1,
+          10,
+          100
+        ],
+        "filterSelectivityBasisPoints": [
+          10000,
+          1000,
+          100,
+          10
+        ],
+        "datasetSHA256": "7779c3ae03d51137530722681e286798af650050162617966c6eea43af775daf",
+        "groundTruthSHA256": "1e9544f6cfda1361a0131caf1413fd0b36b4ff06f73e4802015f2437b7ec3604"
+      },
+      "identityDigest": "sha256:18aed896696ae8b699335a9b2a002e7adf8f1a084995f55a92e9e08edfc1ec7d",
+      "materialization": {
+        "format": "myceldb.ann-qualification.v1",
+        "requireContentSha256InReport": true,
+        "requireGeneratorRevisionInReport": true
+      }
+    },
+    {
+      "name": "ann-representative-clustered-100k-768-v1",
+      "kind": "ann-vector",
+      "seed": 9042105,
+      "identity": {
+        "format": "myceldb.ann-qualification.v1",
+        "contractId": "myceldb-ann-qualification-v1",
+        "class": "REPRESENTATIVE",
+        "scale": "TUNING",
+        "generator": "clustered-semantic-v1",
+        "datasetSeed": "0x1f83d9abfb41bd6b",
+        "querySeed": "0x5be0cd19137e2179",
+        "vectors": 100000,
+        "dimensions": 768,
+        "metric": "COSINE",
+        "queries": 100,
+        "topK": [
+          1,
+          10,
+          100
+        ],
+        "filterSelectivityBasisPoints": [
+          10000,
+          1000,
+          100,
+          10
+        ],
+        "datasetSHA256": "a556945583321763c32598416d0235555593e7a4f9e57294d5b40e13983874c8",
+        "groundTruthSHA256": "fd0354a680f850804bf094a3a783f3ff9f5dc4c3f285e0485f352617ec344eb9"
+      },
+      "identityDigest": "sha256:24b3d080c528604c71b41f2e8821dbfecbce70445a2cf1006896d5739f1b0919",
+      "materialization": {
+        "format": "myceldb.ann-qualification.v1",
+        "requireContentSha256InReport": true,
+        "requireGeneratorRevisionInReport": true
+      }
+    },
+    {
+      "name": "ann-representative-clustered-1m-768-v1",
+      "kind": "ann-vector",
+      "seed": 9042106,
+      "identity": {
+        "format": "myceldb.ann-qualification.v1",
+        "contractId": "myceldb-ann-qualification-v1",
+        "class": "REPRESENTATIVE",
+        "scale": "RELEASE",
+        "generator": "clustered-semantic-v1",
+        "datasetSeed": "0x1f83d9abfb41bd6b",
+        "querySeed": "0x5be0cd19137e2179",
+        "vectors": 1000000,
+        "dimensions": 768,
+        "metric": "COSINE",
+        "queries": 100,
+        "topK": [
+          1,
+          10,
+          100
+        ],
+        "filterSelectivityBasisPoints": [
+          10000,
+          1000,
+          100,
+          10
+        ],
+        "datasetSHA256": "1e3dfc20dadcb1365b21724b6b03eb497b86236fbc3ebd4c354a5f5a1a39c88f",
+        "groundTruthSHA256": "a3dd2349738aabbf6007e48da9b4e415b2db7c8b1012143765a8c1d7d46c73cf"
+      },
+      "identityDigest": "sha256:4cbf01df2a649a95ad6cc32ce3ab32e75f9954a5f7b12f731fc9cf515db6ed3a",
+      "materialization": {
+        "format": "myceldb.ann-qualification.v1",
+        "requireContentSha256InReport": true,
+        "requireGeneratorRevisionInReport": true
+      }
+    },
+    {
       "name": "lexical-beir-msmarco-subsets-v1",
       "kind": "lexical",
       "seed": 9042003,
