@@ -102,7 +102,9 @@
         "hnsw-format-versioned-checksummed",
         "hnsw-corruption-fails-closed",
         "hnsw-storage-replica-local-rebuildable",
-        "legacy-flat-reopen-preserved"
+        "legacy-flat-reopen-preserved",
+        "controlled-arm64-ann-latency-memory-storage-recorded",
+        "adaptive-thresholds-derived-from-recorded-evidence"
       ]
     },
     {
