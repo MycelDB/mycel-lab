@@ -1,0 +1,148 @@
+package spec
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T) {
+	path := filepath.Join("..", "..", "..", "tests", "reliability", "contracts", "semantic-refactoring-phase-6-approximate-vector-v1.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Phase         int      `json:"phase"`
+		Tranche       string   `json:"tranche"`
+		Destructive   bool     `json:"destructive"`
+		APIContractID string   `json:"apiContractId"`
+		ScenarioIDs   []string `json:"scenarioIds"`
+		Execution     struct {
+			Driver                           string `json:"driver"`
+			AllowlistedCommandsOnly          bool   `json:"allowlistedCommandsOnly"`
+			RequireCleanSupported            bool   `json:"requireCleanSupported"`
+			CreatesClusterEnvironment        bool   `json:"createsClusterEnvironment"`
+			UsesHostedProviderCredentials    bool   `json:"usesHostedProviderCredentials"`
+			RecordsSourceRevisions           bool   `json:"recordsSourceRevisions"`
+			RecordsImageProvenance           bool   `json:"recordsImageProvenance"`
+			ImageProvenanceWhenNoEnvironment string `json:"imageProvenanceWhenNoEnvironment"`
+			RecordsOutputDigests             bool   `json:"recordsOutputDigests"`
+			RecordsCompletedChecks           bool   `json:"recordsCompletedChecks"`
+			BoundedOutputBytes               int    `json:"boundedOutputBytes"`
+			RedactionFailsClosed             bool   `json:"redactionFailsClosed"`
+			RedactsWorkspacePaths            bool   `json:"redactsWorkspacePaths"`
+			DestructiveSeparateApproval      bool   `json:"destructiveRunsRequireSeparateApproval"`
+			DestructiveConfirmationFlag      string `json:"destructiveConfirmationFlag"`
+		} `json:"executionContract"`
+		HNSW struct {
+			Format                        string  `json:"format"`
+			ReplicaLocal                  bool    `json:"replicaLocal"`
+			Rebuildable                   bool    `json:"rebuildable"`
+			VectorAuthority               bool    `json:"vectorAuthority"`
+			ScoreAuthority                bool    `json:"scoreAuthority"`
+			UnknownVersionsFailClosed     bool    `json:"unknownVersionsFailClosed"`
+			CorruptionQuarantinedFenced   bool    `json:"corruptionQuarantinedAndFenced"`
+			MaximumConnectionsMinimum     int     `json:"maximumConnectionsMinimum"`
+			MaximumConnectionsMaximum     int     `json:"maximumConnectionsMaximum"`
+			MaximumConnectionsDefault     int     `json:"maximumConnectionsDefault"`
+			ConstructionEffortMinimum     int     `json:"constructionEffortMinimum"`
+			ConstructionEffortMaximum     int     `json:"constructionEffortMaximum"`
+			ConstructionEffortDefault     int     `json:"constructionEffortDefault"`
+			EffortAtLeastConnections      bool    `json:"constructionEffortAtLeastMaximumConnections"`
+			RuntimeEffortCallerControlled bool    `json:"runtimeEffortCallerControlled"`
+			MinimumRecallAt10             float64 `json:"minimumRecallAt10"`
+		} `json:"hnswContracts"`
+		Retrieval struct {
+			ExactPreserved                        bool `json:"exactPreserved"`
+			ApproximateFunctional                 bool `json:"approximateFunctional"`
+			AutoFunctional                        bool `json:"autoFunctional"`
+			RequestedAchievedIndependent          bool `json:"requestedAchievedAccuracyIndependent"`
+			AuthoritativeReranking                bool `json:"authoritativeFloat32Reranking"`
+			ThresholdAfterReranking               bool `json:"thresholdAfterReranking"`
+			OrderingAfterReranking                bool `json:"orderingAfterReranking"`
+			IndexOnlyApproximateRequiresANN       bool `json:"indexOnlyApproximateRequiresAnn"`
+			IndexOnlyFallsBack                    bool `json:"indexOnlyFallsBack"`
+			WaitForIndexBounded                   bool `json:"waitForIndexBounded"`
+			SnapshotCompleteANNAndPending         bool `json:"snapshotCompleteCombinesAnnAndExactPending"`
+			PendingCoverageUpgradesRecall         bool `json:"snapshotCompletePendingCoverageUpgradesRecall"`
+			FineGrainedUsesANN                    bool `json:"fineGrainedUsesAnn"`
+			FineGrainedAuthorizedFirst            bool `json:"fineGrainedFallbackAuthorizedIdsFirst"`
+			CurrentErasureExcludedBeforeTraversal bool `json:"currentErasureExcludedBeforeTraversal"`
+			CurrentSecurityRechecked              bool `json:"currentSecurityRecheckedBeforePublication"`
+			TypedVectorsInvokeInference           bool `json:"typedVectorsInvokeInference"`
+			ReadWriteRejectedBeforeEffects        bool `json:"readWriteRejectedBeforeRetrievalEffects"`
+			ExplainSideEffectFree                 bool `json:"explainSideEffectFree"`
+			LexicalIncluded                       bool `json:"lexicalRetrievalIncluded"`
+		} `json:"retrievalContracts"`
+		Adaptive struct {
+			HysteresisRequired             bool   `json:"hysteresisRequired"`
+			SwitchCreatesNewGeneration     bool   `json:"switchCreatesNewGeneration"`
+			LogicalVersionChanged          bool   `json:"logicalVersionChangedBySwitch"`
+			FailedReplacementPreserves     bool   `json:"failedReplacementPreservesPredecessor"`
+			PinnedPredecessorProtected     bool   `json:"pinnedPredecessorProtected"`
+			PromotedReplicaRebuilds        bool   `json:"promotedReplicaRebuildsWithNewFence"`
+			ProductionThresholdsAccepted   bool   `json:"productionThresholdsAccepted"`
+			MaximumBuildWorkingMemoryBytes uint64 `json:"maximumBuildWorkingMemoryBytes"`
+		} `json:"adaptiveContracts"`
+		Clients struct {
+			GoApproximateAuto        bool `json:"goApproximateAutoBuilder"`
+			RustApproximateAuto      bool `json:"rustApproximateAutoBuilder"`
+			GoHNSW                   bool `json:"goHnswConstructionBuilder"`
+			RustHNSW                 bool `json:"rustHnswConstructionBuilder"`
+			ConsoleAccuracy          bool `json:"consoleRequestedAchievedAccuracy"`
+			ConsoleHNSW              bool `json:"consoleHnswConfiguration"`
+			RawVectorExposed         bool `json:"rawVectorBytesExposedToTypeScript"`
+			ContinuationTokenExposed bool `json:"continuationTokenExposed"`
+			AuthorizationExposed     bool `json:"authorizationRevisionExposed"`
+			LocalPathExposed         bool `json:"localPathExposed"`
+			StringSafeCounters       bool `json:"javascriptVisibleCountersAreDecimalStrings"`
+		} `json:"clientContracts"`
+		Scenarios []struct {
+			ID             string   `json:"id"`
+			Name           string   `json:"name"`
+			NonDestructive bool     `json:"nonDestructive"`
+			Checks         []string `json:"checks"`
+		} `json:"contractScenarios"`
+		Redaction struct {
+			Forbidden []string `json:"forbiddenArtifactKeys"`
+		} `json:"redaction"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	expectedScenarios := []string{"SR-ANN-CORE-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"}
+	if fixture.Phase != 6 || fixture.Tranche != "replica-local-hnsw-approximate-retrieval-clients" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expectedScenarios) || len(fixture.Scenarios) != len(expectedScenarios) {
+		t.Fatal("invalid Phase 6 fixture identity")
+	}
+	for index, scenario := range fixture.Scenarios {
+		if scenario.ID != expectedScenarios[index] || scenario.Name == "" || !scenario.NonDestructive || len(scenario.Checks) < 6 {
+			t.Fatalf("invalid scenario: %+v", scenario)
+		}
+	}
+	execution := fixture.Execution
+	if execution.Driver != "mycel-lab phase6" || !execution.AllowlistedCommandsOnly || !execution.RequireCleanSupported || execution.CreatesClusterEnvironment || execution.UsesHostedProviderCredentials || !execution.RecordsSourceRevisions || !execution.RecordsImageProvenance || execution.ImageProvenanceWhenNoEnvironment != "not_applicable_no_environment_created" || !execution.RecordsOutputDigests || !execution.RecordsCompletedChecks || execution.BoundedOutputBytes != 256*1024 || !execution.RedactionFailsClosed || !execution.RedactsWorkspacePaths || !execution.DestructiveSeparateApproval || execution.DestructiveConfirmationFlag != "--confirm-destructive" {
+		t.Fatal("Phase 6 execution contract drifted")
+	}
+	hnsw := fixture.HNSW
+	if hnsw.Format != "MYCLHNW1" || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
+		t.Fatal("Phase 6 HNSW contract drifted")
+	}
+	retrieval := fixture.Retrieval
+	if !retrieval.ExactPreserved || !retrieval.ApproximateFunctional || !retrieval.AutoFunctional || !retrieval.RequestedAchievedIndependent || !retrieval.AuthoritativeReranking || !retrieval.ThresholdAfterReranking || !retrieval.OrderingAfterReranking || !retrieval.IndexOnlyApproximateRequiresANN || retrieval.IndexOnlyFallsBack || !retrieval.WaitForIndexBounded || !retrieval.SnapshotCompleteANNAndPending || retrieval.PendingCoverageUpgradesRecall || retrieval.FineGrainedUsesANN || !retrieval.FineGrainedAuthorizedFirst || !retrieval.CurrentErasureExcludedBeforeTraversal || !retrieval.CurrentSecurityRechecked || retrieval.TypedVectorsInvokeInference || !retrieval.ReadWriteRejectedBeforeEffects || !retrieval.ExplainSideEffectFree || retrieval.LexicalIncluded {
+		t.Fatal("Phase 6 retrieval contract drifted")
+	}
+	adaptive := fixture.Adaptive
+	if !adaptive.HysteresisRequired || !adaptive.SwitchCreatesNewGeneration || adaptive.LogicalVersionChanged || !adaptive.FailedReplacementPreserves || !adaptive.PinnedPredecessorProtected || !adaptive.PromotedReplicaRebuilds || adaptive.ProductionThresholdsAccepted || adaptive.MaximumBuildWorkingMemoryBytes != 512*1024*1024 {
+		t.Fatal("Phase 6 adaptive contract drifted")
+	}
+	clients := fixture.Clients
+	if !clients.GoApproximateAuto || !clients.RustApproximateAuto || !clients.GoHNSW || !clients.RustHNSW || !clients.ConsoleAccuracy || !clients.ConsoleHNSW || clients.RawVectorExposed || clients.ContinuationTokenExposed || clients.AuthorizationExposed || clients.LocalPathExposed || !clients.StringSafeCounters {
+		t.Fatal("Phase 6 client contract drifted")
+	}
+	if len(fixture.Redaction.Forbidden) < 15 {
+		t.Fatal("Phase 6 redaction contract drifted")
+	}
+}

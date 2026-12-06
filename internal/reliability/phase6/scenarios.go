@@ -1,0 +1,167 @@
+package phase6
+
+import (
+	"fmt"
+	"sort"
+)
+
+const (
+	ContractID          = "myceldb-semantic-refactoring-2.0"
+	ContractFixturePath = "mycel-lab/tests/reliability/contracts/semantic-refactoring-phase-6-approximate-vector-v1.json"
+)
+
+type Step struct {
+	ID         string
+	Repository string
+	Command    string
+	Args       []string
+	Env        map[string]string
+	Checks     []string
+}
+
+type Definition struct {
+	ID    string
+	Name  string
+	Steps []Step
+}
+
+var repositoryDirectories = map[string]string{
+	"mycel-api":      "mycel-api",
+	"mycel":          "mycel",
+	"mycel-go-sdk":   "mycel-go-sdk",
+	"mycel-rust-sdk": "mycel-rust-sdk",
+	"mycel-console":  "mycel-console",
+	"mycel-lab":      "mycel-lab",
+}
+
+var allowedCommands = map[string]struct{}{
+	"cargo": {},
+	"go":    {},
+	"npm":   {},
+}
+
+func Definitions() []Definition {
+	return []Definition{
+		{
+			ID: "SR-ANN-CORE-001", Name: "deterministic-hnsw-format-recall-and-replica-local-storage",
+			Steps: []Step{{
+				ID: "daemon-hnsw-core", Repository: "mycel", Command: "go",
+				Args:   []string{"test", "./internal/index/hnsw", "./internal/index/storage", "./internal/search/reference", "-run", "^(TestCommittedReferenceRecallAt10|TestANNRecallReferenceContract|TestBuildIsDeterministicAndRejectsDuplicateEntries|TestSearchSupportsMetricsEligibilityAndSecurityExclusion|TestSearchCandidateBudgetIsHard|TestFormatRoundTripAndFileBackedSearch|TestFormatDetectsSectionCorruptionAndUnknownVersion|TestFormatRejectsMalformedTopologyBeforePublication|TestStorePublishesAndReopensHNSWGeneration|TestFailedHNSWReplacementLeavesServingPredecessor|TestStoreReopensLegacyFlatManifestWithoutMaterializerField)$"},
+				Env:    map[string]string{"GOWORK": "off"},
+				Checks: []string{"hnsw-build-search-deterministic", "hnsw-reference-recall-at10", "hnsw-format-versioned-checksummed", "hnsw-corruption-fails-closed", "hnsw-storage-replica-local-rebuildable", "legacy-flat-reopen-preserved"},
+			}},
+		},
+		{
+			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
+			Steps: []Step{
+				{
+					ID: "daemon-approximate-retrieval", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/retrieval/model", "./internal/retrieval/service", "-run", "^(TestPolicyKeepsCoverageAccuracyAndPartialResultsIndependent|TestApproximateHNSWReranksAuthoritativeVectorsAndReportsAccuracy|TestAutoUsesExactFlatPathAndPreservesRequestedAccuracy|TestApproximateIndexOnlyRejectsFlatGenerationBeforeVectorReads|TestApproximateSnapshotCompleteCombinesANNBaseAndExactPending|TestApproximateFilterTraversesAuthorizedPopulationButPublishesOnlyEligibleEntities|TestApproximateTraversalExcludesCurrentlyErasedEntity|TestApproximateCandidateBudgetHonorsPartialResultPolicy|TestApproximateRejectsFineGrainedSecurityPopulation|TestApproximateRechecksSecurityBeforeTraversal|TestCorruptGenerationIsFencedBeforeRetrievalFailsClosed|TestExactRetrievalUsesHNSWIdentitySectionButAuthoritativeScores)$"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"approximate-and-auto-functional", "ann-candidates-authoritatively-reranked", "requested-achieved-accuracy-independent", "snapshot-complete-combines-ann-and-exact-pending", "current-erasure-excluded-before-traversal", "fine-grained-population-fails-closed", "exact-semantics-do-not-use-ann-scores"},
+				},
+				{
+					ID: "daemon-approximate-api", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/daemon/api/client", "./internal/daemon/api/structured", "-run", "^(TestRetrievalPolicyAccuracyRoundTripsApproximateAndAuto|TestExplainRetrievalReportsReadOnlyPreconditionWithoutExecution|TestExecuteRetrievalRejectsReadWriteTransactionBeforeRetrievalWork|TestRetrievalErrorUsesStableTypedDetailsWithoutCauseText)$"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"approximate-policy-round-trips", "explain-remains-side-effect-free", "read-write-rejected-before-ann-work", "structured-errors-remain-bounded"},
+				},
+			},
+		},
+		{
+			ID: "SR-ANN-RECOVERY-001", Name: "adaptive-generation-promotion-corruption-and-race-recovery",
+			Steps: []Step{
+				{
+					ID: "daemon-adaptive-recovery", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/service", "./internal/index/storage", "-run", "^(TestAdaptiveGenerationPolicyUsesHysteresis|TestAdaptiveGenerationPolicyHonorsImmutablePermissions|TestBuildWorkerBuildsHNSWFromAuthoritativeSnapshot|TestBuildWorkerAdaptivelyReplacesFlatAndHNSWWithHysteresis|TestBuildWorkerPromotedReplicaRebuildsHNSWWithNewFence|TestBuildWorkerReplacementRetainsPinnedPredecessor|TestBuildWorkerLeadershipChangeLeavesPredecessorServing|TestHNSWBuildMemoryEstimateFailsClosed)$"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"adaptive-switching-uses-hysteresis", "adaptive-switching-creates-new-generation", "failed-replacement-preserves-predecessor", "promoted-replica-rebuilds-hnsw", "hnsw-build-memory-bounded"},
+				},
+				{
+					ID: "daemon-ann-race", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "-race", "./internal/index/hnsw", "./internal/index/storage", "./internal/index/service", "./internal/retrieval/service"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-index-storage-retrieval-race-safe", "physical-work-outside-authoritative-apply"},
+				},
+			},
+		},
+		{
+			ID: "SR-ANN-CLIENTS-001", Name: "sdk-console-approximate-operability-and-evidence-isolation",
+			Steps: []Step{
+				{ID: "go-sdk-ann-contracts", Repository: "mycel-go-sdk", Command: "go", Args: []string{"test", "./...", "-run", "^(TestHNSWConstructionOptionsValidateBoundsAndPreserveOmission|TestRetrievalPolicyAndCoverageBudgetRemainIndependent)$"}, Env: map[string]string{"GOWORK": "off"}, Checks: []string{"go-sdk-hnsw-construction-builder", "go-sdk-approximate-auto-policy-builder"}},
+				{ID: "rust-sdk-ann-contracts", Repository: "mycel-rust-sdk", Command: "cargo", Args: []string{"test", "-p", "mycel-sdk", "hnsw_construction_options_validate_bounds_and_preserve_omission"}, Checks: []string{"rust-sdk-hnsw-construction-builder"}},
+				{ID: "rust-sdk-accuracy-contracts", Repository: "mycel-rust-sdk", Command: "cargo", Args: []string{"test", "-p", "mycel-sdk", "policies_keep_accuracy_coverage_and_partial_results_independent"}, Checks: []string{"rust-sdk-approximate-auto-policy-builder"}},
+				{ID: "console-ann-workflow", Repository: "mycel-console", Command: "npm", Args: []string{"test", "--", "--runInBand", "src/features/retrieval/pages/ExactRetrievalPage.test.tsx", "src/features/intelligence/indexes/pages/IndexesPage.test.tsx"}, Env: map[string]string{"CI": "1"}, Checks: []string{"console-requested-achieved-accuracy-rendered", "console-hnsw-version-configuration-rendered", "console-continuations-remain-local-handles"}},
+				{ID: "console-tauri-ann-boundary", Repository: "mycel-console", Command: "cargo", Args: []string{"test", "--manifest-path", "src-tauri/Cargo.toml", "commands::retrieval::tests::", "--", "--nocapture"}, Checks: []string{"console-accuracy-input-typed", "console-raw-vectors-and-tokens-remain-private"}},
+				{ID: "lab-phase6-contract", Repository: "mycel-lab", Command: "go", Args: []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6"}, Env: map[string]string{"GOWORK": "off"}, Checks: []string{"phase6-redacted-bounded-clean-source-evidence"}},
+			},
+		},
+	}
+}
+
+func DefinitionByID(id string) (Definition, bool) {
+	for _, definition := range Definitions() {
+		if definition.ID == id {
+			return definition, true
+		}
+	}
+	return Definition{}, false
+}
+
+func DefinitionIDs() []string {
+	definitions := Definitions()
+	ids := make([]string, 0, len(definitions))
+	for _, definition := range definitions {
+		ids = append(ids, definition.ID)
+	}
+	return ids
+}
+
+func repositoryDirectory(name string) (string, error) {
+	directory, ok := repositoryDirectories[name]
+	if !ok {
+		return "", fmt.Errorf("unsupported Phase 6 scenario repository %q", name)
+	}
+	return directory, nil
+}
+
+func validateDefinition(definition Definition) error {
+	if definition.ID == "" || definition.Name == "" || len(definition.Steps) == 0 {
+		return fmt.Errorf("invalid Phase 6 scenario definition %+v", definition)
+	}
+	stepIDs := map[string]struct{}{}
+	for _, step := range definition.Steps {
+		if step.ID == "" || step.Repository == "" || step.Command == "" {
+			return fmt.Errorf("scenario %s has an incomplete step", definition.ID)
+		}
+		if _, duplicate := stepIDs[step.ID]; duplicate {
+			return fmt.Errorf("scenario %s repeats step %s", definition.ID, step.ID)
+		}
+		stepIDs[step.ID] = struct{}{}
+		if _, ok := allowedCommands[step.Command]; !ok {
+			return fmt.Errorf("scenario %s step %s uses non-allowlisted command %q", definition.ID, step.ID, step.Command)
+		}
+		if _, err := repositoryDirectory(step.Repository); err != nil {
+			return err
+		}
+		if len(step.Args) == 0 || len(step.Checks) == 0 {
+			return fmt.Errorf("scenario %s step %s has no arguments or checks", definition.ID, step.ID)
+		}
+	}
+	return nil
+}
+
+func sortedChecks(steps []Step) []string {
+	seen := map[string]struct{}{}
+	for _, step := range steps {
+		for _, check := range step.Checks {
+			seen[check] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for check := range seen {
+		out = append(out, check)
+	}
+	sort.Strings(out)
+	return out
+}

@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "phase": 6,
+  "tranche": "replica-local-hnsw-approximate-retrieval-clients",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-ANN-CORE-001",
+    "SR-ANN-EXECUTION-001",
+    "SR-ANN-RECOVERY-001",
+    "SR-ANN-CLIENTS-001"
+  ],
+  "executionContract": {
+    "driver": "mycel-lab phase6",
+    "allowlistedCommandsOnly": true,
+    "requireCleanSupported": true,
+    "createsClusterEnvironment": false,
+    "usesHostedProviderCredentials": false,
+    "recordsSourceRevisions": true,
+    "recordsImageProvenance": true,
+    "imageProvenanceWhenNoEnvironment": "not_applicable_no_environment_created",
+    "recordsOutputDigests": true,
+    "recordsCompletedChecks": true,
+    "boundedOutputBytes": 262144,
+    "redactionFailsClosed": true,
+    "redactsWorkspacePaths": true,
+    "destructiveRunsRequireSeparateApproval": true,
+    "destructiveConfirmationFlag": "--confirm-destructive"
+  },
+  "hnswContracts": {
+    "format": "MYCLHNW1",
+    "replicaLocal": true,
+    "rebuildable": true,
+    "vectorAuthority": false,
+    "scoreAuthority": false,
+    "unknownVersionsFailClosed": true,
+    "corruptionQuarantinedAndFenced": true,
+    "maximumConnectionsMinimum": 4,
+    "maximumConnectionsMaximum": 64,
+    "maximumConnectionsDefault": 16,
+    "constructionEffortMinimum": 16,
+    "constructionEffortMaximum": 4096,
+    "constructionEffortDefault": 200,
+    "constructionEffortAtLeastMaximumConnections": true,
+    "runtimeEffortCallerControlled": false,
+    "minimumRecallAt10": 0.95
+  },
+  "retrievalContracts": {
+    "exactPreserved": true,
+    "approximateFunctional": true,
+    "autoFunctional": true,
+    "requestedAchievedAccuracyIndependent": true,
+    "authoritativeFloat32Reranking": true,
+    "thresholdAfterReranking": true,
+    "orderingAfterReranking": true,
+    "indexOnlyApproximateRequiresAnn": true,
+    "indexOnlyFallsBack": false,
+    "waitForIndexBounded": true,
+    "snapshotCompleteCombinesAnnAndExactPending": true,
+    "snapshotCompletePendingCoverageUpgradesRecall": false,
+    "fineGrainedUsesAnn": false,
+    "fineGrainedFallbackAuthorizedIdsFirst": true,
+    "currentErasureExcludedBeforeTraversal": true,
+    "currentSecurityRecheckedBeforePublication": true,
+    "typedVectorsInvokeInference": false,
+    "readWriteRejectedBeforeRetrievalEffects": true,
+    "explainSideEffectFree": true,
+    "lexicalRetrievalIncluded": false
+  },
+  "adaptiveContracts": {
+    "hysteresisRequired": true,
+    "switchCreatesNewGeneration": true,
+    "logicalVersionChangedBySwitch": false,
+    "failedReplacementPreservesPredecessor": true,
+    "pinnedPredecessorProtected": true,
+    "promotedReplicaRebuildsWithNewFence": true,
+    "productionThresholdsAccepted": false,
+    "maximumBuildWorkingMemoryBytes": 536870912
+  },
+  "clientContracts": {
+    "goApproximateAutoBuilder": true,
+    "rustApproximateAutoBuilder": true,
+    "goHnswConstructionBuilder": true,
+    "rustHnswConstructionBuilder": true,
+    "consoleRequestedAchievedAccuracy": true,
+    "consoleHnswConfiguration": true,
+    "rawVectorBytesExposedToTypeScript": false,
+    "continuationTokenExposed": false,
+    "authorizationRevisionExposed": false,
+    "localPathExposed": false,
+    "javascriptVisibleCountersAreDecimalStrings": true
+  },
+  "contractScenarios": [
+    {
+      "id": "SR-ANN-CORE-001",
+      "name": "deterministic-hnsw-format-recall-and-replica-local-storage",
+      "nonDestructive": true,
+      "checks": [
+        "hnsw-build-search-deterministic",
+        "hnsw-reference-recall-at10",
+        "hnsw-format-versioned-checksummed",
+        "hnsw-corruption-fails-closed",
+        "hnsw-storage-replica-local-rebuildable",
+        "legacy-flat-reopen-preserved"
+      ]
+    },
+    {
+      "id": "SR-ANN-EXECUTION-001",
+      "name": "approximate-auto-authoritative-reranking-and-security",
+      "nonDestructive": true,
+      "checks": [
+        "approximate-and-auto-functional",
+        "ann-candidates-authoritatively-reranked",
+        "requested-achieved-accuracy-independent",
+        "snapshot-complete-combines-ann-and-exact-pending",
+        "current-erasure-excluded-before-traversal",
+        "fine-grained-population-fails-closed",
+        "exact-semantics-do-not-use-ann-scores",
+        "approximate-policy-round-trips",
+        "explain-remains-side-effect-free",
+        "read-write-rejected-before-ann-work",
+        "structured-errors-remain-bounded"
+      ]
+    },
+    {
+      "id": "SR-ANN-RECOVERY-001",
+      "name": "adaptive-generation-promotion-corruption-and-race-recovery",
+      "nonDestructive": true,
+      "checks": [
+        "adaptive-switching-uses-hysteresis",
+        "adaptive-switching-creates-new-generation",
+        "failed-replacement-preserves-predecessor",
+        "promoted-replica-rebuilds-hnsw",
+        "hnsw-build-memory-bounded",
+        "ann-index-storage-retrieval-race-safe",
+        "physical-work-outside-authoritative-apply"
+      ]
+    },
+    {
+      "id": "SR-ANN-CLIENTS-001",
+      "name": "sdk-console-approximate-operability-and-evidence-isolation",
+      "nonDestructive": true,
+      "checks": [
+        "go-sdk-hnsw-construction-builder",
+        "go-sdk-approximate-auto-policy-builder",
+        "rust-sdk-hnsw-construction-builder",
+        "rust-sdk-approximate-auto-policy-builder",
+        "console-requested-achieved-accuracy-rendered",
+        "console-hnsw-version-configuration-rendered",
+        "console-continuations-remain-local-handles",
+        "console-accuracy-input-typed",
+        "console-raw-vectors-and-tokens-remain-private",
+        "phase6-redacted-bounded-clean-source-evidence"
+      ]
+    }
+  ],
+  "expectedErrors": {
+    "accuracyUnsupported": {"code": "FAILED_PRECONDITION", "reason": "RETRIEVAL_ACCURACY_UNSUPPORTED", "retryDisposition": "OPERATOR_ACTION"},
+    "coverageUnavailable": {"code": "FAILED_PRECONDITION", "reason": "INDEX_COVERAGE_UNAVAILABLE", "retryDisposition": "AFTER_STATE_CHANGE"},
+    "securityPopulationUnsupported": {"code": "FAILED_PRECONDITION", "reason": "SECURITY_POPULATION_UNSUPPORTED", "retryDisposition": "OPERATOR_ACTION"}
+  },
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "credentialSecret",
+      "encryptedSecret",
+      "providerBody",
+      "prompt",
+      "queryText",
+      "rawVector",
+      "secretValue",
+      "sourceText",
+      "sourceValue",
+      "vectorFloat32Le",
+      "continuationToken",
+      "cursorToken",
+      "pageToken",
+      "etag",
+      "fingerprint",
+      "manifestDigest",
+      "localPath"
+    ]
+  }
+}

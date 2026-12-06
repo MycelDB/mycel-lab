@@ -1,4 +1,4 @@
-.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts
+.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts
 
 PROVIDER_EMULATOR_IMAGE ?= local/mycel-provider-emulator:dev
 
@@ -24,6 +24,9 @@ phase4-contracts:
 
 phase5-contracts:
 	GOWORK=off go run ./cmd/mycel-lab phase5 run-all --workspace-root .. --require-clean
+
+phase6-contracts:
+	GOWORK=off go run ./cmd/mycel-lab phase6 run-all --workspace-root .. --require-clean
 
 fmt:
 	gofmt -w $$(find . -name '*.go')
