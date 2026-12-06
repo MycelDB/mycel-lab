@@ -113,6 +113,7 @@
       "name": "clean-source-representative-and-stress-ann-tuning-evidence",
       "nonDestructive": true,
       "checks": [
+        "lab-ann-qualification-manifest-aligned",
         "ann-stress-manifest-and-ground-truth-frozen",
         "ann-stress-100-query-tuning-evidence-recorded",
         "ann-manifold-manifest-and-ground-truth-frozen",

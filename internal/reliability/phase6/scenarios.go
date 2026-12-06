@@ -69,6 +69,12 @@ func Definitions() []Definition {
 			ID: "SR-ANN-TUNING-001", Name: "clean-source-representative-and-stress-ann-tuning-evidence",
 			Steps: []Step{
 				{
+					ID: "lab-ann-qualification-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^(TestSemanticRefactoringBenchmarkQualificationManifest|TestSemanticRefactoringPhase6ApproximateVectorContractFixture)$"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"lab-ann-qualification-manifest-aligned"},
+				},
+				{
 					ID: "ann-tuning-stress", Repository: "mycel", Command: "go",
 					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNTuningEvidence$", "-count=1", "-v", "-timeout=45m"},
 					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_TUNING_BENCHMARK": "1", "MYCEL_ANN_TUNING_DATASET": "ann-stress-random-ip-100k-768-v1"},
