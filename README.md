@@ -69,6 +69,8 @@ make phase6-contracts
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
 make phase6h4-storage
+# Qualify bounded concurrent segmented ANN execution, merge, reranking and budgets.
+make phase6h5-execution
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
@@ -165,9 +167,11 @@ write reports under `artifacts/phase5-contract/`. They are source-only and do no
 authorize destructive Compose or k3d qualification.
 
 Phase 6 contract scenarios cover deterministic `MYCLHNW1` artifacts, fixed-seed
-recall, authoritative ANN reranking, `APPROXIMATE`/`AUTO` evidence, current
-security exclusion, adaptive generation hysteresis, promoted-replica rebuild,
-and Go/Rust/Console operability. The Phase 6H.1 tuning scenario additionally
+recall, authoritative ANN reranking, bounded concurrent segmented search,
+execution-wide candidate and memory budgets, deadline cancellation,
+`APPROXIMATE`/`AUTO` evidence, current security exclusion, adaptive generation
+hysteresis, promoted-replica rebuild, and Go/Rust/Console operability. The Phase
+6H.1 tuning scenario additionally
 runs the pinned 100,000 × 768 random-inner-product stress, normalized-manifold,
 and clustered-semantic datasets against 100-query exact Top-100 ground truth.
 It records clean-source hardware, memory, storage, latency, candidate, recall and

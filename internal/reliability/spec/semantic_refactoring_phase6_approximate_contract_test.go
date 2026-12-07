@@ -60,6 +60,8 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 			AggregatePublicationAtomic              bool     `json:"aggregatePublicationAtomic"`
 			PartialSegmentServing                   bool     `json:"partialSegmentServing"`
 			SegmentIdentityChecksummed              bool     `json:"segmentIdentityChecksummed"`
+			MaximumConcurrentSegmentSearches        int      `json:"maximumConcurrentSegmentSearches"`
+			SegmentSearchDeadlineAware              bool     `json:"segmentSearchDeadlineAware"`
 			ReplicaLocal                            bool     `json:"replicaLocal"`
 			Rebuildable                             bool     `json:"rebuildable"`
 			VectorAuthority                         bool     `json:"vectorAuthority"`
@@ -89,6 +91,11 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 			WaitForIndexBounded                   bool `json:"waitForIndexBounded"`
 			SnapshotCompleteANNAndPending         bool `json:"snapshotCompleteCombinesAnnAndExactPending"`
 			PendingCoverageUpgradesRecall         bool `json:"snapshotCompletePendingCoverageUpgradesRecall"`
+			SegmentedANNFunctional                bool `json:"segmentedAnnFunctional"`
+			SegmentCandidatesMergedBeforeRerank   bool `json:"segmentCandidatesMergedBeforeAuthoritativeRerank"`
+			SegmentedCandidateBudgetBounded       bool `json:"segmentedExecutionCandidateBudgetBounded"`
+			SegmentedMemoryBudgetBounded          bool `json:"segmentedExecutionMemoryBudgetBounded"`
+			SegmentedBudgetExhaustionExplicit     bool `json:"segmentedBudgetExhaustionExplicit"`
 			FineGrainedUsesANN                    bool `json:"fineGrainedUsesAnn"`
 			FineGrainedAuthorizedFirst            bool `json:"fineGrainedFallbackAuthorizedIdsFirst"`
 			CurrentErasureExcludedBeforeTraversal bool `json:"currentErasureExcludedBeforeTraversal"`
@@ -149,11 +156,11 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 	}
 	hnsw := fixture.HNSW
 	expectedNavigationModes := []string{"DIRECT_METRIC", "NORMALIZED_COSINE", "MIPS_AUGMENTED_L2"}
-	if hnsw.Format != "MYCLHNW1" || hnsw.CurrentFormatVersion != 3 || hnsw.TopologyFormatVersion != 2 || hnsw.LegacyFormatVersion != 1 || !hnsw.PriorVersionsReadable || hnsw.MaximumBaseConnectionsDerivedMultiplier != 2 || hnsw.DefaultNavigationMode != "DIRECT_METRIC" || !reflect.DeepEqual(hnsw.InternalNavigationModes, expectedNavigationModes) || hnsw.DefaultNeighborSelectionMode != "DIVERSIFIED" || !hnsw.NearestSelectionRetainedForTuning || !hnsw.CandidateExtensionDisabledByDefault || !hnsw.RetainedPrunedCandidatesBounded || !hnsw.ReciprocalPruningBounded || !hnsw.TargetedConnectivityRepair || !hnsw.ConstructionCancellationAware || hnsw.SegmentedManifestVersion != 2 || hnsw.DefaultSegmentEntries != 25000 || hnsw.MaximumSegmentEntries != 100000 || !hnsw.SegmentsBuiltOneAtATime || !hnsw.AggregatePublicationAtomic || hnsw.PartialSegmentServing || !hnsw.SegmentIdentityChecksummed || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
+	if hnsw.Format != "MYCLHNW1" || hnsw.CurrentFormatVersion != 3 || hnsw.TopologyFormatVersion != 2 || hnsw.LegacyFormatVersion != 1 || !hnsw.PriorVersionsReadable || hnsw.MaximumBaseConnectionsDerivedMultiplier != 2 || hnsw.DefaultNavigationMode != "DIRECT_METRIC" || !reflect.DeepEqual(hnsw.InternalNavigationModes, expectedNavigationModes) || hnsw.DefaultNeighborSelectionMode != "DIVERSIFIED" || !hnsw.NearestSelectionRetainedForTuning || !hnsw.CandidateExtensionDisabledByDefault || !hnsw.RetainedPrunedCandidatesBounded || !hnsw.ReciprocalPruningBounded || !hnsw.TargetedConnectivityRepair || !hnsw.ConstructionCancellationAware || hnsw.SegmentedManifestVersion != 2 || hnsw.DefaultSegmentEntries != 25000 || hnsw.MaximumSegmentEntries != 100000 || !hnsw.SegmentsBuiltOneAtATime || !hnsw.AggregatePublicationAtomic || hnsw.PartialSegmentServing || !hnsw.SegmentIdentityChecksummed || hnsw.MaximumConcurrentSegmentSearches != 8 || !hnsw.SegmentSearchDeadlineAware || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
 		t.Fatal("Phase 6 HNSW contract drifted")
 	}
 	retrieval := fixture.Retrieval
-	if !retrieval.ExactPreserved || !retrieval.ApproximateFunctional || !retrieval.AutoFunctional || !retrieval.RequestedAchievedIndependent || !retrieval.AuthoritativeReranking || !retrieval.ThresholdAfterReranking || !retrieval.OrderingAfterReranking || !retrieval.IndexOnlyApproximateRequiresANN || retrieval.IndexOnlyFallsBack || !retrieval.WaitForIndexBounded || !retrieval.SnapshotCompleteANNAndPending || retrieval.PendingCoverageUpgradesRecall || retrieval.FineGrainedUsesANN || !retrieval.FineGrainedAuthorizedFirst || !retrieval.CurrentErasureExcludedBeforeTraversal || !retrieval.CurrentSecurityRechecked || retrieval.TypedVectorsInvokeInference || !retrieval.ReadWriteRejectedBeforeEffects || !retrieval.ExplainSideEffectFree || retrieval.LexicalIncluded {
+	if !retrieval.ExactPreserved || !retrieval.ApproximateFunctional || !retrieval.AutoFunctional || !retrieval.RequestedAchievedIndependent || !retrieval.AuthoritativeReranking || !retrieval.ThresholdAfterReranking || !retrieval.OrderingAfterReranking || !retrieval.IndexOnlyApproximateRequiresANN || retrieval.IndexOnlyFallsBack || !retrieval.WaitForIndexBounded || !retrieval.SnapshotCompleteANNAndPending || retrieval.PendingCoverageUpgradesRecall || !retrieval.SegmentedANNFunctional || !retrieval.SegmentCandidatesMergedBeforeRerank || !retrieval.SegmentedCandidateBudgetBounded || !retrieval.SegmentedMemoryBudgetBounded || !retrieval.SegmentedBudgetExhaustionExplicit || retrieval.FineGrainedUsesANN || !retrieval.FineGrainedAuthorizedFirst || !retrieval.CurrentErasureExcludedBeforeTraversal || !retrieval.CurrentSecurityRechecked || retrieval.TypedVectorsInvokeInference || !retrieval.ReadWriteRejectedBeforeEffects || !retrieval.ExplainSideEffectFree || retrieval.LexicalIncluded {
 		t.Fatal("Phase 6 retrieval contract drifted")
 	}
 	adaptive := fixture.Adaptive
