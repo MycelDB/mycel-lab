@@ -154,6 +154,7 @@
         "segmented-homogeneous-construction-contract",
         "segmented-oversized-unit-rejected-before-vector-materialization",
         "segmented-cancellation-cleans-private-artifacts",
+        "segmented-crash-private-build-quarantined",
         "segmented-corruption-fences-aggregate",
         "segmented-failure-preserves-predecessor",
         "segmented-exact-identity-coverage",
