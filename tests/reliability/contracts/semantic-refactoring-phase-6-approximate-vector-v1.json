@@ -6,6 +6,7 @@
   "apiContractId": "myceldb-semantic-refactoring-2.0",
   "scenarioIds": [
     "SR-ANN-CORE-001",
+    "SR-ANN-STORAGE-001",
     "SR-ANN-TUNING-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
@@ -48,6 +49,12 @@
     "reciprocalPruningBounded": true,
     "targetedConnectivityRepair": true,
     "constructionCancellationAware": true,
+    "segmentedManifestVersion": 2,
+    "defaultSegmentEntries": 25000,
+    "maximumSegmentEntries": 100000,
+    "segmentsBuiltOneAtATime": true,
+    "aggregatePublicationAtomic": true,
+    "partialSegmentServing": false,
     "segmentIdentityChecksummed": true,
     "replicaLocal": true,
     "rebuildable": true,
@@ -133,6 +140,26 @@
         "legacy-flat-reopen-preserved",
         "controlled-arm64-ann-latency-memory-storage-recorded",
         "adaptive-threshold-candidate-recorded-production-default-disabled"
+      ]
+    },
+    {
+      "id": "SR-ANN-STORAGE-001",
+      "name": "atomic-segmented-hnsw-storage-and-bounded-build",
+      "nonDestructive": true,
+      "checks": [
+        "segmented-generation-atomic-publication",
+        "segmented-generation-all-segments-validated",
+        "segmented-build-streams-one-vector-batch-at-a-time",
+        "segmented-build-single-revision",
+        "segmented-homogeneous-construction-contract",
+        "segmented-oversized-unit-rejected-before-vector-materialization",
+        "segmented-cancellation-cleans-private-artifacts",
+        "segmented-corruption-fences-aggregate",
+        "segmented-failure-preserves-predecessor",
+        "segmented-exact-identity-coverage",
+        "segmented-ann-fails-closed-before-phase6h5",
+        "segment-build-25000x768-peak-heap-within-512mib",
+        "segment-build-output-bounded-and-redacted"
       ]
     },
     {

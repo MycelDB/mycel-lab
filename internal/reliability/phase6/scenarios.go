@@ -66,6 +66,23 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-STORAGE-001", Name: "atomic-segmented-hnsw-storage-and-bounded-build",
+			Steps: []Step{
+				{
+					ID: "daemon-segmented-hnsw-storage", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/storage", "./internal/index/service", "./internal/retrieval/service", "-run", "^(TestStorePublishesAndReopensAtomicSegmentedHNSWGeneration|TestSegmentedHNSWBuildFailureLeavesPredecessorAndCleansPrivateArtifacts|TestSegmentedHNSWCorruptReplacementLeavesPredecessorServing|TestSegmentedHNSWRejectsMixedConstructionConfiguration|TestSegmentedHNSWCancellationCleansPrivateArtifacts|TestSegmentedHNSWCorruptSegmentFencesWholeAggregate|TestBuildWorkerStreamsBoundedHNSWSegmentsAtOneRevision|TestBuildWorkerRejectsOversizedSegmentBeforeVectorMaterialization|TestBuildWorkerSegmentedLeadershipChangePublishesNoPartialGeneration|TestSegmentedHNSWPreservesExactCoverageAndFailsANNClosedUntilSegmentedExecution)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"segmented-generation-atomic-publication", "segmented-generation-all-segments-validated", "segmented-build-streams-one-vector-batch-at-a-time", "segmented-build-single-revision", "segmented-homogeneous-construction-contract", "segmented-oversized-unit-rejected-before-vector-materialization", "segmented-cancellation-cleans-private-artifacts", "segmented-corruption-fences-aggregate", "segmented-failure-preserves-predecessor", "segmented-exact-identity-coverage", "segmented-ann-fails-closed-before-phase6h5"},
+				},
+				{
+					ID: "controlled-segment-build-memory", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNSegmentBuildMemoryGate$", "-count=1", "-v", "-timeout=20m"},
+					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_SEGMENT_BUILD_BENCHMARK": "1"},
+					Checks: []string{"segment-build-25000x768-peak-heap-within-512mib", "segment-build-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-TUNING-001", Name: "clean-source-representative-and-stress-ann-tuning-evidence",
 			Steps: []Step{
 				{

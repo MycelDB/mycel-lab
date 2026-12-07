@@ -67,6 +67,8 @@ mycel-lab phase6 run-all --workspace-root .. --require-clean
 make phase6-contracts
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
+# Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
+make phase6h4-storage
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
