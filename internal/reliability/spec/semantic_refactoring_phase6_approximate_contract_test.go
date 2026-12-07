@@ -38,28 +38,37 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 			DestructiveConfirmationFlag      string `json:"destructiveConfirmationFlag"`
 		} `json:"executionContract"`
 		HNSW struct {
-			Format                                  string  `json:"format"`
-			CurrentFormatVersion                    int     `json:"currentFormatVersion"`
-			LegacyFormatVersion                     int     `json:"legacyFormatVersion"`
-			LegacyVersionReadable                   bool    `json:"legacyVersionReadable"`
-			MaximumBaseConnectionsDerivedMultiplier int     `json:"maximumBaseConnectionsDerivedMultiplier"`
-			NavigationMode                          string  `json:"navigationMode"`
-			SegmentIdentityChecksummed              bool    `json:"segmentIdentityChecksummed"`
-			ReplicaLocal                            bool    `json:"replicaLocal"`
-			Rebuildable                             bool    `json:"rebuildable"`
-			VectorAuthority                         bool    `json:"vectorAuthority"`
-			ScoreAuthority                          bool    `json:"scoreAuthority"`
-			UnknownVersionsFailClosed               bool    `json:"unknownVersionsFailClosed"`
-			CorruptionQuarantinedFenced             bool    `json:"corruptionQuarantinedAndFenced"`
-			MaximumConnectionsMinimum               int     `json:"maximumConnectionsMinimum"`
-			MaximumConnectionsMaximum               int     `json:"maximumConnectionsMaximum"`
-			MaximumConnectionsDefault               int     `json:"maximumConnectionsDefault"`
-			ConstructionEffortMinimum               int     `json:"constructionEffortMinimum"`
-			ConstructionEffortMaximum               int     `json:"constructionEffortMaximum"`
-			ConstructionEffortDefault               int     `json:"constructionEffortDefault"`
-			EffortAtLeastConnections                bool    `json:"constructionEffortAtLeastMaximumConnections"`
-			RuntimeEffortCallerControlled           bool    `json:"runtimeEffortCallerControlled"`
-			MinimumRecallAt10                       float64 `json:"minimumRecallAt10"`
+			Format                                  string   `json:"format"`
+			CurrentFormatVersion                    int      `json:"currentFormatVersion"`
+			TopologyFormatVersion                   int      `json:"topologyFormatVersion"`
+			LegacyFormatVersion                     int      `json:"legacyFormatVersion"`
+			PriorVersionsReadable                   bool     `json:"priorVersionsReadable"`
+			MaximumBaseConnectionsDerivedMultiplier int      `json:"maximumBaseConnectionsDerivedMultiplier"`
+			DefaultNavigationMode                   string   `json:"defaultNavigationMode"`
+			InternalNavigationModes                 []string `json:"internalNavigationModes"`
+			DefaultNeighborSelectionMode            string   `json:"defaultNeighborSelectionMode"`
+			NearestSelectionRetainedForTuning       bool     `json:"nearestSelectionRetainedForTuning"`
+			CandidateExtensionDisabledByDefault     bool     `json:"candidateExtensionInternalAndDisabledByDefault"`
+			RetainedPrunedCandidatesBounded         bool     `json:"retainedPrunedCandidatesBounded"`
+			ReciprocalPruningBounded                bool     `json:"reciprocalPruningBounded"`
+			TargetedConnectivityRepair              bool     `json:"targetedConnectivityRepair"`
+			ConstructionCancellationAware           bool     `json:"constructionCancellationAware"`
+			SegmentIdentityChecksummed              bool     `json:"segmentIdentityChecksummed"`
+			ReplicaLocal                            bool     `json:"replicaLocal"`
+			Rebuildable                             bool     `json:"rebuildable"`
+			VectorAuthority                         bool     `json:"vectorAuthority"`
+			ScoreAuthority                          bool     `json:"scoreAuthority"`
+			UnknownVersionsFailClosed               bool     `json:"unknownVersionsFailClosed"`
+			CorruptionQuarantinedFenced             bool     `json:"corruptionQuarantinedAndFenced"`
+			MaximumConnectionsMinimum               int      `json:"maximumConnectionsMinimum"`
+			MaximumConnectionsMaximum               int      `json:"maximumConnectionsMaximum"`
+			MaximumConnectionsDefault               int      `json:"maximumConnectionsDefault"`
+			ConstructionEffortMinimum               int      `json:"constructionEffortMinimum"`
+			ConstructionEffortMaximum               int      `json:"constructionEffortMaximum"`
+			ConstructionEffortDefault               int      `json:"constructionEffortDefault"`
+			EffortAtLeastConnections                bool     `json:"constructionEffortAtLeastMaximumConnections"`
+			RuntimeEffortCallerControlled           bool     `json:"runtimeEffortCallerControlled"`
+			MinimumRecallAt10                       float64  `json:"minimumRecallAt10"`
 		} `json:"hnswContracts"`
 		Retrieval struct {
 			ExactPreserved                        bool `json:"exactPreserved"`
@@ -133,7 +142,8 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 		t.Fatal("Phase 6 execution contract drifted")
 	}
 	hnsw := fixture.HNSW
-	if hnsw.Format != "MYCLHNW1" || hnsw.CurrentFormatVersion != 2 || hnsw.LegacyFormatVersion != 1 || !hnsw.LegacyVersionReadable || hnsw.MaximumBaseConnectionsDerivedMultiplier != 2 || hnsw.NavigationMode != "DIRECT_METRIC" || !hnsw.SegmentIdentityChecksummed || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
+	expectedNavigationModes := []string{"DIRECT_METRIC", "NORMALIZED_COSINE", "MIPS_AUGMENTED_L2"}
+	if hnsw.Format != "MYCLHNW1" || hnsw.CurrentFormatVersion != 3 || hnsw.TopologyFormatVersion != 2 || hnsw.LegacyFormatVersion != 1 || !hnsw.PriorVersionsReadable || hnsw.MaximumBaseConnectionsDerivedMultiplier != 2 || hnsw.DefaultNavigationMode != "DIRECT_METRIC" || !reflect.DeepEqual(hnsw.InternalNavigationModes, expectedNavigationModes) || hnsw.DefaultNeighborSelectionMode != "DIVERSIFIED" || !hnsw.NearestSelectionRetainedForTuning || !hnsw.CandidateExtensionDisabledByDefault || !hnsw.RetainedPrunedCandidatesBounded || !hnsw.ReciprocalPruningBounded || !hnsw.TargetedConnectivityRepair || !hnsw.ConstructionCancellationAware || !hnsw.SegmentIdentityChecksummed || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
 		t.Fatal("Phase 6 HNSW contract drifted")
 	}
 	retrieval := fixture.Retrieval
