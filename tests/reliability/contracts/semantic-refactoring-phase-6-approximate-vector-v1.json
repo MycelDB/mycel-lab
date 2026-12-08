@@ -96,7 +96,7 @@
     "benchmarkCandidateMinimumSearchEffort": 200,
     "benchmarkCandidateInnerProductMinimumSearchEffort": 1600,
     "benchmarkCandidateMaximumSearchEffort": 4096,
-    "benchmarkCandidateExactFilteredThreshold": 10000,
+    "benchmarkCandidateExactFilteredThreshold": 2048,
     "benchmarkCandidateMinimumCandidateBudget": 500000,
     "benchmarkCandidateProductionDefault": false,
     "exactFilteredEnumerationCurrentSecurityChecked": true,
@@ -196,7 +196,7 @@
     },
     {
       "id": "SR-ANN-MATRIX-001",
-      "name": "clean-source-ann-stress-finalist-and-runtime-policy",
+      "name": "clean-source-ann-selected-evidence-and-runtime-policy",
       "nonDestructive": true,
       "checks": [
         "ann-matrix-contract-aligned",

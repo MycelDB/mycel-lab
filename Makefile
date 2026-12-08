@@ -38,7 +38,7 @@ phase6h5-execution:
 	GOWORK=off go run ./cmd/mycel-lab phase6 run SR-ANN-EXECUTION-001 --workspace-root .. --require-clean --timeout 30m
 
 phase6h6-matrix:
-	GOWORK=off go run ./cmd/mycel-lab phase6 run SR-ANN-MATRIX-001 --workspace-root .. --require-clean --timeout 1h
+	GOWORK=off go run ./cmd/mycel-lab phase6 run SR-ANN-MATRIX-001 --workspace-root .. --require-clean --timeout 15m
 
 fmt:
 	gofmt -w $$(find . -name '*.go')

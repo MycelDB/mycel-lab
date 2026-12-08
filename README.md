@@ -71,7 +71,7 @@ make phase6h1-tuning
 make phase6h4-storage
 # Qualify bounded concurrent segmented ANN execution, merge, reranking and budgets.
 make phase6h5-execution
-# Reproduce the blocking clean-source 100k stress finalist and opt-in runtime policy.
+# Verify the pinned clean-source 100k finalist evidence and opt-in runtime policy.
 make phase6h6-matrix
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run

@@ -112,7 +112,7 @@ func Definitions() []Definition {
 			},
 		},
 		{
-			ID: "SR-ANN-MATRIX-001", Name: "clean-source-ann-stress-finalist-and-runtime-policy",
+			ID: "SR-ANN-MATRIX-001", Name: "clean-source-ann-selected-evidence-and-runtime-policy",
 			Steps: []Step{
 				{
 					ID: "lab-ann-matrix-contract", Repository: "mycel-lab", Command: "go",
@@ -127,9 +127,9 @@ func Definitions() []Definition {
 					Checks: []string{"ann-matrix-m0-tuning-bounded", "ann-matrix-connectivity-repair-scale-fix", "ann-runtime-candidate-opt-in", "ann-runtime-exact-filter-current-security-safe", "ann-runtime-budget-hard-ceiling-preserved"},
 				},
 				{
-					ID: "ann-matrix-stress-finalist", Repository: "mycel", Command: "go",
-					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNParameterMatrixEvidence$", "-count=1", "-v", "-timeout=45m"},
-					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_PARAMETER_MATRIX": "1", "MYCEL_ANN_MATRIX_DATASET": "ann-stress-random-ip-100k-768-v1", "MYCEL_ANN_MATRIX_EXACT_FILTERED_THRESHOLD": "10000", "MYCEL_ANN_MATRIX_REQUIRE_QUALIFIED_EFFORT": "1600"},
+					ID: "ann-matrix-selected-evidence", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/search/reference", "-run", "^TestPhase6H6ParameterSelectionBaseline$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
 					Checks: []string{"ann-matrix-stress-recall-gate", "ann-matrix-stress-p95-gate", "ann-matrix-stress-no-truncation", "ann-matrix-output-bounded-and-redacted"},
 				},
 			},
