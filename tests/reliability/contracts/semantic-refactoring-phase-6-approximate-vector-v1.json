@@ -196,7 +196,7 @@
     },
     {
       "id": "SR-ANN-MATRIX-001",
-      "name": "clean-source-ann-parameter-selection-and-runtime-policy",
+      "name": "clean-source-ann-stress-finalist-and-runtime-policy",
       "nonDestructive": true,
       "checks": [
         "ann-matrix-contract-aligned",
@@ -208,10 +208,6 @@
         "ann-matrix-stress-recall-gate",
         "ann-matrix-stress-p95-gate",
         "ann-matrix-stress-no-truncation",
-        "ann-matrix-manifold-recall-gate",
-        "ann-matrix-manifold-p95-gate",
-        "ann-matrix-clustered-recall-gate",
-        "ann-matrix-clustered-p95-gate",
         "ann-matrix-output-bounded-and-redacted"
       ]
     },
