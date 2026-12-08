@@ -96,7 +96,7 @@
     "benchmarkCandidateMinimumSearchEffort": 200,
     "benchmarkCandidateInnerProductMinimumSearchEffort": 1600,
     "benchmarkCandidateMaximumSearchEffort": 4096,
-    "benchmarkCandidateExactFilteredThreshold": 2048,
+    "benchmarkCandidateExactFilteredThreshold": 10000,
     "benchmarkCandidateMinimumCandidateBudget": 500000,
     "benchmarkCandidateProductionDefault": false,
     "exactFilteredEnumerationCurrentSecurityChecked": true,

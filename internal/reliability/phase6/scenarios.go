@@ -129,19 +129,19 @@ func Definitions() []Definition {
 				{
 					ID: "ann-matrix-stress-finalist", Repository: "mycel", Command: "go",
 					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNParameterMatrixEvidence$", "-count=1", "-v", "-timeout=45m"},
-					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_PARAMETER_MATRIX": "1", "MYCEL_ANN_MATRIX_DATASET": "ann-stress-random-ip-100k-768-v1", "MYCEL_ANN_MATRIX_EXACT_FILTERED_THRESHOLD": "2048", "MYCEL_ANN_MATRIX_REQUIRE_QUALIFIED_EFFORT": "1600"},
+					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_PARAMETER_MATRIX": "1", "MYCEL_ANN_MATRIX_DATASET": "ann-stress-random-ip-100k-768-v1", "MYCEL_ANN_MATRIX_EXACT_FILTERED_THRESHOLD": "10000", "MYCEL_ANN_MATRIX_REQUIRE_QUALIFIED_EFFORT": "1600"},
 					Checks: []string{"ann-matrix-stress-recall-gate", "ann-matrix-stress-p95-gate", "ann-matrix-stress-no-truncation"},
 				},
 				{
 					ID: "ann-matrix-manifold-finalist", Repository: "mycel", Command: "go",
 					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNParameterMatrixEvidence$", "-count=1", "-v", "-timeout=45m"},
-					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_PARAMETER_MATRIX": "1", "MYCEL_ANN_MATRIX_DATASET": "ann-representative-manifold-100k-768-v1", "MYCEL_ANN_MATRIX_EXACT_FILTERED_THRESHOLD": "2048", "MYCEL_ANN_MATRIX_REQUIRE_QUALIFIED_EFFORT": "200"},
+					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_PARAMETER_MATRIX": "1", "MYCEL_ANN_MATRIX_DATASET": "ann-representative-manifold-100k-768-v1", "MYCEL_ANN_MATRIX_EXACT_FILTERED_THRESHOLD": "10000", "MYCEL_ANN_MATRIX_REQUIRE_QUALIFIED_EFFORT": "200"},
 					Checks: []string{"ann-matrix-manifold-recall-gate", "ann-matrix-manifold-p95-gate"},
 				},
 				{
 					ID: "ann-matrix-clustered-finalist", Repository: "mycel", Command: "go",
 					Args:   []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNParameterMatrixEvidence$", "-count=1", "-v", "-timeout=45m"},
-					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_PARAMETER_MATRIX": "1", "MYCEL_ANN_MATRIX_DATASET": "ann-representative-clustered-100k-768-v1", "MYCEL_ANN_MATRIX_EXACT_FILTERED_THRESHOLD": "2048", "MYCEL_ANN_MATRIX_REQUIRE_QUALIFIED_EFFORT": "200"},
+					Env:    map[string]string{"GOWORK": "off", "MYCEL_ANN_PARAMETER_MATRIX": "1", "MYCEL_ANN_MATRIX_DATASET": "ann-representative-clustered-100k-768-v1", "MYCEL_ANN_MATRIX_EXACT_FILTERED_THRESHOLD": "10000", "MYCEL_ANN_MATRIX_REQUIRE_QUALIFIED_EFFORT": "200"},
 					Checks: []string{"ann-matrix-clustered-recall-gate", "ann-matrix-clustered-p95-gate", "ann-matrix-output-bounded-and-redacted"},
 				},
 			},
