@@ -152,13 +152,13 @@ func Definitions() []Definition {
 			},
 		},
 		{
-			ID: "SR-ANN-RECOVERY-001", Name: "adaptive-generation-promotion-corruption-and-race-recovery",
+			ID: "SR-ANN-RECOVERY-001", Name: "segmented-restart-corruption-promotion-and-security-recovery",
 			Steps: []Step{
 				{
 					ID: "daemon-adaptive-recovery", Repository: "mycel", Command: "go",
-					Args:   []string{"test", "./internal/index/service", "./internal/index/storage", "-run", "^(TestBenchmarkCandidateAdaptiveGenerationPolicyUsesRecordedSmallScaleThresholds|TestAdaptiveGenerationPolicyUsesHysteresis|TestAdaptiveGenerationPolicyHonorsImmutablePermissions|TestBuildWorkerBuildsHNSWFromAuthoritativeSnapshot|TestBuildWorkerAdaptivelyReplacesFlatAndHNSWWithHysteresis|TestBuildWorkerPromotedReplicaRebuildsHNSWWithNewFence|TestBuildWorkerReplacementRetainsPinnedPredecessor|TestBuildWorkerLeadershipChangeLeavesPredecessorServing|TestHNSWBuildMemoryEstimateFailsClosed)$"},
+					Args:   []string{"test", "./internal/index/service", "./internal/index/storage", "./internal/retrieval/service", "-run", "^(TestBenchmarkCandidateAdaptiveGenerationPolicyUsesRecordedSmallScaleThresholds|TestAdaptiveGenerationPolicyUsesHysteresis|TestAdaptiveGenerationPolicyHonorsImmutablePermissions|TestBuildWorkerBuildsHNSWFromAuthoritativeSnapshot|TestBuildWorkerStreamsBoundedHNSWSegmentsAtOneRevision|TestBuildWorkerAdaptivelyReplacesFlatAndHNSWWithHysteresis|TestBuildWorkerPromotedReplicaRebuildsHNSWWithNewFence|TestBuildWorkerPromotedReplicaRebuildsLostSegmentedHNSWWithNewFence|TestBuildWorkerReplacementRetainsPinnedPredecessor|TestBuildWorkerLeadershipChangeLeavesPredecessorServing|TestHNSWBuildMemoryEstimateFailsClosed|TestStorePublishesAndReopensAtomicSegmentedHNSWGeneration|TestSegmentedHNSWCorruptReplacementLeavesPredecessorServing|TestStoreRestartMissingSegmentFencesWholeAggregate|TestSegmentedHNSWCancellationCleansPrivateArtifacts|TestStoreRestartQuarantinesIncompleteSegmentedPrivateBuild|TestSegmentedHNSWCorruptSegmentFencesWholeAggregate|TestSegmentedApproximateErasureDuringTraversalPreventsScoringAndPublication|TestSegmentedApproximateRevocationDuringTraversalPreventsScoringAndPublication)$", "-count=1"},
 					Env:    map[string]string{"GOWORK": "off"},
-					Checks: []string{"adaptive-switching-uses-hysteresis", "adaptive-switching-creates-new-generation", "failed-replacement-preserves-predecessor", "promoted-replica-rebuilds-hnsw", "hnsw-build-memory-bounded"},
+					Checks: []string{"adaptive-switching-uses-hysteresis", "adaptive-switching-creates-new-generation", "failed-replacement-preserves-predecessor", "promoted-replica-rebuilds-hnsw", "hnsw-build-memory-bounded", "segmented-restart-searches-all-segments", "missing-or-corrupt-segment-fences-aggregate", "corrupt-segment-replacement-preserves-predecessor", "segmented-promotion-rebuilds-lost-local-generation", "segmented-revocation-prevents-authoritative-scoring", "segmented-erasure-prevents-authoritative-scoring", "cancelled-segment-build-cleans-private-artifacts"},
 				},
 				{
 					ID: "daemon-ann-race", Repository: "mycel", Command: "go",

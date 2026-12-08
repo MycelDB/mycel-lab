@@ -1,4 +1,4 @@
-.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts phase6h1-tuning phase6h4-storage phase6h5-execution phase6h6-matrix
+.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts phase6h1-tuning phase6h4-storage phase6h5-execution phase6h6-matrix phase6h7-recovery
 
 PROVIDER_EMULATOR_IMAGE ?= local/mycel-provider-emulator:dev
 
@@ -39,6 +39,9 @@ phase6h5-execution:
 
 phase6h6-matrix:
 	GOWORK=off go run ./cmd/mycel-lab phase6 run SR-ANN-MATRIX-001 --workspace-root .. --require-clean --timeout 15m
+
+phase6h7-recovery:
+	GOWORK=off go run ./cmd/mycel-lab phase6 run SR-ANN-RECOVERY-001 --workspace-root .. --require-clean --timeout 30m
 
 fmt:
 	gofmt -w $$(find . -name '*.go')

@@ -73,6 +73,9 @@ make phase6h4-storage
 make phase6h5-execution
 # Verify the pinned clean-source 100k finalist evidence and opt-in runtime policy.
 make phase6h6-matrix
+# Qualify non-destructive segmented restart, corruption, promotion, revocation,
+# erasure, cleanup, predecessor and race recovery behavior.
+make phase6h7-recovery
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
@@ -172,7 +175,9 @@ Phase 6 contract scenarios cover deterministic `MYCLHNW1` artifacts, fixed-seed
 recall, authoritative ANN reranking, bounded concurrent segmented search,
 execution-wide candidate and memory budgets, deadline cancellation,
 `APPROXIMATE`/`AUTO` evidence, current security exclusion, adaptive generation
-hysteresis, promoted-replica rebuild, and Go/Rust/Console operability. The Phase
+hysteresis, promoted-replica rebuild, segmented restart/search, aggregate
+corruption fencing, replacement rollback, traversal-time revocation/erasure
+scoring fences, cancellation cleanup, and Go/Rust/Console operability. The Phase
 6H.1 tuning scenario additionally
 runs the pinned 100,000 × 768 random-inner-product stress, normalized-manifold,
 and clustered-semantic datasets against 100-query exact Top-100 ground truth.

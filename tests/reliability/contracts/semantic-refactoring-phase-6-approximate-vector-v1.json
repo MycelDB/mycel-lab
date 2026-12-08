@@ -237,7 +237,7 @@
     },
     {
       "id": "SR-ANN-RECOVERY-001",
-      "name": "adaptive-generation-promotion-corruption-and-race-recovery",
+      "name": "segmented-restart-corruption-promotion-and-security-recovery",
       "nonDestructive": true,
       "checks": [
         "adaptive-switching-uses-hysteresis",
@@ -245,6 +245,13 @@
         "failed-replacement-preserves-predecessor",
         "promoted-replica-rebuilds-hnsw",
         "hnsw-build-memory-bounded",
+        "segmented-restart-searches-all-segments",
+        "missing-or-corrupt-segment-fences-aggregate",
+        "corrupt-segment-replacement-preserves-predecessor",
+        "segmented-promotion-rebuilds-lost-local-generation",
+        "segmented-revocation-prevents-authoritative-scoring",
+        "segmented-erasure-prevents-authoritative-scoring",
+        "cancelled-segment-build-cleans-private-artifacts",
         "ann-index-storage-retrieval-race-safe",
         "physical-work-outside-authoritative-apply"
       ]
