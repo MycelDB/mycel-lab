@@ -8,6 +8,7 @@
     "SR-ANN-CORE-001",
     "SR-ANN-STORAGE-001",
     "SR-ANN-TUNING-001",
+    "SR-ANN-MATRIX-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -92,6 +93,13 @@
     "segmentedExecutionCandidateBudgetBounded": true,
     "segmentedExecutionMemoryBudgetBounded": true,
     "segmentedBudgetExhaustionExplicit": true,
+    "benchmarkCandidateMinimumSearchEffort": 1600,
+    "benchmarkCandidateMaximumSearchEffort": 4096,
+    "benchmarkCandidateExactFilteredThreshold": 2048,
+    "benchmarkCandidateMinimumCandidateBudget": 500000,
+    "benchmarkCandidateProductionDefault": false,
+    "exactFilteredEnumerationCurrentSecurityChecked": true,
+    "exactFilteredEnumerationReportsAchievedExact": true,
     "fineGrainedUsesAnn": false,
     "fineGrainedFallbackAuthorizedIdsFirst": true,
     "currentErasureExcludedBeforeTraversal": true,
@@ -183,6 +191,27 @@
         "ann-clustered-100-query-tuning-evidence-recorded",
         "ann-clean-source-hardware-memory-timeout-preflight",
         "ann-tuning-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-MATRIX-001",
+      "name": "clean-source-ann-parameter-selection-and-runtime-policy",
+      "nonDestructive": true,
+      "checks": [
+        "ann-matrix-contract-aligned",
+        "ann-matrix-m0-tuning-bounded",
+        "ann-matrix-connectivity-repair-scale-fix",
+        "ann-runtime-candidate-opt-in",
+        "ann-runtime-exact-filter-current-security-safe",
+        "ann-runtime-budget-hard-ceiling-preserved",
+        "ann-matrix-stress-recall-gate",
+        "ann-matrix-stress-p95-gate",
+        "ann-matrix-stress-no-truncation",
+        "ann-matrix-manifold-recall-gate",
+        "ann-matrix-manifold-p95-gate",
+        "ann-matrix-clustered-recall-gate",
+        "ann-matrix-clustered-p95-gate",
+        "ann-matrix-output-bounded-and-redacted"
       ]
     },
     {
