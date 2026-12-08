@@ -79,38 +79,39 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 			MinimumRecallAt10                       float64  `json:"minimumRecallAt10"`
 		} `json:"hnswContracts"`
 		Retrieval struct {
-			ExactPreserved                        bool   `json:"exactPreserved"`
-			ApproximateFunctional                 bool   `json:"approximateFunctional"`
-			AutoFunctional                        bool   `json:"autoFunctional"`
-			RequestedAchievedIndependent          bool   `json:"requestedAchievedAccuracyIndependent"`
-			AuthoritativeReranking                bool   `json:"authoritativeFloat32Reranking"`
-			ThresholdAfterReranking               bool   `json:"thresholdAfterReranking"`
-			OrderingAfterReranking                bool   `json:"orderingAfterReranking"`
-			IndexOnlyApproximateRequiresANN       bool   `json:"indexOnlyApproximateRequiresAnn"`
-			IndexOnlyFallsBack                    bool   `json:"indexOnlyFallsBack"`
-			WaitForIndexBounded                   bool   `json:"waitForIndexBounded"`
-			SnapshotCompleteANNAndPending         bool   `json:"snapshotCompleteCombinesAnnAndExactPending"`
-			PendingCoverageUpgradesRecall         bool   `json:"snapshotCompletePendingCoverageUpgradesRecall"`
-			SegmentedANNFunctional                bool   `json:"segmentedAnnFunctional"`
-			SegmentCandidatesMergedBeforeRerank   bool   `json:"segmentCandidatesMergedBeforeAuthoritativeRerank"`
-			SegmentedCandidateBudgetBounded       bool   `json:"segmentedExecutionCandidateBudgetBounded"`
-			SegmentedMemoryBudgetBounded          bool   `json:"segmentedExecutionMemoryBudgetBounded"`
-			SegmentedBudgetExhaustionExplicit     bool   `json:"segmentedBudgetExhaustionExplicit"`
-			CandidateMinimumSearchEffort          int    `json:"benchmarkCandidateMinimumSearchEffort"`
-			CandidateMaximumSearchEffort          int    `json:"benchmarkCandidateMaximumSearchEffort"`
-			CandidateExactFilteredThreshold       uint64 `json:"benchmarkCandidateExactFilteredThreshold"`
-			CandidateMinimumCandidateBudget       uint64 `json:"benchmarkCandidateMinimumCandidateBudget"`
-			CandidateProductionDefault            bool   `json:"benchmarkCandidateProductionDefault"`
-			ExactFilteredCurrentSecurityChecked   bool   `json:"exactFilteredEnumerationCurrentSecurityChecked"`
-			ExactFilteredReportsAchievedExact     bool   `json:"exactFilteredEnumerationReportsAchievedExact"`
-			FineGrainedUsesANN                    bool   `json:"fineGrainedUsesAnn"`
-			FineGrainedAuthorizedFirst            bool   `json:"fineGrainedFallbackAuthorizedIdsFirst"`
-			CurrentErasureExcludedBeforeTraversal bool   `json:"currentErasureExcludedBeforeTraversal"`
-			CurrentSecurityRechecked              bool   `json:"currentSecurityRecheckedBeforePublication"`
-			TypedVectorsInvokeInference           bool   `json:"typedVectorsInvokeInference"`
-			ReadWriteRejectedBeforeEffects        bool   `json:"readWriteRejectedBeforeRetrievalEffects"`
-			ExplainSideEffectFree                 bool   `json:"explainSideEffectFree"`
-			LexicalIncluded                       bool   `json:"lexicalRetrievalIncluded"`
+			ExactPreserved                           bool   `json:"exactPreserved"`
+			ApproximateFunctional                    bool   `json:"approximateFunctional"`
+			AutoFunctional                           bool   `json:"autoFunctional"`
+			RequestedAchievedIndependent             bool   `json:"requestedAchievedAccuracyIndependent"`
+			AuthoritativeReranking                   bool   `json:"authoritativeFloat32Reranking"`
+			ThresholdAfterReranking                  bool   `json:"thresholdAfterReranking"`
+			OrderingAfterReranking                   bool   `json:"orderingAfterReranking"`
+			IndexOnlyApproximateRequiresANN          bool   `json:"indexOnlyApproximateRequiresAnn"`
+			IndexOnlyFallsBack                       bool   `json:"indexOnlyFallsBack"`
+			WaitForIndexBounded                      bool   `json:"waitForIndexBounded"`
+			SnapshotCompleteANNAndPending            bool   `json:"snapshotCompleteCombinesAnnAndExactPending"`
+			PendingCoverageUpgradesRecall            bool   `json:"snapshotCompletePendingCoverageUpgradesRecall"`
+			SegmentedANNFunctional                   bool   `json:"segmentedAnnFunctional"`
+			SegmentCandidatesMergedBeforeRerank      bool   `json:"segmentCandidatesMergedBeforeAuthoritativeRerank"`
+			SegmentedCandidateBudgetBounded          bool   `json:"segmentedExecutionCandidateBudgetBounded"`
+			SegmentedMemoryBudgetBounded             bool   `json:"segmentedExecutionMemoryBudgetBounded"`
+			SegmentedBudgetExhaustionExplicit        bool   `json:"segmentedBudgetExhaustionExplicit"`
+			CandidateMinimumSearchEffort             int    `json:"benchmarkCandidateMinimumSearchEffort"`
+			CandidateInnerProductMinimumSearchEffort int    `json:"benchmarkCandidateInnerProductMinimumSearchEffort"`
+			CandidateMaximumSearchEffort             int    `json:"benchmarkCandidateMaximumSearchEffort"`
+			CandidateExactFilteredThreshold          uint64 `json:"benchmarkCandidateExactFilteredThreshold"`
+			CandidateMinimumCandidateBudget          uint64 `json:"benchmarkCandidateMinimumCandidateBudget"`
+			CandidateProductionDefault               bool   `json:"benchmarkCandidateProductionDefault"`
+			ExactFilteredCurrentSecurityChecked      bool   `json:"exactFilteredEnumerationCurrentSecurityChecked"`
+			ExactFilteredReportsAchievedExact        bool   `json:"exactFilteredEnumerationReportsAchievedExact"`
+			FineGrainedUsesANN                       bool   `json:"fineGrainedUsesAnn"`
+			FineGrainedAuthorizedFirst               bool   `json:"fineGrainedFallbackAuthorizedIdsFirst"`
+			CurrentErasureExcludedBeforeTraversal    bool   `json:"currentErasureExcludedBeforeTraversal"`
+			CurrentSecurityRechecked                 bool   `json:"currentSecurityRecheckedBeforePublication"`
+			TypedVectorsInvokeInference              bool   `json:"typedVectorsInvokeInference"`
+			ReadWriteRejectedBeforeEffects           bool   `json:"readWriteRejectedBeforeRetrievalEffects"`
+			ExplainSideEffectFree                    bool   `json:"explainSideEffectFree"`
+			LexicalIncluded                          bool   `json:"lexicalRetrievalIncluded"`
 		} `json:"retrievalContracts"`
 		Adaptive struct {
 			HysteresisRequired             bool   `json:"hysteresisRequired"`
@@ -167,7 +168,7 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 		t.Fatal("Phase 6 HNSW contract drifted")
 	}
 	retrieval := fixture.Retrieval
-	if !retrieval.ExactPreserved || !retrieval.ApproximateFunctional || !retrieval.AutoFunctional || !retrieval.RequestedAchievedIndependent || !retrieval.AuthoritativeReranking || !retrieval.ThresholdAfterReranking || !retrieval.OrderingAfterReranking || !retrieval.IndexOnlyApproximateRequiresANN || retrieval.IndexOnlyFallsBack || !retrieval.WaitForIndexBounded || !retrieval.SnapshotCompleteANNAndPending || retrieval.PendingCoverageUpgradesRecall || !retrieval.SegmentedANNFunctional || !retrieval.SegmentCandidatesMergedBeforeRerank || !retrieval.SegmentedCandidateBudgetBounded || !retrieval.SegmentedMemoryBudgetBounded || !retrieval.SegmentedBudgetExhaustionExplicit || retrieval.CandidateMinimumSearchEffort != 1600 || retrieval.CandidateMaximumSearchEffort != 4096 || retrieval.CandidateExactFilteredThreshold != 2048 || retrieval.CandidateMinimumCandidateBudget != 500000 || retrieval.CandidateProductionDefault || !retrieval.ExactFilteredCurrentSecurityChecked || !retrieval.ExactFilteredReportsAchievedExact || retrieval.FineGrainedUsesANN || !retrieval.FineGrainedAuthorizedFirst || !retrieval.CurrentErasureExcludedBeforeTraversal || !retrieval.CurrentSecurityRechecked || retrieval.TypedVectorsInvokeInference || !retrieval.ReadWriteRejectedBeforeEffects || !retrieval.ExplainSideEffectFree || retrieval.LexicalIncluded {
+	if !retrieval.ExactPreserved || !retrieval.ApproximateFunctional || !retrieval.AutoFunctional || !retrieval.RequestedAchievedIndependent || !retrieval.AuthoritativeReranking || !retrieval.ThresholdAfterReranking || !retrieval.OrderingAfterReranking || !retrieval.IndexOnlyApproximateRequiresANN || retrieval.IndexOnlyFallsBack || !retrieval.WaitForIndexBounded || !retrieval.SnapshotCompleteANNAndPending || retrieval.PendingCoverageUpgradesRecall || !retrieval.SegmentedANNFunctional || !retrieval.SegmentCandidatesMergedBeforeRerank || !retrieval.SegmentedCandidateBudgetBounded || !retrieval.SegmentedMemoryBudgetBounded || !retrieval.SegmentedBudgetExhaustionExplicit || retrieval.CandidateMinimumSearchEffort != 200 || retrieval.CandidateInnerProductMinimumSearchEffort != 1600 || retrieval.CandidateMaximumSearchEffort != 4096 || retrieval.CandidateExactFilteredThreshold != 2048 || retrieval.CandidateMinimumCandidateBudget != 500000 || retrieval.CandidateProductionDefault || !retrieval.ExactFilteredCurrentSecurityChecked || !retrieval.ExactFilteredReportsAchievedExact || retrieval.FineGrainedUsesANN || !retrieval.FineGrainedAuthorizedFirst || !retrieval.CurrentErasureExcludedBeforeTraversal || !retrieval.CurrentSecurityRechecked || retrieval.TypedVectorsInvokeInference || !retrieval.ReadWriteRejectedBeforeEffects || !retrieval.ExplainSideEffectFree || retrieval.LexicalIncluded {
 		t.Fatal("Phase 6 retrieval contract drifted")
 	}
 	adaptive := fixture.Adaptive
