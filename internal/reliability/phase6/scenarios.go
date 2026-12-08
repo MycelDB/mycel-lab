@@ -127,6 +127,12 @@ func Definitions() []Definition {
 					Checks: []string{"ann-matrix-m0-tuning-bounded", "ann-matrix-connectivity-repair-scale-fix", "ann-runtime-candidate-opt-in", "ann-runtime-exact-filter-current-security-safe", "ann-runtime-budget-hard-ceiling-preserved"},
 				},
 				{
+					ID: "daemon-ann-release-protocol", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^(TestReleaseQualificationFinalistContract|TestParseLoadAverage1|TestRunReleaseLoadRecordsBoundedMetrics|TestReleaseDurationSamplesRemainBounded)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-release-finalist-frozen", "ann-release-environment-preflight-bounded", "ann-release-measurement-protocol-frozen"},
+				},
+				{
 					ID: "ann-matrix-selected-evidence", Repository: "mycel", Command: "go",
 					Args:   []string{"test", "./internal/search/reference", "-run", "^TestPhase6H6ParameterSelectionBaseline$", "-count=1"},
 					Env:    map[string]string{"GOWORK": "off"},

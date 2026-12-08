@@ -76,6 +76,14 @@ make phase6h6-matrix
 # Qualify non-destructive segmented restart, corruption, promotion, revocation,
 # erasure, cleanup, predecessor and race recovery behavior.
 make phase6h7-recovery
+# On a reviewed quiet host only: run the frozen release finalist with the strict
+# 32 GiB/20 GiB/12 h/load preflight, 2 m warm-up, 10 m measurement, five
+# repetitions and concurrency 1/8/32. The stress release dataset is the default.
+MYCEL_ANN_RELEASE_ISOLATED_HOST=1 make phase6-release-finalist
+# Representative release datasets are selected explicitly after stress passes.
+MYCEL_ANN_RELEASE_ISOLATED_HOST=1 \
+  MYCEL_ANN_RELEASE_DATASET=ann-representative-manifold-1m-768-v1 \
+  make phase6-release-finalist
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
@@ -183,8 +191,15 @@ runs the pinned 100,000 × 768 random-inner-product stress, normalized-manifold,
 and clustered-semantic datasets against 100-query exact Top-100 ground truth.
 It records clean-source hardware, memory, storage, latency, candidate, recall and
 artifact evidence without treating a diagnostic run as an accepted production
-threshold. Reports are written under `artifacts/phase6-contract/` with bounded
-output, redaction and exact provenance. Production adaptive thresholds remain
+threshold. The release-finalist target is separate from ordinary Phase 6
+contracts and cannot run without an explicit isolated-host acknowledgement. It
+uses only the frozen finalist, release-scale 100-query ground truth, strict host
+preflight, bounded samples and the required warm-up/repetition/concurrency
+protocol; the legacy five-query monolithic run is diagnostic only. Source
+scenario reports are written under `artifacts/phase6-contract/`. The release
+target emits one bounded JSON evidence record that must be retained in the
+approved release artifact root and redaction-scanned before acceptance.
+Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
 
