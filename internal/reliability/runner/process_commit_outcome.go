@@ -16,13 +16,21 @@ import (
 const processCommitOutcomeStageTimeout = actors.ProcessCommitOutcomeLookupBudget + 4*time.Second
 
 func readProcessCommitOutcomes(ctx context.Context, sink *artifacts.Sink, evidence *actors.ProcessCommitOutcomeEvidence, resources provision.ScenarioResources, endpoints []string) (actors.ProcessCommitOutcomeReport, error) {
+	return writeCrashCommitOutcomeReport(ctx, sink, "diagnostics/process-commit-outcome.json", func(probeCtx context.Context) (actors.ProcessCommitOutcomeReport, bool) {
+		return evidence.Probe(probeCtx, provision.AssignmentMap(resources), endpoints)
+	})
+}
+
+func writeCrashCommitOutcomeReport(ctx context.Context, sink *artifacts.Sink, path string,
+	probe func(context.Context) (actors.ProcessCommitOutcomeReport, bool),
+) (actors.ProcessCommitOutcomeReport, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, processCommitOutcomeStageTimeout-time.Second)
 	defer cancel()
-	report, ok := evidence.Probe(probeCtx, provision.AssignmentMap(resources), endpoints)
+	report, ok := probe(probeCtx)
 	if !ok {
-		return report, errors.New("native commit outcome evidence could not be drained")
+		return report, errors.New("crash commit outcome evidence could not be drained")
 	}
-	_, err := sink.WriteJSON("diagnostics/process-commit-outcome.json", report)
+	_, err := sink.WriteJSON(path, report)
 	return report, err
 }
 
@@ -50,7 +58,7 @@ func (r *runRecorder) reconcileProcessCommitOutcomes(refs []actors.ProcessCommit
 		out.expectedByActor = make(map[string]graphCounts)
 	}
 	if len(refs) > len(r.processAmbiguousWrites) || len(refs) > out.unresolved {
-		return nil, errors.New("native commit confirmations exceed recorded ambiguous writes")
+		return nil, errors.New("crash commit confirmations exceed recorded ambiguous writes")
 	}
 	type attempt struct {
 		actor    string
@@ -62,20 +70,20 @@ func (r *runRecorder) reconcileProcessCommitOutcomes(refs []actors.ProcessCommit
 	}
 	for _, ref := range refs {
 		tx, ok := r.processAmbiguousWrites[ref]
-		// The native crash fixture admits only one createNode per transaction.
+		// The crash fixtures admit only one createNode per transaction.
 		// Its original node ID/properties/payload are independently checked by
 		// the inventory. Never infer an operation from a receipt or count.
 		if !ok || tx.Acknowledged || len(tx.Operations) != 1 || tx.Operations[0].Type != oracle.OperationCreateNode {
-			return nil, errors.New("native commit receipt lacks a unique recorded create-node attempt")
+			return nil, errors.New("crash commit receipt lacks a unique recorded create-node attempt")
 		}
 		key := attempt{tx.ActorID, tx.Sequence}
 		if _, duplicate := seen[key]; duplicate {
-			return nil, errors.New("native commit receipt overlaps recorded write evidence")
+			return nil, errors.New("crash commit receipt overlaps recorded write evidence")
 		}
 		seen[key] = struct{}{}
 		current := out.unresolvedByActor[tx.ActorID]
 		if current.Nodes < 1 {
-			return nil, errors.New("native commit receipt lacks corresponding unresolved count")
+			return nil, errors.New("crash commit receipt lacks corresponding unresolved count")
 		}
 		updated, err := checkedAddGraphCounts(out.expectedByActor[tx.ActorID], graphCounts{Nodes: 1})
 		if err != nil {

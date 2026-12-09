@@ -28,7 +28,8 @@ const (
 )
 
 // ProcessCommitOutcomeEvidence queries the original identity without replaying
-// the write. Only receipt-bound confirmations can contribute to reconciliation.
+// the write. Native callers require pinned TLS; k3d callers require proof of a
+// managed pod forward. Only matching receipts contribute to reconciliation.
 type ProcessCommitOutcomeEvidence struct {
 	JoinNativeBoundaryTrace bool
 	queue                   GraphCommitEvidence
@@ -83,8 +84,28 @@ func (e *ProcessCommitOutcomeEvidence) Probe(ctx context.Context, scopes map[str
 	return e.probe(ctx, scopes, endpoints, readProcessCommitOutcome)
 }
 
+// ProbeK3D is only for the opt-in k3d crash runner. generation identifies the
+// ready managed forward on the original route, or returns zero if it cannot
+// prove that binding. A forward change during a lookup invalidates its result.
+func (e *ProcessCommitOutcomeEvidence) ProbeK3D(ctx context.Context, scopes map[string]provision.ActorAssignment, endpoints []string,
+	generation func(ordinal int, addr string) uint64,
+) (ProcessCommitOutcomeReport, bool) {
+	if generation == nil {
+		generation = func(int, string) uint64 { return 0 }
+	}
+	return e.probeWithManagedRoute(ctx, scopes, endpoints, func(ctx context.Context, a provision.ActorAssignment, target AmbiguousGraphCommit) processCommitOutcomeCheck {
+		return readCrashCommitOutcome(ctx, a, target, "mycel-lab-k3d-commit-outcome", grpc.WithNoProxy())
+	}, generation)
+}
+
 func (e *ProcessCommitOutcomeEvidence) probe(ctx context.Context, scopes map[string]provision.ActorAssignment, endpoints []string,
 	read func(context.Context, provision.ActorAssignment, AmbiguousGraphCommit) processCommitOutcomeCheck,
+) (ProcessCommitOutcomeReport, bool) {
+	return e.probeWithManagedRoute(ctx, scopes, endpoints, read, nil)
+}
+
+func (e *ProcessCommitOutcomeEvidence) probeWithManagedRoute(ctx context.Context, scopes map[string]provision.ActorAssignment, endpoints []string,
+	read func(context.Context, provision.ActorAssignment, AmbiguousGraphCommit) processCommitOutcomeCheck, generation func(int, string) uint64,
 ) (ProcessCommitOutcomeReport, bool) {
 	targets, omitted, drained := e.queue.drain()
 	if !drained {
@@ -96,7 +117,8 @@ func (e *ProcessCommitOutcomeEvidence) probe(ctx context.Context, scopes map[str
 		assignment, ok := scopes[target.actorID]
 		ordinal := slices.Index(endpoints, target.ingressAddr)
 		host, _, addrErr := net.SplitHostPort(target.ingressAddr)
-		if !ok || ordinal < 0 || addrErr != nil || !net.ParseIP(host).IsLoopback() || assignment.TLSCAFile == "" ||
+		if !ok || ordinal < 0 || addrErr != nil || !net.ParseIP(host).IsLoopback() ||
+			(generation == nil && assignment.TLSCAFile == "") || (generation != nil && assignment.BehaviorType != "graph-transaction") ||
 			assignment.ActorID != target.actorID || assignment.DaemonAddr != target.ingressAddr ||
 			assignment.PrincipalID == "" || assignment.PrincipalID != target.principalID ||
 			assignment.SpaceID != target.spaceID || assignment.DomainID != target.domainID ||
@@ -109,14 +131,25 @@ func (e *ProcessCommitOutcomeEvidence) probe(ctx context.Context, scopes map[str
 			report.Checks = append(report.Checks, processCommitOutcomeCheck{Route: &ordinal, Stage: "lookup", Outcome: "not-queried", Code: status.FromContextError(ctx.Err()).Code().String()})
 			continue
 		}
+		var before uint64
+		if generation != nil {
+			before = generation(ordinal, target.ingressAddr)
+			if before == 0 {
+				report.Checks = append(report.Checks, processCommitOutcomeCheck{Route: &ordinal, Stage: "binding", Outcome: "managed-route-unavailable"})
+				continue
+			}
+		}
 		attemptCtx, cancel := context.WithTimeout(ctx, processCommitOutcomeTimeout)
 		check := read(attemptCtx, assignment, target)
 		if err := attemptCtx.Err(); err != nil {
 			check = processCommitOutcomeCheck{Stage: "lookup", Outcome: "rpc-error", Code: status.FromContextError(err).Code().String()}
 		}
 		cancel()
+		if generation != nil && generation(ordinal, target.ingressAddr) != before {
+			check = processCommitOutcomeCheck{Stage: "binding", Outcome: "managed-route-changed"}
+		}
 		check.Route = &ordinal
-		if e.JoinNativeBoundaryTrace {
+		if generation == nil && e.JoinNativeBoundaryTrace {
 			check.BoundaryFingerprint = nativeCommitBoundaryFingerprint(target)
 		}
 		if check.Stage == "lookup" && check.Outcome == "committed" && check.Code == codes.OK.String() {
@@ -136,6 +169,12 @@ func nativeCommitBoundaryFingerprint(target AmbiguousGraphCommit) string {
 }
 
 func readProcessCommitOutcome(ctx context.Context, assignment provision.ActorAssignment, target AmbiguousGraphCommit) processCommitOutcomeCheck {
+	return readCrashCommitOutcome(ctx, assignment, target, "mycel-lab-process-commit-outcome")
+}
+
+func readCrashCommitOutcome(ctx context.Context, assignment provision.ActorAssignment, target AmbiguousGraphCommit,
+	clientName string, dialOptions ...grpc.DialOption,
+) processCommitOutcomeCheck {
 	rpcError := func(stage string, err error) processCommitOutcomeCheck {
 		code := status.Code(err)
 		if ctx.Err() != nil {
@@ -143,8 +182,9 @@ func readProcessCommitOutcome(ctx context.Context, assignment provision.ActorAss
 		}
 		return processCommitOutcomeCheck{Stage: stage, Outcome: "rpc-error", Code: code.String()}
 	}
-	cfg := mycel.Config{Addr: assignment.DaemonAddr, ClientName: "mycel-lab-process-commit-outcome"}
+	cfg := mycel.Config{Addr: assignment.DaemonAddr, ClientName: clientName}
 	options := append(assignment.ApplyTLS(&cfg), grpc.WithDisableRetry())
+	options = append(options, dialOptions...)
 	client, err := mycel.Dial(ctx, cfg, options...)
 	if err != nil {
 		return rpcError("dial", err)

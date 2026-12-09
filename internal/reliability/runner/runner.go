@@ -804,16 +804,16 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
 	recorder := &runRecorder{store: opts.Store, sink: sink.Scoped(), runID: runID, budget: budgetLedger, budgetCancel: budgetCancel, harnessIdentity: buildIdentity}
-	if !provisionDryRun && environment.Driver == "k3d" && (scenario.Metadata.Name == "k3d-cluster-validation" || crashPlan != nil) && scenario.ProviderProfile == nil {
+	if !provisionDryRun && crashPlan == nil && environment.Driver == "k3d" && scenario.Metadata.Name == "k3d-cluster-validation" && scenario.ProviderProfile == nil {
 		recorder.graphCommitEvidence = &actors.GraphCommitEvidence{}
 	}
 	if crashPlan != nil && !opts.DryRun {
 		if err := recorder.configureCrashRoutes(resources, endpointAddrs); err != nil {
 			return failAfterEnvironmentCreate(RunFailed, err)
 		}
-		if !provisionDryRun && environment.Driver == spec.ProcessEnvironmentDriver && crashPlan.Driver == spec.ProcessEnvironmentDriver {
+		if !provisionDryRun && environment.Driver == crashPlan.Driver {
 			recorder.processCommitOutcomes = &actors.ProcessCommitOutcomeEvidence{
-				JoinNativeBoundaryTrace: os.Getenv("MYCEL_LAB_NATIVE_COMMIT_BOUNDARY") == "1",
+				JoinNativeBoundaryTrace: crashPlan.Driver == spec.ProcessEnvironmentDriver && os.Getenv("MYCEL_LAB_NATIVE_COMMIT_BOUNDARY") == "1",
 			}
 		}
 	}
@@ -1078,8 +1078,18 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	var resolution *processCrashResolution
 	if recorder.processCommitOutcomes != nil {
 		outcomeSink := sink.Scoped()
-		_, stageErr := runFinalizationStage("process-commit-outcomes", processCommitOutcomeStageTimeout, func(stageCtx context.Context) error {
-			report, err := readProcessCommitOutcomes(stageCtx, outcomeSink, recorder.processCommitOutcomes, resources, endpointAddrs)
+		_, stageErr := runFinalizationStage(crashPlan.Driver+"-commit-outcomes", processCommitOutcomeStageTimeout, func(stageCtx context.Context) error {
+			var report actors.ProcessCommitOutcomeReport
+			var err error
+			if crashPlan.Driver == "k3d" {
+				var snapshot func(string) (env.EndpointForwardSnapshot, bool)
+				if portForwardSession != nil {
+					snapshot = portForwardSession.SnapshotEndpoint
+				}
+				report, err = readK3DCrashCommitOutcomes(stageCtx, outcomeSink, recorder, resources, endpointAddrs, snapshot)
+			} else {
+				report, err = readProcessCommitOutcomes(stageCtx, outcomeSink, recorder.processCommitOutcomes, resources, endpointAddrs)
+			}
 			if err != nil {
 				return err
 			}
@@ -1098,7 +1108,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 			case spec.ProcessEnvironmentDriver:
 				return writeProcessCrashFinalOracle(stageCtx, oracleSink, scenario, resources, recorder, resolution, endpointAddrs, endpointProvision.VerifiedEndpoints, redactor.AddSecrets)
 			case "k3d":
-				return writeK3DCrashFinalOracle(stageCtx, oracleSink, scenario, resources, recorder, endpointAddrs, redactor.AddSecrets)
+				return writeK3DCrashFinalOracle(stageCtx, oracleSink, scenario, resources, recorder, resolution, endpointAddrs, redactor.AddSecrets)
 			}
 		}
 		return writeFinalOracleReport(stageCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun, resolution)
@@ -1110,7 +1120,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		if recorder.graphCommitEvidence != nil {
 			observeGraphCommitEvidence(ctx, sink, recorder.graphCommitEvidence, resources, endpointAddrs)
 		}
-		if stageErr != nil && resolution != nil && resolution.unresolved > 0 {
+		if stageErr != nil && resolution != nil && resolution.unresolved > 0 && crashPlan.Driver == spec.ProcessEnvironmentDriver {
 			readbackSink := sink.Scoped()
 			readbackResources := provision.CloneScenarioResources(resources)
 			_, _ = runFinalizationStage("process-crash-node-readback", processCrashReadbackStageTimeout, func(stageCtx context.Context) error {
