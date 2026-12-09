@@ -49,7 +49,7 @@ func (d *ProcessDriver) restartNode(ctx context.Context, handle Environment, nod
 }
 
 func (d *ProcessDriver) restartLocked(ctx context.Context, n *processNode, role *processFollowerRole, fence map[string]uint64, check ProcessFollowerRead, start func(context.Context, processowner.Config) (*processowner.Child, error)) (err error) {
-	if d.restartUsed || n.evidence.Generation != 1 || n.admin == nil {
+	if d.crashEnabled || d.restartUsed || n.evidence.Generation != 1 || n.admin == nil {
 		return errors.New("process restart requires the ready first generation and is allowed once")
 	}
 	d.restartUsed = true
@@ -98,13 +98,30 @@ func (d *ProcessDriver) restartLocked(ctx context.Context, n *processNode, role 
 			return err
 		}
 	}
-	n.evidence.Stage = "restart-revalidate"
+	if err := d.relaunchProcessLocked(ctx, n, fence, start); err != nil {
+		return err
+	}
+	if check != nil {
+		return check(ctx, n.pinnedEndpoint(), 0)
+	}
+	return nil
+}
+
+func (d *ProcessDriver) verifyProcessRestartInputs(ctx context.Context, n *processNode) error {
 	if !sameProcessDirectory(d.root, d.rootID) || !sameProcessDirectory(filepath.Dir(n.launchConfig.Path), d.sharedRuntimeID) ||
 		!n.ownsRoot() || !sameProcessDirectory(n.dataDir(), n.dataID) || !sameProcessDirectory(n.runtimeDir(), n.runtimeID) {
 		return errors.New("process restart refused changed run directories")
 	}
-	if err := verifyStagedProcessBinary(ctx, n.launchConfig.Path, n.evidence.Binary.SHA256); err != nil {
+	return verifyStagedProcessBinary(ctx, n.launchConfig.Path, n.evidence.Binary.SHA256)
+}
+
+func (d *ProcessDriver) relaunchProcessLocked(ctx context.Context, n *processNode, fence map[string]uint64, start func(context.Context, processowner.Config) (*processowner.Child, error)) error {
+	n.evidence.Stage = "restart-revalidate"
+	if err := d.verifyProcessRestartInputs(ctx, n); err != nil {
 		return err
+	}
+	if old := n.child.Snapshot(); old.State != processowner.Reaped || !old.StreamsClosed {
+		return errors.New("process restart requires the old generation reaped")
 	}
 	// Keep the original leases even while the node is down. A foreign binder
 	// never triggers port relocation, eviction or a retry with a new allocation.
@@ -128,16 +145,10 @@ func (d *ProcessDriver) restartLocked(ctx context.Context, n *processNode, role 
 		return err
 	}
 	n.child = child
-	n.evidence.Generation, n.evidence.Stage = 2, "listener-identity"
+	n.evidence.Generation, n.evidence.Stage = n.evidence.Generation+1, "listener-identity"
 	n.evidence.LiveElapsed, n.evidence.ReadyElapsed, n.evidence.RaftGroups = 0, 0, 0
-	n.evidence.Authenticated, n.evidence.ClusterHash, n.evidence.NodeHash = false, "", ""
-	if err := d.waitReady(ctx, n, evidence.CommitFence); err != nil {
-		return err
-	}
-	if check != nil {
-		return check(ctx, n.pinnedEndpoint(), 0)
-	}
-	return nil
+	n.evidence.Authenticated, n.evidence.ClusterHash, n.evidence.NodeHash, n.evidence.AppliedFence = false, "", "", nil
+	return d.waitReady(ctx, n, fence)
 }
 
 func recordProcessCommitFence(fence map[string]uint64, groups *adminv1.ListRaftGroupsResponse) error {

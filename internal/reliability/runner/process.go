@@ -111,6 +111,9 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 			}
 		}
 		for _, event := range phase.Events {
+			if event.Type == spec.ProcessCrashSoakEvent {
+				continue // checked by the shared crash planner before process selection
+			}
 			if err := events.ValidateProcessEvent(event, cluster, capabilities); err != nil {
 				return nil, fmt.Errorf("process phase %q event %q: %w", phase.Name, event.Type, err)
 			}
@@ -150,7 +153,7 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 // pre-stop record. Three-voter restart separately samples survivor reads.
 func validateLiveProcessRestart(scenario spec.ResolvedScenario, opts Options) (string, error) {
 	for i, phase := range scenario.Phases {
-		if len(phase.Events) == 0 {
+		if len(phase.Events) == 0 || (len(phase.Events) == 1 && phase.Events[0].Type == spec.ProcessCrashSoakEvent) {
 			continue
 		}
 		for _, event := range phase.Events {

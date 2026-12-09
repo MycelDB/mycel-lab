@@ -128,6 +128,8 @@ func validateEvent(event spec.EventSpec) error {
 		return spec.ValidateProcedureInferenceEventTarget(event.Type, event.Target)
 	}
 	switch event.Type {
+	case spec.K3DCrashSoakEvent, spec.ProcessCrashSoakEvent:
+		return nil // the runner validates phase timing and owns live dispatch
 	case "pod-stop", "pod-restart", "pod-delete":
 		if PodName(event.Target) == "" {
 			return fmt.Errorf("%s requires target.pod", event.Type)

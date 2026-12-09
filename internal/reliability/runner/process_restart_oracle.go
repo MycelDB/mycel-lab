@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -118,12 +119,31 @@ type processExpectedGraph struct {
 }
 
 func expectedProcessGraph(txs []oracle.Transaction, actorID string, payloadBytes int) (processExpectedGraph, error) {
+	return expectedProcessGraphWithConfirmed(txs, nil, actorID, payloadBytes)
+}
+
+func expectedProcessGraphWithConfirmed(acknowledged, confirmed []oracle.Transaction, actorID string, payloadBytes int) (processExpectedGraph, error) {
+	for i, tx := range acknowledged {
+		if !tx.Acknowledged || (i > 0 && tx.Sequence <= acknowledged[i-1].Sequence) {
+			return processExpectedGraph{}, errors.New("invalid acknowledged workload evidence")
+		}
+	}
+	for _, tx := range confirmed {
+		if tx.Acknowledged || len(tx.Operations) != 1 || tx.Operations[0].Type != oracle.OperationCreateNode {
+			return processExpectedGraph{}, errors.New("invalid receipt-confirmed workload evidence")
+		}
+	}
+	txs := acknowledged
+	if len(confirmed) > 0 {
+		txs = slices.Concat(acknowledged, confirmed)
+		slices.SortFunc(txs, func(a, b oracle.Transaction) int { return cmp.Compare(a.Sequence, b.Sequence) })
+	}
 	out := processExpectedGraph{nodes: map[string]*clientv1.Node{}, edgeKinds: map[[32]byte]int{}}
 	var sequence int64
 	operations := 0
 	for _, tx := range txs {
-		if !tx.Acknowledged || tx.ActorID != actorID || tx.Sequence <= sequence || len(tx.Operations) == 0 || len(tx.Operations) > maxProcessRestartOperations-operations {
-			return out, errors.New("process restart has invalid or oversized acknowledged workload evidence")
+		if tx.ActorID != actorID || tx.Sequence <= sequence || len(tx.Operations) == 0 || len(tx.Operations) > maxProcessRestartOperations-operations {
+			return out, errors.New("process graph has invalid or oversized committed workload evidence")
 		}
 		operations += len(tx.Operations)
 		sequence = tx.Sequence
@@ -225,8 +245,8 @@ func checkProcessGraphPages(ctx context.Context, graph clientv1.GraphServiceClie
 		for _, node := range out.GetNodes() {
 			id := node.GetNodeId()
 			want := expected.nodes[id]
-			if seenNodes[id] || want == nil || node.GetDomainId() != domain || !slices.Equal(node.GetLabels(), want.Labels) || !proto.Equal(node.GetProperties(), want.Properties) || !proto.Equal(node.GetPayload(), want.Payload) {
-				return result, errors.New("observed node identity, labels, properties or payload differ from acknowledged writes")
+			if seenNodes[id] || node.GetDomainId() != domain || !processNodeContentsMatch(node, want) {
+				return result, errors.New("observed node identity, labels, properties or payload differ from expected writes")
 			}
 			seenNodes[id] = true
 			sum, err := processGraphDigest(node)
@@ -276,7 +296,7 @@ func checkProcessGraphPages(ctx context.Context, graph clientv1.GraphServiceClie
 		token = next
 	}
 	if len(nodeHashes) != len(expected.nodes) || len(edgeHashes) != expected.edgeCount {
-		return result, errors.New("process graph is missing acknowledged records")
+		return result, errors.New("process graph is missing expected records")
 	}
 	slices.Sort(nodeHashes)
 	slices.Sort(edgeHashes)
@@ -288,6 +308,11 @@ func checkProcessGraphPages(ctx context.Context, graph clientv1.GraphServiceClie
 		fmt.Fprintln(h, "edge", entry)
 	}
 	return processGraphSnapshot{Nodes: len(nodeHashes), Edges: len(edgeHashes), SHA256: hex.EncodeToString(h.Sum(nil))}, nil
+}
+
+func processNodeContentsMatch(node, want *clientv1.Node) bool {
+	return node != nil && want != nil && slices.Equal(node.GetLabels(), want.GetLabels()) &&
+		proto.Equal(node.GetProperties(), want.GetProperties()) && proto.Equal(node.GetPayload(), want.GetPayload())
 }
 
 func processPageProgress(token, next string, items, observed, expected int) error {

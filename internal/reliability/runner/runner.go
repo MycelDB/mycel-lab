@@ -410,6 +410,10 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if opts.EnvironmentOverride != nil {
 		scenario.Environment = mergeEnvironmentOverride(scenario.Environment, *opts.EnvironmentOverride)
 	}
+	crashPlan, err := validateCrashScenario(scenario, opts)
+	if err != nil {
+		return finish(RunFailed, err)
+	}
 	nativePlan, err := validateProcessPlan(scenario, opts)
 	if err != nil {
 		return finish(RunFailed, err)
@@ -800,8 +804,18 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		return failAfterEnvironmentCreate(RunFailed, err)
 	}
 	recorder := &runRecorder{store: opts.Store, sink: sink.Scoped(), runID: runID, budget: budgetLedger, budgetCancel: budgetCancel, harnessIdentity: buildIdentity}
-	if !provisionDryRun && environment.Driver == "k3d" && scenario.Metadata.Name == "k3d-cluster-validation" && scenario.ProviderProfile == nil {
+	if !provisionDryRun && environment.Driver == "k3d" && (scenario.Metadata.Name == "k3d-cluster-validation" || crashPlan != nil) && scenario.ProviderProfile == nil {
 		recorder.graphCommitEvidence = &actors.GraphCommitEvidence{}
+	}
+	if crashPlan != nil && !opts.DryRun {
+		if err := recorder.configureCrashRoutes(resources, endpointAddrs); err != nil {
+			return failAfterEnvironmentCreate(RunFailed, err)
+		}
+		if !provisionDryRun && environment.Driver == spec.ProcessEnvironmentDriver && crashPlan.Driver == spec.ProcessEnvironmentDriver {
+			recorder.processCommitOutcomes = &actors.ProcessCommitOutcomeEvidence{
+				JoinNativeBoundaryTrace: os.Getenv("MYCEL_LAB_NATIVE_COMMIT_BOUNDARY") == "1",
+			}
+		}
 	}
 	finalizationStages := []finalizationStageEvidence{}
 	persistFinalizationStages := func() error {
@@ -894,7 +908,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		oracleCtx, oracleCancel := context.WithTimeout(context.Background(), finalizationBounds.FinalOracle)
 		oracleSink := sink.Scoped()
 		_, _ = runOperationBounded(oracleCtx, func(operationCtx context.Context) error {
-			return writeFinalOracleReport(operationCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun)
+			return writeFinalOracleReport(operationCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun, nil)
 		})
 		oracleCancel()
 		oracleSink.DisableWrites()
@@ -916,6 +930,16 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	executePhaseEvents := func(phase spec.PhaseSpec) error {
 		if nativePlan != nil && nativePlan.RestartPhase == phase.Name {
 			return runProcessRestartPhase(ctx, sink, scenario, phase, resources, recorder, eventRuntime, stopActors)
+		}
+		if crashPlan != nil && crashPlan.Phase == phase.Name && !opts.DryRun {
+			runtime, ok := eventRuntime.(*events.DriverRuntime)
+			if !ok {
+				return errors.New("crash soak requires the live driver runtime")
+			}
+			if crashPlan.Driver == spec.ProcessEnvironmentDriver {
+				return runtime.RunProcessCrashSoak(ctx, phase.Name, crashPlan.Plan, recorder.crashSnapshot, recorder)
+			}
+			return runtime.RunK3DCrashSoak(ctx, phase.Name, crashPlan.Plan, recorder.crashSnapshot, recorder)
 		}
 		return eventRuntime.ExecutePhaseEvents(ctx, phase, opts.DryRun, recorder)
 	}
@@ -959,7 +983,7 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		}
 		if opts.DryRun {
 			_ = appendEvent(ctx, opts.Store, sink, runID, artifacts.EventNow("phase-dry-run", phaseSpec.Name, "", map[string]any{"plannedDuration": phaseSpec.Duration.String()}))
-		} else if phaseSpec.Duration.Duration > 0 {
+		} else if phaseSpec.Duration.Duration > 0 && (crashPlan == nil || crashPlan.Phase != phaseSpec.Name) {
 			timer := time.NewTimer(phaseSpec.Duration.Duration)
 			select {
 			case <-ctx.Done():
@@ -1035,15 +1059,45 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	if stageErr != nil {
 		return failAfterEnvironmentCreate(RunFailed, stageErr)
 	}
+	var resolution *processCrashResolution
+	if recorder.processCommitOutcomes != nil {
+		outcomeSink := sink.Scoped()
+		_, stageErr := runFinalizationStage("process-commit-outcomes", processCommitOutcomeStageTimeout, func(stageCtx context.Context) error {
+			report, err := readProcessCommitOutcomes(stageCtx, outcomeSink, recorder.processCommitOutcomes, resources, endpointAddrs)
+			if err != nil {
+				return err
+			}
+			resolution, err = recorder.reconcileProcessCommitOutcomes(report.ConfirmedRefs())
+			return err
+		})
+		outcomeSink.DisableWrites()
+		if stageErr != nil {
+			return failAfterEnvironmentCreate(RunFailed, stageErr)
+		}
+	}
 	oracleSink := sink.Scoped()
 	oracleRun, stageErr := runFinalizationStage("final-oracle", finalizationBounds.FinalOracle, func(stageCtx context.Context) error {
-		return writeFinalOracleReport(stageCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun)
+		countErr := writeFinalOracleReport(stageCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun, resolution)
+		if crashPlan != nil && !opts.DryRun {
+			return errors.Join(countErr, writeCrashInventory(stageCtx, oracleSink, scenario, resources, recorder, crashPlan.Driver, resolution))
+		}
+		return countErr
 	})
 	oracleSink.DisableWrites()
-	if oracleRun.Completed && recorder.graphCommitEvidence != nil {
-		// The final oracle verdict is already fixed. Collect only bounded, read-only
-		// evidence before scenario cleanup removes the actor's disposable scope.
-		observeGraphCommitEvidence(ctx, sink, recorder.graphCommitEvidence, resources, endpointAddrs)
+	if oracleRun.Completed {
+		// The verdict is already fixed. Collect only bounded, read-only evidence
+		// before scenario cleanup removes the actor's disposable scope.
+		if recorder.graphCommitEvidence != nil {
+			observeGraphCommitEvidence(ctx, sink, recorder.graphCommitEvidence, resources, endpointAddrs)
+		}
+		if stageErr != nil && resolution != nil && resolution.unresolved > 0 {
+			readbackSink := sink.Scoped()
+			readbackResources := provision.CloneScenarioResources(resources)
+			_, _ = runFinalizationStage("process-crash-node-readback", processCrashReadbackStageTimeout, func(stageCtx context.Context) error {
+				return writeProcessCrashNodeReadback(stageCtx, readbackSink, scenario, readbackResources, endpointAddrs, recorder, resolution)
+			})
+			readbackSink.DisableWrites()
+		}
 	}
 	if stageErr != nil {
 		return failAfterEnvironmentCreate(RunFailed, stageErr)
@@ -1524,7 +1578,7 @@ func currentExecutableSHA256() string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
-func writeFinalOracleReport(ctx context.Context, sink *artifacts.Sink, recorder *runRecorder, resources provision.ScenarioResources, assertions map[string]any, live bool) error {
+func writeFinalOracleReport(ctx context.Context, sink *artifacts.Sink, recorder *runRecorder, resources provision.ScenarioResources, assertions map[string]any, live bool, resolution *processCrashResolution) error {
 	if recorder == nil {
 		return nil
 	}
@@ -1536,6 +1590,13 @@ func writeFinalOracleReport(ctx context.Context, sink *artifacts.Sink, recorder 
 	expectedByActor := cloneGraphCountsMap(recorder.expectedByActor)
 	unresolvedByActor := cloneGraphCountsMap(recorder.unresolvedByActor)
 	recorder.mu.Unlock()
+	confirmed := 0
+	if resolution != nil {
+		confirmed = len(resolution.confirmed)
+		expectedByActor = resolution.expectedByActor
+		unresolvedByActor = resolution.unresolvedByActor
+		unresolvedGraphCommits = resolution.unresolved
+	}
 	failedReads := 0
 	for _, check := range readChecks {
 		if ok, _ := check["ok"].(bool); !ok {
@@ -1548,6 +1609,7 @@ func writeFinalOracleReport(ctx context.Context, sink *artifacts.Sink, recorder 
 	}
 	report := finalOracleReport{
 		AcknowledgedTransactions: len(acknowledged),
+		ReceiptConfirmedCommits:  confirmed,
 		ExpectedCounts:           expectedCounts,
 		ExpectedCountsByActor:    expectedByActor,
 		UnresolvedCountsByActor:  unresolvedByActor,
@@ -1574,6 +1636,9 @@ func writeFinalOracleReport(ctx context.Context, sink *artifacts.Sink, recorder 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Final oracle report\n\n")
 	fmt.Fprintf(&b, "- Acknowledged transactions: %d\n", report.AcknowledgedTransactions)
+	if resolution != nil {
+		fmt.Fprintf(&b, "- Additional receipt-confirmed commits: %d\n", report.ReceiptConfirmedCommits)
+	}
 	fmt.Fprintf(&b, "- Expected nodes: %d\n", report.ExpectedCounts.Nodes)
 	fmt.Fprintf(&b, "- Expected edges: %d\n", report.ExpectedCounts.Edges)
 	fmt.Fprintf(&b, "- Failed writes: %d\n", report.FailedWrites)
@@ -1609,6 +1674,7 @@ func writeFinalOracleReport(ctx context.Context, sink *artifacts.Sink, recorder 
 
 type finalOracleReport struct {
 	AcknowledgedTransactions int                         `json:"acknowledgedTransactions"`
+	ReceiptConfirmedCommits  int                         `json:"receiptConfirmedCommits,omitempty"`
 	ExpectedCounts           oracle.Counts               `json:"expectedCounts"`
 	ExpectedCountsByActor    map[string]graphCounts      `json:"expectedCountsByActor,omitempty"`
 	UnresolvedCountsByActor  map[string]graphCounts      `json:"unresolvedCountsByActor,omitempty"`
@@ -2086,13 +2152,16 @@ func assertPhaseOracleProgress(assertions map[string]any, before, after phaseOra
 }
 
 type runRecorder struct {
-	store               store.Store
-	sink                *artifacts.Sink
-	runID               string
-	budget              *provider.Ledger
-	budgetCancel        context.CancelFunc
-	harnessIdentity     harnessBuildIdentity
-	graphCommitEvidence *actors.GraphCommitEvidence
+	store                 store.Store
+	sink                  *artifacts.Sink
+	runID                 string
+	budget                *provider.Ledger
+	budgetCancel          context.CancelFunc
+	harnessIdentity       harnessBuildIdentity
+	graphCommitEvidence   *actors.GraphCommitEvidence
+	processCommitOutcomes *actors.ProcessCommitOutcomeEvidence
+	crashRouteByActor     map[string]int // immutable after actor startup
+	crashProgress         [3]events.CrashWorkloadProgress
 
 	recordingGate sync.RWMutex
 	disabled      bool
@@ -2102,6 +2171,7 @@ type runRecorder struct {
 	acknowledged           []oracle.Transaction
 	expectedByActor        map[string]graphCounts
 	unresolvedByActor      map[string]graphCounts
+	processAmbiguousWrites map[actors.ProcessCommitRef]oracle.Transaction
 	readChecks             []map[string]any
 	successfulReads        int
 	failedWrites           int
@@ -2208,9 +2278,13 @@ func (r *runRecorder) endRecording() {
 }
 
 func (r *runRecorder) RecordAmbiguousGraphCommit(target actors.AmbiguousGraphCommit) {
-	if r.graphCommitEvidence != nil && r.beginRecording() {
-		defer r.endRecording()
-		r.graphCommitEvidence.Record(target)
+	if (r.graphCommitEvidence == nil && r.processCommitOutcomes == nil) || !r.beginRecording() {
+		return
+	}
+	defer r.endRecording()
+	r.graphCommitEvidence.Record(target)
+	if r.processCommitOutcomes != nil {
+		r.processCommitOutcomes.Record(target)
 	}
 }
 
@@ -2256,6 +2330,14 @@ func (r *runRecorder) RecordActorEvent(ctx context.Context, event actors.ActorEv
 			return err
 		}
 		r.unresolvedByActor[event.ActorID] = updated
+		if r.processCommitOutcomes != nil && len(r.processAmbiguousWrites) < actors.ProcessCommitOutcomeLimit {
+			if ref, ok := actors.ProcessCommitRefFromEvent(event); ok {
+				if r.processAmbiguousWrites == nil {
+					r.processAmbiguousWrites = make(map[actors.ProcessCommitRef]oracle.Transaction)
+				}
+				r.processAmbiguousWrites[ref] = event.Transaction
+			}
+		}
 		r.mu.Unlock()
 		_ = appendMetric(ctx, r.store, r.sink, r.runID, "unresolved_graph_commits", 1, map[string]any{"actorId": event.ActorID, "groupName": event.GroupName, "class": event.Transaction.ErrorClass})
 	case "graph-transaction-failed":
@@ -2267,7 +2349,7 @@ func (r *runRecorder) RecordActorEvent(ctx context.Context, event actors.ActorEv
 		_ = appendMetric(ctx, r.store, r.sink, r.runID, "write_failures", 1, map[string]any{"actorId": event.ActorID, "groupName": event.GroupName, "class": event.Transaction.ErrorClass})
 	case "graph-read-check":
 		payload := map[string]any{"actorId": event.ActorID, "groupName": event.GroupName, "time": time.Now().UTC()}
-		for k, v := range event.Payload {
+		for k, v := range safeEvent.Payload {
 			payload[k] = v
 		}
 		r.mu.Lock()
@@ -2281,6 +2363,7 @@ func (r *runRecorder) RecordActorEvent(ctx context.Context, event actors.ActorEv
 			_ = appendMetric(ctx, r.store, r.sink, r.runID, "read_failures", 1, map[string]any{"actorId": event.ActorID, "groupName": event.GroupName, "class": payload["class"]})
 		}
 	}
+	r.trackCrashProgress(event)
 	return nil
 }
 

@@ -1705,6 +1705,78 @@ func TestRunRecorderCountsUnresolvedGraphCommit(t *testing.T) {
 	}
 }
 
+func TestCrashWorkloadArtifactsExcludeOriginalOperationDetails(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	const runID = "crash-event-privacy"
+	if err := st.CreateRun(ctx, store.Run{ID: runID, ScenarioName: "test", Status: "running"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Do not register any fixture values with the sink redactor: the event
+	// projection itself must keep identity and raw errors out of persistence.
+	sink, err := artifacts.NewSink(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &runRecorder{store: st, sink: sink, runID: runID, processCommitOutcomes: &actors.ProcessCommitOutcomeEvidence{}}
+	const txID, key = "private-transaction-sentinel", "private-idempotency-sentinel"
+	const nodeID, property = "private-node-sentinel", "private-property-sentinel"
+	const detail, space = "private-rpc-detail-sentinel", "private-space-sentinel"
+	tx := oracle.Transaction{ActorID: "writer-0", Sequence: 7, ErrorClass: "unavailable", Operations: []oracle.Operation{
+		{Type: oracle.OperationCreateNode, NodeID: nodeID, Properties: map[string]any{"text": property}},
+	}}
+	payload := map[string]any{
+		"transactionId": txID, "idempotencyKey": key, "error": detail + " " + txID,
+		"spaceId": space, "class": "unavailable", "errorCategory": "unavailable", "failedAttempt": 1, "ok": false,
+	}
+	for _, eventType := range []string{"graph-transaction-commit-retry", "graph-transaction-commit-unresolved", "graph-transaction-failed", "graph-transaction-acknowledged", "graph-read-check", "actor-reauthentication-failed"} {
+		event := actors.ActorEvent{Type: eventType, ActorID: tx.ActorID, Sequence: tx.Sequence, Payload: payload}
+		switch eventType {
+		case "graph-transaction-commit-unresolved", "graph-transaction-failed", "graph-transaction-acknowledged":
+			event.Transaction = tx
+			event.Transaction.Acknowledged = eventType == "graph-transaction-acknowledged"
+		}
+		if err := r.RecordActorEvent(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+		if eventType == "graph-transaction-commit-unresolved" {
+			ref, ok := actors.ProcessCommitRefFromEvent(event)
+			got := r.processAmbiguousWrites[ref]
+			if !ok || len(got.Operations) != 1 || got.Operations[0].NodeID != nodeID || got.Operations[0].Properties["text"] != property {
+				t.Fatal("recording removed the original in-memory reconciliation input")
+			}
+		}
+	}
+	check := func(name string, content []byte) {
+		t.Helper()
+		for _, value := range []string{txID, key, nodeID, property, detail, space} {
+			if bytes.Contains(content, []byte(value)) {
+				t.Errorf("%s retained an original operation detail (%s)", name, value)
+			}
+		}
+		if !bytes.Contains(content, []byte(`"unavailable"`)) {
+			t.Errorf("%s lost the failure class", name)
+		}
+	}
+	for _, path := range []string{"events.jsonl", "actors/acknowledged-commits.jsonl", "actors/read-checks.jsonl"} {
+		content, err := os.ReadFile(filepath.Join(sink.Root(), path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(path, content)
+	}
+	details, err := st.GetRun(ctx, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(details.Events) != 6 {
+		t.Fatalf("stored %d events, want 6", len(details.Events))
+	}
+	for _, event := range details.Events {
+		check(event.EventType, event.Payload)
+	}
+}
+
 func TestFinalOracleAssertionsFailOnUnresolvedGraphCommit(t *testing.T) {
 	resources := provision.ScenarioResources{Assignments: []provision.ActorAssignment{{ActorID: "writer-0", BehaviorType: "graph-transaction", SpaceID: "space", DomainID: "domain", DaemonAddr: "daemon"}}}
 	report := finalOracleReport{

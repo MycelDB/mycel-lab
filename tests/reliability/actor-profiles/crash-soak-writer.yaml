@@ -1,0 +1,35 @@
+apiVersion: myceldb.io/reliability/v1
+kind: ActorProfile
+metadata:
+  name: crash-soak-writer
+  description: Writes one uniquely identified graph record per transaction for strict crash readback.
+behavior:
+  type: graph-transaction
+  identity:
+    mode: per-instance
+    principalPrefix: crash-writer
+  dataScope:
+    space:
+      mode: per-instance
+      prefix: crash-space
+    domain:
+      mode: per-instance
+      schema: pkm-lite
+      prefix: crash-domain
+  transaction:
+    commitUnit: graph-transaction
+    operationsPerTransaction: {min: 1, max: 1}
+    operationMix:
+      createNode: {weight: 100, maxPerTransaction: 1}
+    fallbackOperation: createNode
+    dataModel:
+      nodeLabels: [Note]
+      properties:
+        ordinal: {mode: sequence}
+        actor: {mode: actor-id}
+        transactionSeq: {mode: transaction-seq}
+  retry:
+    maxAttempts: 4
+    initialBackoff: 100ms
+    maxBackoff: 1s
+    retryOn: [transient, unavailable]
