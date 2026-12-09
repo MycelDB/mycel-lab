@@ -74,22 +74,25 @@ type crashObservation struct {
 	ObservedGraphLeader       int                      `json:"observedGraphLeaderOrdinal"`
 	ObservedGraphTerm         uint64                   `json:"observedGraphTerm"`
 	FixedPostCrashCommitFence map[string]uint64        `json:"fixedPostCrashCommitFence,omitempty"`
+	EndpointRecovery          *endpointRecoveryResult  `json:"endpointRecovery,omitempty"`
 	SurvivorProgressMS        *int64                   `json:"survivorProgressMillis,omitempty"`
 	RecoveryMS                *int64                   `json:"recoveryMillis,omitempty"`
 	ClientProgress            [3]CrashWorkloadProgress `json:"clientProgressByOrdinal"`
 }
 
+type crashReconnect func(context.Context) (endpointRecoveryResult, error)
+
 type crashSoakControl struct {
-	observe   func(context.Context, int) (crashRaftView, error)
-	crash     func(context.Context, int, crashRaftView, func()) (crashReceipts, error)
-	reconnect func(context.Context, int) error
-	progress  CrashProgress
-	record    func(context.Context, crashObservation) error
+	observe          func(context.Context, int) (crashRaftView, error)
+	crash            func(context.Context, int, crashRaftView, func()) (crashReceipts, error)
+	prepareReconnect func(context.Context, int) (crashReconnect, error)
+	progress         CrashProgress
+	record           func(context.Context, crashObservation) error
 }
 
-func (r *DriverRuntime) RunK3DCrashSoak(ctx context.Context, phase string, plan CrashSoakPlan, progress CrashProgress, recorder Recorder) error {
+func (r *DriverRuntime) RunK3DCrashSoak(ctx context.Context, phase string, plan CrashSoakPlan, progress CrashProgress, recorder Recorder, routes []string, addSecrets func(...string)) error {
 	killer, ok := r.Driver.(env.K3DDaemonCrasher)
-	if !ok || r.Environment.Driver != "k3d" || r.EndpointRecovery == nil || progress == nil || recorder == nil {
+	if !ok || r.Environment.Driver != "k3d" || r.EndpointRecovery == nil || len(routes) != 3 || progress == nil || recorder == nil {
 		return errors.New("crash soak requires the owned k3d driver, managed pod endpoints, and live workload evidence")
 	}
 	return runCrashSoak(ctx, plan, crashSoakControl{
@@ -100,13 +103,8 @@ func (r *DriverRuntime) RunK3DCrashSoak(ctx context.Context, phase string, plan 
 			}, signalObserved)
 			return crashReceipts{Receipt: &receipt}, err
 		},
-		reconnect: func(ctx context.Context, ordinal int) error {
-			snapshot, ok := r.EndpointRecovery.SnapshotEndpoint(fmt.Sprintf("myceld-%d", ordinal))
-			if !ok {
-				return errors.New("missing managed endpoint for the restarted daemon")
-			}
-			_, err := r.recoverEndpoint(ctx, snapshot)
-			return err
+		prepareReconnect: func(ctx context.Context, ordinal int) (crashReconnect, error) {
+			return r.prepareK3DCrashReconnect(ctx, ordinal, routes[ordinal], addSecrets)
 		},
 		progress: progress,
 		record:   crashRecorder(recorder, phase, spec.K3DCrashSoakEvent),
@@ -217,6 +215,16 @@ func runOneCrash(ctx context.Context, timeout time.Duration, ctl crashSoakContro
 	o.ObservedGraphLeader, o.ObservedGraphTerm = int(views[0].Leader)-1, views[0].Term
 	ordinal := crashTarget(start, seen, leaderCovered, o.ObservedGraphLeader)
 	o.ordinal = ordinal
+	var reconnect crashReconnect
+	if ctl.prepareReconnect != nil {
+		reconnect, err = ctl.prepareReconnect(ctx, ordinal)
+		if err != nil {
+			return o, fmt.Errorf("prepare client probe before SIGKILL: %w", err)
+		}
+		if reconnect == nil {
+			return o, errors.New("missing prepared client probe before SIGKILL")
+		}
+	}
 	var baseline [3]CrashWorkloadProgress
 	var signalObservedAt time.Time
 	progressCtx, stop := context.WithCancel(ctx)
@@ -256,9 +264,11 @@ func runOneCrash(ctx context.Context, timeout time.Duration, ctl crashSoakContro
 	if survivor == nil || !o.crashReceipts.verified(ordinal) {
 		return o, errors.New("missing verified crash and replacement receipt")
 	}
-	if ctl.reconnect != nil {
-		if err := ctl.reconnect(ctx, ordinal); err != nil {
-			return o, fmt.Errorf("restore client transport to the restarted daemon: %w", err)
+	if reconnect != nil {
+		observation, err := reconnect(ctx)
+		o.EndpointRecovery = &observation
+		if err != nil {
+			return o, fmt.Errorf("restore client transport and authenticated probe to the restarted daemon: %w", err)
 		}
 	}
 	// Observe one fixed set of committed indexes on a survivor after the crash.
