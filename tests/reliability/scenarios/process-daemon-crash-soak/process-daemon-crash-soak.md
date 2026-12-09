@@ -38,6 +38,8 @@ Use `run scenario-file` with a copy of the YAML to adjust the fault phase `durat
 
 `events.jsonl` contains `daemon-crash-observation` records with a `processReceipt`: original and replacement generations, SIGKILL dispatch/reap, and readiness on the original route. Survivor completion timing starts at observed reap; it does not prove the replacement was still down. `oracle/process-crash-graph.json` compares IDs, labels, properties and payloads but exports only counts and hashes; `oracle/final-report.json` includes the count oracle and required assertions. Check `environment/post-run-cleanup.json` for verified absence of the owned allocation.
 
+For final graph counts and exact inventory, Lab logs in again as each original writer on its pinned TLS route and verifies the principal. It does not reuse the workload's rotating refresh tokens or fall back to another principal or route. A login or read authorization failure leaves inventory unverified and fails the run.
+
 As in the short smoke, final reconciliation includes the original operations of ambiguous commits only when a same-actor, same-route `GetCommitOutcome` lookup returns a matching `COMMITTED` receipt. Receipt-confirmed writes are reported separately from client acknowledgements. Missing evidence and outcomes other than a matching receipt remain unresolved. After a completed strict-oracle failure with unresolved commits, the [advisory node readback](../process-daemon-crash-smoke/process-daemon-crash-smoke.md#evidence-and-artifacts) may verify acknowledged records without treating absent nodes as terminal outcomes.
 
 ## Common failure modes
