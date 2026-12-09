@@ -76,7 +76,11 @@ make phase6h6-matrix
 # Qualify non-destructive segmented restart, corruption, promotion, revocation,
 # erasure, cleanup, predecessor and race recovery behavior.
 make phase6h7-recovery
-# On a reviewed quiet host only: run the frozen release finalist with the strict
+# On a reviewed quiet host only: build the million-vector stress aggregate once
+# and compare bounded progressive 8/12-segment deepening with 2,048/10,000 exact
+# filter thresholds. This cold diagnostic must qualify before another full run.
+MYCEL_ANN_RELEASE_ISOLATED_HOST=1 make phase6h8-corrective-diagnostic
+# After a corrective cold strategy is selected and frozen, run the strict
 # 32 GiB/20 GiB/12 h/load preflight, 2 m warm-up, 10 m measurement, five
 # repetitions and concurrency 1/8/32. The stress release dataset is the default.
 MYCEL_ANN_RELEASE_ISOLATED_HOST=1 make phase6-release-finalist

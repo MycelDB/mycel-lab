@@ -1,4 +1,4 @@
-.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts phase6h1-tuning phase6h4-storage phase6h5-execution phase6h6-matrix phase6h7-recovery phase6-release-finalist
+.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts phase6h1-tuning phase6h4-storage phase6h5-execution phase6h6-matrix phase6h7-recovery phase6h8-corrective-diagnostic phase6-release-finalist
 
 PROVIDER_EMULATOR_IMAGE ?= local/mycel-provider-emulator:dev
 MYCEL_ANN_RELEASE_DATASET ?= ann-stress-random-ip-1m-768-v1
@@ -43,6 +43,10 @@ phase6h6-matrix:
 
 phase6h7-recovery:
 	GOWORK=off go run ./cmd/mycel-lab phase6 run SR-ANN-RECOVERY-001 --workspace-root .. --require-clean --timeout 30m
+
+phase6h8-corrective-diagnostic:
+	@test "$(MYCEL_ANN_RELEASE_ISOLATED_HOST)" = "1" || (echo "set MYCEL_ANN_RELEASE_ISOLATED_HOST=1 only on a reviewed quiet qualification host"; exit 1)
+	cd ../mycel && GOWORK=off MYCEL_ANN_RELEASE_CORRECTIVE_DIAGNOSTIC=1 MYCEL_ANN_RELEASE_CORRECTIVE_REQUIRE_QUALIFIED=1 MYCEL_ANN_RELEASE_ISOLATED_HOST=1 go test ./internal/index/hnsw -run '^TestControlledANNReleaseCorrectiveDiagnostic$$' -count=1 -v -timeout=14h
 
 phase6-release-finalist:
 	@test "$(MYCEL_ANN_RELEASE_ISOLATED_HOST)" = "1" || (echo "set MYCEL_ANN_RELEASE_ISOLATED_HOST=1 only on a reviewed quiet qualification host"; exit 1)

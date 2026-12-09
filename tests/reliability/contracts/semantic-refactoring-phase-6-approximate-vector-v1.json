@@ -93,6 +93,11 @@
     "segmentedExecutionCandidateBudgetBounded": true,
     "segmentedExecutionMemoryBudgetBounded": true,
     "segmentedBudgetExhaustionExplicit": true,
+    "correctiveProgressiveSegmentSearchQualificationOnly": true,
+    "correctiveProgressiveSearchesEverySegmentBeforeDeepening": true,
+    "correctiveProgressiveMaximumDeepenedSegments": 12,
+    "releaseColdFailureSkipsRepeatedLoad": true,
+    "releaseFailedFinalistBaselinePinned": true,
     "benchmarkCandidateMinimumSearchEffort": 200,
     "benchmarkCandidateInnerProductMinimumSearchEffort": 1600,
     "benchmarkCandidateMaximumSearchEffort": 4096,
@@ -205,13 +210,19 @@
         "ann-runtime-candidate-opt-in",
         "ann-runtime-exact-filter-current-security-safe",
         "ann-runtime-budget-hard-ceiling-preserved",
-        "ann-release-finalist-frozen",
+        "ann-runtime-progressive-search-qualification-only",
+        "ann-runtime-progressive-searches-every-segment-before-deepening",
+        "ann-release-failed-finalist-pinned",
         "ann-release-environment-preflight-bounded",
         "ann-release-measurement-protocol-frozen",
+        "ann-release-cold-failure-skips-repeated-load",
+        "ann-release-progressive-diagnostic-bounded",
         "ann-matrix-stress-recall-gate",
         "ann-matrix-stress-p95-gate",
         "ann-matrix-stress-no-truncation",
-        "ann-matrix-output-bounded-and-redacted"
+        "ann-matrix-output-bounded-and-redacted",
+        "ann-release-arm64-million-vector-failure-pinned",
+        "ann-release-arm64-ephemeral-resources-deleted"
       ]
     },
     {
