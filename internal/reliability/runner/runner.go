@@ -882,9 +882,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		if !schedulerStopped && !schedulerStopAttempted {
 			schedulerStopAttempted = true
 			stopCtx, stopCancel := context.WithTimeout(context.Background(), finalizationBounds.ActorStop)
-			completed, _ := runOperationBounded(stopCtx, scheduler.Stop)
+			completed, stopErr := runOperationBounded(stopCtx, scheduler.Stop)
 			stopCancel()
-			schedulerStopped = completed
+			schedulerStopped = completed && stopErr == nil
 		}
 		recorder.Disable()
 	}
@@ -908,7 +908,18 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 		oracleCtx, oracleCancel := context.WithTimeout(context.Background(), finalizationBounds.FinalOracle)
 		oracleSink := sink.Scoped()
 		_, _ = runOperationBounded(oracleCtx, func(operationCtx context.Context) error {
-			return writeFinalOracleReport(operationCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun, nil)
+			readback := resources
+			if !provisionDryRun && crashPlan != nil && crashPlan.Driver == spec.ProcessEnvironmentDriver {
+				if !schedulerStopped {
+					return errors.New("cannot open native final read sessions before actor shutdown")
+				}
+				var err error
+				readback, err = processCrashFinalOracleResources(operationCtx, resources, recorder.crashRouteByActor, endpointAddrs, endpointProvision.VerifiedEndpoints, redactor.AddSecrets)
+				if err != nil {
+					return err
+				}
+			}
+			return writeFinalOracleReport(operationCtx, oracleSink, recorder, readback, scenario.Assertions, !provisionDryRun, nil)
 		})
 		oracleCancel()
 		oracleSink.DisableWrites()
@@ -1077,6 +1088,9 @@ func RunScenario(ctx context.Context, scenario spec.ResolvedScenario, opts Optio
 	}
 	oracleSink := sink.Scoped()
 	oracleRun, stageErr := runFinalizationStage("final-oracle", finalizationBounds.FinalOracle, func(stageCtx context.Context) error {
+		if crashPlan != nil && !opts.DryRun && crashPlan.Driver == spec.ProcessEnvironmentDriver {
+			return writeProcessCrashFinalOracle(stageCtx, oracleSink, scenario, resources, recorder, resolution, endpointAddrs, endpointProvision.VerifiedEndpoints, redactor.AddSecrets)
+		}
 		countErr := writeFinalOracleReport(stageCtx, oracleSink, recorder, resources, scenario.Assertions, !provisionDryRun, resolution)
 		if crashPlan != nil && !opts.DryRun {
 			return errors.Join(countErr, writeCrashInventory(stageCtx, oracleSink, scenario, resources, recorder, crashPlan.Driver, resolution))
