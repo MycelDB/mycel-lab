@@ -36,8 +36,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Exercise both oracles using the actual SDK and a test-owned pinned TLS
-// listener, not a daemon or a synthetic replacement for the final readers.
+// Exercise both oracles using the actual SDK and a test-owned listener,
+// not a daemon or a synthetic replacement for the final readers.
 type processFinalAuthFixture struct {
 	commonv1.UnimplementedAuthServiceServer
 	clientv1.UnimplementedSessionServiceServer
@@ -147,9 +147,8 @@ func (*processFinalAuthFixture) ListEdges(_ context.Context, r *clientv1.ListEdg
 	return &clientv1.ListEdgesResponse{ReadMetadata: finalFixtureReadMetadata()}, nil
 }
 
-func newProcessFinalAuthFixture(t *testing.T, ordinal, payloadBytes int, mode string) (*processFinalAuthFixture, oracle.Transaction) {
+func fixtureFinalAuthTLS(t *testing.T, ip net.IP, ordinal int) (string, grpc.ServerOption) {
 	t.Helper()
-	ip := net.ParseIP("127.0.0.1")
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -164,6 +163,19 @@ func newProcessFinalAuthFixture(t *testing.T, ordinal, payloadBytes int, mode st
 	ca := filepath.Join(t.TempDir(), "fixture-ca.pem")
 	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
 		t.Fatal(err)
+	}
+	return ca, grpc.Creds(credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}))
+}
+
+func newProcessFinalAuthFixture(t *testing.T, ordinal, payloadBytes int, mode string, useTLS bool) (*processFinalAuthFixture, oracle.Transaction) {
+	t.Helper()
+	ip := net.ParseIP("127.0.0.1")
+	var ca string
+	var opts []grpc.ServerOption
+	if useTLS {
+		var tlsOption grpc.ServerOption
+		ca, tlsOption = fixtureFinalAuthTLS(t, ip, ordinal)
+		opts = append(opts, tlsOption)
 	}
 	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: ip})
 	if err != nil {
@@ -185,7 +197,7 @@ func newProcessFinalAuthFixture(t *testing.T, ordinal, payloadBytes int, mode st
 	f := &processFinalAuthFixture{assignment: a, mode: mode, node: &clientv1.Node{
 		NodeId: tx.Operations[0].NodeID, DomainId: a.DomainID, Labels: []string{"Note"}, Properties: props, Payload: graphText(payload),
 	}}
-	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}})))
+	srv := grpc.NewServer(opts...)
 	commonv1.RegisterAuthServiceServer(srv, f)
 	clientv1.RegisterSessionServiceServer(srv, f)
 	clientv1.RegisterTransactionServiceServer(srv, f)
@@ -214,6 +226,15 @@ func consumeProcessFinalFixtureRefresh(ctx context.Context, f *processFinalAuthF
 }
 
 func TestProcessCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T) {
+	testCrashFinalOracleWithConsumedWorkloadRefreshTokens(t, "process")
+}
+
+func TestK3DCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T) {
+	testCrashFinalOracleWithConsumedWorkloadRefreshTokens(t, "k3d")
+}
+
+func testCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T, driver string) {
+	t.Helper()
 	for _, tc := range []struct {
 		name, mode, want string
 	}{
@@ -226,10 +247,13 @@ func TestProcessCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T) 
 		{name: "wrong-payload", mode: "wrong-payload", want: "differ from expected writes"},
 		{name: "unresolved", want: "unresolved graph commits=1"},
 	} {
+		if tc.name == "changed-tls-pin" && driver == "k3d" {
+			continue // k3d uses the existing loopback port-forward, not native pinned TLS.
+		}
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			scenario := resolveProcessSmoke(t, "process-daemon-crash-smoke")
+			scenario := resolveProcessSmoke(t, driver+"-daemon-crash-smoke")
 			profile, err := actors.GraphProfileFromBehavior(scenario.ActorGroups[0].Profile.Behavior)
 			if err != nil {
 				t.Fatal(err)
@@ -245,7 +269,7 @@ func TestProcessCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T) 
 				if ordinal == 0 {
 					mode = tc.mode
 				}
-				f, tx := newProcessFinalAuthFixture(t, ordinal, profile.Transaction.DataModel.NodePayloadBytes, mode)
+				f, tx := newProcessFinalAuthFixture(t, ordinal, profile.Transaction.DataModel.NodePayloadBytes, mode, driver == "process")
 				if err := consumeProcessFinalFixtureRefresh(ctx, f); err != nil || !f.rotated.Load() {
 					t.Fatalf("setup did not consume the original workload refresh: %v", err)
 				}
@@ -260,7 +284,9 @@ func TestProcessCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T) 
 			}
 			switch tc.name {
 			case "changed-route":
-				resources.Assignments[2].DaemonAddr = routes[1]
+				// Keep routes unique but assign two writers to each other's
+				// route. Validate against the binding captured at startup.
+				resources.Assignments[1].DaemonAddr, resources.Assignments[2].DaemonAddr = routes[2], routes[1]
 			case "changed-tls-pin":
 				resources.Assignments[2].TLSCAFile = fixtures[1].assignment.TLSCAFile
 			case "unresolved":
@@ -270,7 +296,11 @@ func TestProcessCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = writeProcessCrashFinalOracle(ctx, sink, scenario, resources, r, nil, routes, endpoints, secrets.AddSecrets)
+			if driver == "k3d" {
+				err = writeK3DCrashFinalOracle(ctx, sink, scenario, resources, r, routes, secrets.AddSecrets)
+			} else {
+				err = writeProcessCrashFinalOracle(ctx, sink, scenario, resources, r, nil, routes, endpoints, secrets.AddSecrets)
+			}
 			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private-login-message")) {
 				t.Fatalf("final oracle result %v, want %q", err, tc.want)
 			}
@@ -302,7 +332,7 @@ func TestProcessCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T) 
 					Verified           bool `json:"verified"`
 					AcknowledgedWrites int  `json:"acknowledgedWrites"`
 				}
-				data, err := os.ReadFile(filepath.Join(sink.Root(), "oracle", "process-crash-graph.json"))
+				data, err := os.ReadFile(filepath.Join(sink.Root(), "oracle", driver+"-crash-graph.json"))
 				if err != nil || json.Unmarshal(data, &report) != nil || !report.Verified || report.AcknowledgedWrites != 3 {
 					t.Fatalf("expected strict three-route inventory: %v", err)
 				}

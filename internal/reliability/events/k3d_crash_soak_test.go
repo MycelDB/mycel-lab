@@ -83,7 +83,12 @@ func TestK3DCrashWaitsForPostCrashFenceAndEveryEndpoint(t *testing.T) {
 				signalObserved()
 				return crashReceipts{Receipt: &env.K3DCrashReceipt{Ordinal: ordinal, SignalDispatched: true, ExitCode: 137, RetainedPodPVC: mode != "wrong-generation"}}, nil
 			}
-			ctl.reconnect = func(context.Context, int) error { reconnects++; return nil }
+			ctl.prepareReconnect = func(context.Context, int) (crashReconnect, error) {
+				return func(context.Context) (endpointRecoveryResult, error) {
+					reconnects++
+					return endpointRecoveryResult{GRPCProbeCode: "ok"}, nil
+				}, nil
+			}
 			ctl.progress = func() [3]CrashWorkloadProgress {
 				n := int(snapshots.Add(1))
 				p := CrashWorkloadProgress{Acknowledged: n, Reads: n}

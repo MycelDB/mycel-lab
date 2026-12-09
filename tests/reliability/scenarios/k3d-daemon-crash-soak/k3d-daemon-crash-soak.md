@@ -25,8 +25,8 @@ flowchart LR
 ## Scenario phases
 
 1. Warm up and require successful writes and reads on all direct routes.
-2. Prefer the graph leader for the first crash, then rotate voters. For each fault, verify that the old container exited and a different container started in the same pod with the same PVC. Before another fault, require all three voters to apply the fixed post-crash Raft fence and fresh successful reads and writes through every direct route.
-3. Exercise steady-state workload, stop the actors, and compare acknowledged graph IDs and payloads. Unknown commit outcomes fail the run. The existing graph count oracle also runs.
+2. Prefer the graph leader for the first crash, then rotate voters. Before each SIGKILL, log in as the target route's original writer and verify the principal. After verifying the container replacement in the same Pod with the same PVC, require a new port-forward generation and an authenticated `GetSpace` on that same route. Before another fault, require all three voters to apply the fixed post-crash Raft fence and fresh successful reads and writes through every direct route.
+3. Exercise steady-state workload and stop the actors. Log in again as each original writer on its assigned route for final counts and exact graph ID and payload verification. Probes and final readers do not share the workload's rotating refresh tokens. Unknown commit outcomes fail the run.
 
 ## Actors
 
@@ -38,7 +38,7 @@ To customize timing, edit the `crash-soak` phase's `duration` and the event's `t
 
 ## Evidence and artifacts
 
-- `events.jsonl`: `daemon-crash-observation` records contain the verified generations, timing, and per-route progress. Survivor timing is an observed post-signal completion interval, not proof the replacement was still down or that service was uninterrupted.
+- `events.jsonl`: `daemon-crash-observation` records contain the verified generations, timing, and per-route progress. `endpointRecovery` records the port-forward generations and status separately from the gRPC probe stage, canonical code, and attempt count, including when the probe fails. Survivor timing is an observed post-signal completion interval, not proof the replacement was still down or that service was uninterrupted.
 - `oracle/k3d-crash-graph.json`: strict graph inventory counts and hashes, without records or payloads.
 - `oracle/final-report.json`: existing counts and unresolved commit assertions.
 
