@@ -30,6 +30,8 @@ type ProcessDriver struct {
 	rootID          os.FileInfo
 	sharedRuntimeID os.FileInfo
 	restartUsed     bool
+	crashEnabled    bool
+	crashBlocked    bool
 	nodes           []*processNode
 	raft            spec.RaftSpec
 	artifacts       *artifacts.Sink
@@ -181,6 +183,11 @@ func (d *ProcessDriver) create(ctx context.Context, scenario spec.ResolvedScenar
 	}
 	handle := Environment{Name: "native-process", Driver: d.Name(), processOwner: d}
 	d.raft = scenario.Cluster.Raft
+	for _, phase := range scenario.Phases {
+		for _, event := range phase.Events {
+			d.crashEnabled = d.crashEnabled || event.Type == spec.ProcessCrashSoakEvent
+		}
+	}
 	d.addSecrets(d.root, d.binary)
 	d.rootID, err = os.Lstat(d.root)
 	if err != nil || !sameProcessDirectory(d.root, d.rootID) {

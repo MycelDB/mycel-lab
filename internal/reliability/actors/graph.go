@@ -40,24 +40,46 @@ type ActorEvent struct {
 
 const maxEvidenceTransactionOperations = 16
 
-// EvidenceSafeActorEvent keeps actor artifacts bounded and excludes operation properties.
-// The full transaction remains available to the in-memory oracle for correctness checks.
+// EvidenceSafeActorEvent projects graph workload evidence to diagnostics only.
+// Original request identities and operations remain available to the in-memory
+// oracle but must not reach either artifact or database event storage.
 func EvidenceSafeActorEvent(event ActorEvent) ActorEvent {
 	safe := event
 	safe.Transaction = EvidenceSafeTransaction(event.Transaction)
-	if len(event.Transaction.Operations) == 0 {
-		return safe
+	var keys []string
+	switch event.Type {
+	case "graph-transaction-commit-retry":
+		keys = []string{"failedAttempt", "retryDelay", "errorCategory"}
+	case "graph-transaction-commit-unresolved":
+		keys = []string{"errorCategory"}
+	case "graph-transaction-acknowledged", "graph-transaction-failed":
+		keys = []string{"class", "transactionLatencyMs"}
+	case "graph-read-check":
+		keys = []string{"ok", "simulated", "targetActorId", "readLatencyMs", "reauthenticated", "reauthenticationRetryFailed", "class"}
+	case "actor-reauthentication-attempted", "actor-reauthentication-failed", "actor-reauthenticated":
+		keys = []string{"targetActorId", "class"}
 	}
-	payload := make(map[string]any, len(event.Payload)+3)
-	for key, value := range event.Payload {
-		payload[key] = value
+	if keys != nil {
+		safe.Payload = make(map[string]any, len(keys)+3)
+		for _, key := range keys {
+			if value, present := event.Payload[key]; present {
+				safe.Payload[key] = value
+			}
+		}
 	}
-	payload["operationCount"] = len(event.Transaction.Operations)
-	payload["operationPropertiesRedacted"] = true
-	if len(event.Transaction.Operations) > maxEvidenceTransactionOperations {
-		payload["operationsTruncated"] = true
+	if n := len(event.Transaction.Operations); n > 0 {
+		if keys == nil {
+			safe.Payload = make(map[string]any, len(event.Payload)+3)
+			for key, value := range event.Payload {
+				safe.Payload[key] = value
+			}
+		}
+		safe.Payload["operationCount"] = n
+		safe.Payload["operationPropertiesRedacted"] = true
+		if n > maxEvidenceTransactionOperations {
+			safe.Payload["operationsTruncated"] = true
+		}
 	}
-	safe.Payload = payload
 	return safe
 }
 
@@ -83,8 +105,7 @@ func EvidenceSafeTransaction(tx oracle.Transaction) oracle.Transaction {
 }
 
 func evidenceSafeOperation(operation oracle.Operation) oracle.Operation {
-	operation.Properties = nil
-	return operation
+	return oracle.Operation{Type: operation.Type}
 }
 
 func EvidenceSafeTransactionSummary(tx oracle.Transaction) map[string]any {
@@ -579,10 +600,13 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 				observer.RecordAmbiguousGraphCommit(AmbiguousGraphCommit{
 					actorID: a.ID, spaceID: idempotentTx.CommitOptions.SpaceID, domainID: idempotentTx.CommitOptions.DomainID,
 					transactionID: graphTx, operationID: idempotentTx.Transaction.GetOperationId(),
-					commitMS: time.Since(commitStarted).Milliseconds(), budgetAtCommitMS: budgetMS,
+					principalID: assignment.PrincipalID, ingressAddr: assignment.DaemonAddr,
+					idempotencyKey: idempotentTx.CommitOptions.IdempotencyKey, operationCount: len(tx.Operations),
+					sequence: tx.Sequence, commitMS: time.Since(commitStarted).Milliseconds(), budgetAtCommitMS: budgetMS,
 				})
 			}
 			unresolved := tx
+			unresolved.Acknowledged = false
 			unresolved.ErrorClass = graphCommitRetryCategory(err)
 			_ = a.Recorder.RecordActorEvent(ctx, ActorEvent{
 				Type:        "graph-transaction-commit-unresolved",

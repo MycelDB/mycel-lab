@@ -22,7 +22,9 @@ const (
 // read. It is deliberately separate from actor events and never serialized.
 type AmbiguousGraphCommit struct {
 	actorID, spaceID, domainID, transactionID, operationID string
-	commitMS, budgetAtCommitMS                             int64
+	principalID, ingressAddr, idempotencyKey               string
+	operationCount                                         int
+	sequence, commitMS, budgetAtCommitMS                   int64
 }
 
 type ambiguousGraphCommitRecorder interface {
@@ -39,6 +41,10 @@ type GraphCommitEvidence struct {
 }
 
 func (e *GraphCommitEvidence) Record(target AmbiguousGraphCommit) {
+	e.record(target, maxGraphCommitTargets)
+}
+
+func (e *GraphCommitEvidence) record(target AmbiguousGraphCommit, limit int) {
 	if e == nil {
 		return
 	}
@@ -47,7 +53,7 @@ func (e *GraphCommitEvidence) Record(target AmbiguousGraphCommit) {
 	if e.sealed {
 		return
 	}
-	if len(e.targets) >= maxGraphCommitTargets {
+	if len(e.targets) >= limit {
 		e.omitted++
 		return
 	}
@@ -75,22 +81,26 @@ func (e *GraphCommitEvidence) Probe(ctx context.Context, scopes map[string]provi
 	return e.probe(ctx, scopes, endpoints, readGraphCommitEvidence)
 }
 
-func (e *GraphCommitEvidence) probe(ctx context.Context, scopes map[string]provision.ActorAssignment, endpoints []string,
-	read func(context.Context, provision.ActorAssignment, AmbiguousGraphCommit) string,
-) (GraphCommitEvidenceReport, bool) {
+func (e *GraphCommitEvidence) drain() ([]AmbiguousGraphCommit, int, bool) {
 	if e == nil {
-		return GraphCommitEvidenceReport{}, false
+		return nil, 0, false
 	}
 	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.sealed {
-		e.mu.Unlock()
-		return GraphCommitEvidenceReport{}, false
+		return nil, 0, false
 	}
 	e.sealed = true
 	targets, omitted := e.targets, e.omitted
 	e.targets = nil
-	e.mu.Unlock()
-	if len(targets) == 0 {
+	return targets, omitted, true
+}
+
+func (e *GraphCommitEvidence) probe(ctx context.Context, scopes map[string]provision.ActorAssignment, endpoints []string,
+	read func(context.Context, provision.ActorAssignment, AmbiguousGraphCommit) string,
+) (GraphCommitEvidenceReport, bool) {
+	targets, omitted, drained := e.drain()
+	if !drained || len(targets) == 0 {
 		return GraphCommitEvidenceReport{}, false
 	}
 	report := GraphCommitEvidenceReport{SchemaVersion: 1, Omitted: omitted}

@@ -93,6 +93,7 @@ type Environment struct {
 	// driver metadata or an independent scenario option.
 	BoundDaemonImage *releasebundle.ImageIdentity `json:"-"`
 	processOwner     *ProcessDriver
+	k3dCrashOwner    *k3dCrashOwner
 }
 
 type Node struct {
@@ -465,7 +466,14 @@ func (d K3DDriver) Create(ctx context.Context, scenario spec.ResolvedScenario, e
 		return Environment{}, RequireDestructiveConfirmation(Options{})
 	}
 	runner := d.runner()
-	clusterName := k3dClusterName(scenario.Metadata.Name, stringOption(environmentSpec.Options, "clusterNamePrefix", "mlab"))
+	crashName, err := k3dCrashClusterName(scenario)
+	if err != nil {
+		return Environment{}, err
+	}
+	clusterName := crashName
+	if clusterName == "" {
+		clusterName = k3dClusterName(scenario.Metadata.Name, stringOption(environmentSpec.Options, "clusterNamePrefix", "mlab"))
+	}
 	namespace := environmentSpec.Namespace
 	if namespace == "" {
 		namespace = "mycel-lab"
@@ -523,6 +531,9 @@ func (d K3DDriver) Create(ctx context.Context, scenario spec.ResolvedScenario, e
 	}
 	if _, err := runner.Run(ctx, "kubectl", "--context", environment.Context, "apply", "-f", manifestPath); err != nil {
 		return environment, err
+	}
+	if crashName != "" {
+		environment.k3dCrashOwner = &k3dCrashOwner{name: environment.Name, context: environment.Context, namespace: environment.Namespace, nodes: scenario.Cluster.Nodes}
 	}
 	return environment, nil
 }

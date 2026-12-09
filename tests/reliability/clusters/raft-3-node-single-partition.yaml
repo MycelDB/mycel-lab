@@ -1,0 +1,24 @@
+apiVersion: myceldb.io/reliability/v1
+kind: ClusterProfile
+metadata:
+  name: raft-3-node-single-partition
+  description: Three full-placement voters with one graph partition so the workload leader is unambiguous.
+cluster:
+  nodes: 3
+  image: myceldb/mycel:v0.26.2
+  env:
+    # Disposable fixture only. All three nodes must verify the same access tokens.
+    MYCELD_ACCESS_TOKEN_SIGNING_SECRET_B64: bXljZWwtbGFiLWFjY2Vzcy10b2tlbi1zaWduaW5nLXNlY3JldC12MQ==
+  raft:
+    nodeCount: 3
+    replicaFactor: 3
+    partitionCount: 1
+    localNodeIDMode: ordinal
+    electionTick: 25
+    heartbeatTick: 1
+    sendTimeout: 500ms
+    compaction:
+      mode: 'off'
+  storage:
+    size: 2Gi
+    className: local-path

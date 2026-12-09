@@ -267,8 +267,12 @@ replay response makes the transaction acknowledged and eligible for expected
 count accounting. A plain `io.EOF` is classified as unavailable for this
 commit-only path; other non-allowlisted errors still fail closed. An ambiguous
 commit that remains unresolved emits `graph-transaction-commit-unresolved`.
-Qualification requires zero such events, so retry exhaustion cannot be masked
-by unchanged node/edge counts or weaken the final graph oracle.
+Graph workload events keep operation types, counts, timings, and error classes,
+not original transaction keys, graph IDs, payloads, or free-form RPC errors.
+The original operations stay in memory for reconciliation. Qualification requires
+zero unresolved commits, so retry exhaustion cannot be masked by unchanged
+node/edge counts. A matched, authoritative `COMMITTED` receipt may resolve an
+ambiguous native crash attempt without making it a client acknowledgement.
 
 ### Graph actor profile example
 
