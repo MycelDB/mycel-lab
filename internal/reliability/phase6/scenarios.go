@@ -122,7 +122,7 @@ func Definitions() []Definition {
 				},
 				{
 					ID: "daemon-ann-runtime-candidate", Repository: "mycel", Command: "go",
-					Args:   []string{"test", "./internal/index/hnsw", "./internal/retrieval/service", "-run", "^(TestMaximumBaseConnectionsSupportsControlledMAnd2MTuning|TestFormatCurrentPersistsControlledBaseConnectionCapacity|TestConnectivityRepairDoesNotPruneNewlyReachedComponent|TestBenchmarkCandidateANNRuntimePolicyRemainsOptIn|TestBenchmarkCandidateANNRuntimePolicyUsesCurrentSafeExactFilteredEnumeration|TestProgressiveANNSegmentSelectionIsDeterministicAndScoreOrdered|TestCorrectiveANNRuntimePolicySearchesEverySegmentBeforeBoundedDeepening)$", "-count=1"},
+					Args:   []string{"test", "./internal/index/hnsw", "./internal/retrieval/service", "-run", "^(TestMaximumBaseConnectionsSupportsControlledMAnd2MTuning|TestFormatCurrentPersistsControlledBaseConnectionCapacity|TestConnectivityRepairDoesNotPruneNewlyReachedComponent|TestBenchmarkCandidateANNRuntimePolicyRemainsOptIn|TestBenchmarkCandidateANNRuntimePolicyUsesCurrentSafeExactFilteredEnumeration|TestProgressiveANNSegmentSelectionIsDeterministicAndScoreOrdered|TestProgressiveDiagnosticANNRuntimePolicySearchesEverySegmentBeforeBoundedDeepening)$", "-count=1"},
 					Env:    map[string]string{"GOWORK": "off"},
 					Checks: []string{"ann-matrix-m0-tuning-bounded", "ann-matrix-connectivity-repair-scale-fix", "ann-runtime-candidate-opt-in", "ann-runtime-exact-filter-current-security-safe", "ann-runtime-budget-hard-ceiling-preserved", "ann-runtime-progressive-search-qualification-only", "ann-runtime-progressive-searches-every-segment-before-deepening"},
 				},
