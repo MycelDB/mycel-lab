@@ -38,54 +38,58 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 			DestructiveConfirmationFlag      string `json:"destructiveConfirmationFlag"`
 		} `json:"executionContract"`
 		HNSW struct {
-			Format                                  string   `json:"format"`
-			CurrentFormatVersion                    int      `json:"currentFormatVersion"`
-			TopologyFormatVersion                   int      `json:"topologyFormatVersion"`
-			LegacyFormatVersion                     int      `json:"legacyFormatVersion"`
-			PriorVersionsReadable                   bool     `json:"priorVersionsReadable"`
-			MaximumBaseConnectionsDerivedMultiplier int      `json:"maximumBaseConnectionsDerivedMultiplier"`
-			DefaultNavigationMode                   string   `json:"defaultNavigationMode"`
-			InternalNavigationModes                 []string `json:"internalNavigationModes"`
-			DefaultNeighborSelectionMode            string   `json:"defaultNeighborSelectionMode"`
-			NearestSelectionRetainedForTuning       bool     `json:"nearestSelectionRetainedForTuning"`
-			CandidateExtensionDisabledByDefault     bool     `json:"candidateExtensionInternalAndDisabledByDefault"`
-			RetainedPrunedCandidatesBounded         bool     `json:"retainedPrunedCandidatesBounded"`
-			ReciprocalPruningBounded                bool     `json:"reciprocalPruningBounded"`
-			TargetedConnectivityRepair              bool     `json:"targetedConnectivityRepair"`
-			ConstructionCancellationAware           bool     `json:"constructionCancellationAware"`
-			SegmentedManifestVersion                int      `json:"segmentedManifestVersion"`
-			DefaultSegmentEntries                   int      `json:"defaultSegmentEntries"`
-			MaximumSegmentEntries                   int      `json:"maximumSegmentEntries"`
-			SegmentsBuiltOneAtATime                 bool     `json:"segmentsBuiltOneAtATime"`
-			AggregatePublicationAtomic              bool     `json:"aggregatePublicationAtomic"`
-			PartialSegmentServing                   bool     `json:"partialSegmentServing"`
-			SegmentIdentityChecksummed              bool     `json:"segmentIdentityChecksummed"`
-			MaximumConcurrentSegmentSearches        int      `json:"maximumConcurrentSegmentSearches"`
-			SegmentSearchDeadlineAware              bool     `json:"segmentSearchDeadlineAware"`
-			FileBackedMappedSearchBounded           bool     `json:"fileBackedMappedSearchBounded"`
-			MaximumMappedSearchBytes                uint64   `json:"maximumMappedSearchBytes"`
-			MappedSearchFallsBackWithoutBlocking    bool     `json:"mappedSearchFallsBackToReadAtWithoutBlocking"`
-			GlobalNavigationFeasibilityOnly         bool     `json:"globalNavigationFeasibilityOnly"`
-			GlobalNavigationServingEnabled          bool     `json:"globalNavigationServingEnabled"`
-			GlobalNavigationPhysicalFormatSelected  bool     `json:"globalNavigationPhysicalFormatSelected"`
-			DeterministicProjectionFixtures         bool     `json:"deterministicProjectionFixtures"`
-			SignedInt8NavigationFixtures            bool     `json:"signedInt8NavigationFixtures"`
-			SegmentCoverageOracles                  bool     `json:"segmentCoverageOracles"`
-			ReplicaLocal                            bool     `json:"replicaLocal"`
-			Rebuildable                             bool     `json:"rebuildable"`
-			VectorAuthority                         bool     `json:"vectorAuthority"`
-			ScoreAuthority                          bool     `json:"scoreAuthority"`
-			UnknownVersionsFailClosed               bool     `json:"unknownVersionsFailClosed"`
-			CorruptionQuarantinedFenced             bool     `json:"corruptionQuarantinedAndFenced"`
-			MaximumConnectionsMinimum               int      `json:"maximumConnectionsMinimum"`
-			MaximumConnectionsMaximum               int      `json:"maximumConnectionsMaximum"`
-			MaximumConnectionsDefault               int      `json:"maximumConnectionsDefault"`
-			ConstructionEffortMinimum               int      `json:"constructionEffortMinimum"`
-			ConstructionEffortMaximum               int      `json:"constructionEffortMaximum"`
-			ConstructionEffortDefault               int      `json:"constructionEffortDefault"`
-			EffortAtLeastConnections                bool     `json:"constructionEffortAtLeastMaximumConnections"`
-			RuntimeEffortCallerControlled           bool     `json:"runtimeEffortCallerControlled"`
-			MinimumRecallAt10                       float64  `json:"minimumRecallAt10"`
+			Format                                   string   `json:"format"`
+			CurrentFormatVersion                     int      `json:"currentFormatVersion"`
+			TopologyFormatVersion                    int      `json:"topologyFormatVersion"`
+			LegacyFormatVersion                      int      `json:"legacyFormatVersion"`
+			PriorVersionsReadable                    bool     `json:"priorVersionsReadable"`
+			MaximumBaseConnectionsDerivedMultiplier  int      `json:"maximumBaseConnectionsDerivedMultiplier"`
+			DefaultNavigationMode                    string   `json:"defaultNavigationMode"`
+			InternalNavigationModes                  []string `json:"internalNavigationModes"`
+			DefaultNeighborSelectionMode             string   `json:"defaultNeighborSelectionMode"`
+			NearestSelectionRetainedForTuning        bool     `json:"nearestSelectionRetainedForTuning"`
+			CandidateExtensionDisabledByDefault      bool     `json:"candidateExtensionInternalAndDisabledByDefault"`
+			RetainedPrunedCandidatesBounded          bool     `json:"retainedPrunedCandidatesBounded"`
+			ReciprocalPruningBounded                 bool     `json:"reciprocalPruningBounded"`
+			TargetedConnectivityRepair               bool     `json:"targetedConnectivityRepair"`
+			ConstructionCancellationAware            bool     `json:"constructionCancellationAware"`
+			SegmentedManifestVersion                 int      `json:"segmentedManifestVersion"`
+			DefaultSegmentEntries                    int      `json:"defaultSegmentEntries"`
+			MaximumSegmentEntries                    int      `json:"maximumSegmentEntries"`
+			SegmentsBuiltOneAtATime                  bool     `json:"segmentsBuiltOneAtATime"`
+			AggregatePublicationAtomic               bool     `json:"aggregatePublicationAtomic"`
+			PartialSegmentServing                    bool     `json:"partialSegmentServing"`
+			SegmentIdentityChecksummed               bool     `json:"segmentIdentityChecksummed"`
+			MaximumConcurrentSegmentSearches         int      `json:"maximumConcurrentSegmentSearches"`
+			SegmentSearchDeadlineAware               bool     `json:"segmentSearchDeadlineAware"`
+			FileBackedMappedSearchBounded            bool     `json:"fileBackedMappedSearchBounded"`
+			MaximumMappedSearchBytes                 uint64   `json:"maximumMappedSearchBytes"`
+			MappedSearchFallsBackWithoutBlocking     bool     `json:"mappedSearchFallsBackToReadAtWithoutBlocking"`
+			GlobalNavigationFeasibilityOnly          bool     `json:"globalNavigationFeasibilityOnly"`
+			GlobalNavigationServingEnabled           bool     `json:"globalNavigationServingEnabled"`
+			GlobalNavigationPhysicalFormatSelected   bool     `json:"globalNavigationPhysicalFormatSelected"`
+			DeterministicProjectionFixtures          bool     `json:"deterministicProjectionFixtures"`
+			SignedInt8NavigationFixtures             bool     `json:"signedInt8NavigationFixtures"`
+			SegmentCoverageOracles                   bool     `json:"segmentCoverageOracles"`
+			GlobalNavigationPackedBuilderImplemented bool     `json:"globalNavigationPackedBuilderImplemented"`
+			GlobalNavigationSearchSourceImplemented  bool     `json:"globalNavigationSearchSourceImplemented"`
+			GlobalNavigationCrossRangeTopology       bool     `json:"globalNavigationCrossRangeTopology"`
+			GlobalNavigationMaximumWorkingMemory     uint64   `json:"globalNavigationMaximumWorkingMemoryBytes"`
+			ReplicaLocal                             bool     `json:"replicaLocal"`
+			Rebuildable                              bool     `json:"rebuildable"`
+			VectorAuthority                          bool     `json:"vectorAuthority"`
+			ScoreAuthority                           bool     `json:"scoreAuthority"`
+			UnknownVersionsFailClosed                bool     `json:"unknownVersionsFailClosed"`
+			CorruptionQuarantinedFenced              bool     `json:"corruptionQuarantinedAndFenced"`
+			MaximumConnectionsMinimum                int      `json:"maximumConnectionsMinimum"`
+			MaximumConnectionsMaximum                int      `json:"maximumConnectionsMaximum"`
+			MaximumConnectionsDefault                int      `json:"maximumConnectionsDefault"`
+			ConstructionEffortMinimum                int      `json:"constructionEffortMinimum"`
+			ConstructionEffortMaximum                int      `json:"constructionEffortMaximum"`
+			ConstructionEffortDefault                int      `json:"constructionEffortDefault"`
+			EffortAtLeastConnections                 bool     `json:"constructionEffortAtLeastMaximumConnections"`
+			RuntimeEffortCallerControlled            bool     `json:"runtimeEffortCallerControlled"`
+			MinimumRecallAt10                        float64  `json:"minimumRecallAt10"`
 		} `json:"hnswContracts"`
 		Retrieval struct {
 			ExactPreserved                           bool   `json:"exactPreserved"`
@@ -178,7 +182,7 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 	}
 	hnsw := fixture.HNSW
 	expectedNavigationModes := []string{"DIRECT_METRIC", "NORMALIZED_COSINE", "MIPS_AUGMENTED_L2"}
-	if hnsw.Format != "MYCLHNW1" || hnsw.CurrentFormatVersion != 3 || hnsw.TopologyFormatVersion != 2 || hnsw.LegacyFormatVersion != 1 || !hnsw.PriorVersionsReadable || hnsw.MaximumBaseConnectionsDerivedMultiplier != 2 || hnsw.DefaultNavigationMode != "DIRECT_METRIC" || !reflect.DeepEqual(hnsw.InternalNavigationModes, expectedNavigationModes) || hnsw.DefaultNeighborSelectionMode != "DIVERSIFIED" || !hnsw.NearestSelectionRetainedForTuning || !hnsw.CandidateExtensionDisabledByDefault || !hnsw.RetainedPrunedCandidatesBounded || !hnsw.ReciprocalPruningBounded || !hnsw.TargetedConnectivityRepair || !hnsw.ConstructionCancellationAware || hnsw.SegmentedManifestVersion != 2 || hnsw.DefaultSegmentEntries != 25000 || hnsw.MaximumSegmentEntries != 100000 || !hnsw.SegmentsBuiltOneAtATime || !hnsw.AggregatePublicationAtomic || hnsw.PartialSegmentServing || !hnsw.SegmentIdentityChecksummed || hnsw.MaximumConcurrentSegmentSearches != 8 || !hnsw.SegmentSearchDeadlineAware || !hnsw.FileBackedMappedSearchBounded || hnsw.MaximumMappedSearchBytes != 512*1024*1024 || !hnsw.MappedSearchFallsBackWithoutBlocking || !hnsw.GlobalNavigationFeasibilityOnly || hnsw.GlobalNavigationServingEnabled || hnsw.GlobalNavigationPhysicalFormatSelected || !hnsw.DeterministicProjectionFixtures || !hnsw.SignedInt8NavigationFixtures || !hnsw.SegmentCoverageOracles || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
+	if hnsw.Format != "MYCLHNW1" || hnsw.CurrentFormatVersion != 3 || hnsw.TopologyFormatVersion != 2 || hnsw.LegacyFormatVersion != 1 || !hnsw.PriorVersionsReadable || hnsw.MaximumBaseConnectionsDerivedMultiplier != 2 || hnsw.DefaultNavigationMode != "DIRECT_METRIC" || !reflect.DeepEqual(hnsw.InternalNavigationModes, expectedNavigationModes) || hnsw.DefaultNeighborSelectionMode != "DIVERSIFIED" || !hnsw.NearestSelectionRetainedForTuning || !hnsw.CandidateExtensionDisabledByDefault || !hnsw.RetainedPrunedCandidatesBounded || !hnsw.ReciprocalPruningBounded || !hnsw.TargetedConnectivityRepair || !hnsw.ConstructionCancellationAware || hnsw.SegmentedManifestVersion != 2 || hnsw.DefaultSegmentEntries != 25000 || hnsw.MaximumSegmentEntries != 100000 || !hnsw.SegmentsBuiltOneAtATime || !hnsw.AggregatePublicationAtomic || hnsw.PartialSegmentServing || !hnsw.SegmentIdentityChecksummed || hnsw.MaximumConcurrentSegmentSearches != 8 || !hnsw.SegmentSearchDeadlineAware || !hnsw.FileBackedMappedSearchBounded || hnsw.MaximumMappedSearchBytes != 512*1024*1024 || !hnsw.MappedSearchFallsBackWithoutBlocking || !hnsw.GlobalNavigationFeasibilityOnly || hnsw.GlobalNavigationServingEnabled || hnsw.GlobalNavigationPhysicalFormatSelected || !hnsw.DeterministicProjectionFixtures || !hnsw.SignedInt8NavigationFixtures || !hnsw.SegmentCoverageOracles || !hnsw.GlobalNavigationPackedBuilderImplemented || !hnsw.GlobalNavigationSearchSourceImplemented || !hnsw.GlobalNavigationCrossRangeTopology || hnsw.GlobalNavigationMaximumWorkingMemory != 512*1024*1024 || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
 		t.Fatal("Phase 6 HNSW contract drifted")
 	}
 	retrieval := fixture.Retrieval
