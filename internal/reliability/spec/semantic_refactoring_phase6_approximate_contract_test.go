@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T) {
@@ -75,6 +76,14 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 			GlobalNavigationSearchSourceImplemented  bool     `json:"globalNavigationSearchSourceImplemented"`
 			GlobalNavigationCrossRangeTopology       bool     `json:"globalNavigationCrossRangeTopology"`
 			GlobalNavigationMaximumWorkingMemory     uint64   `json:"globalNavigationMaximumWorkingMemoryBytes"`
+			GlobalNavigationMatrixRunner             bool     `json:"globalNavigationMatrixRunnerImplemented"`
+			GlobalNavigationMatrixPopulation         int      `json:"globalNavigationMatrixPopulation"`
+			GlobalNavigationMatrixDimensions         int      `json:"globalNavigationMatrixAuthoritativeDimensions"`
+			GlobalNavigationMatrixRecall             float64  `json:"globalNavigationMatrixAdvancementRecallAt10"`
+			GlobalNavigationMatrixHeadroomP95        int64    `json:"globalNavigationMatrixHeadroomP95Nanoseconds"`
+			GlobalNavigationMatrixHeadroomCandidates uint64   `json:"globalNavigationMatrixHeadroomCandidatesPerSearch"`
+			GlobalNavigationMatrixCandidateBudget    uint64   `json:"globalNavigationMatrixCandidateBudget"`
+			GlobalNavigationMatrixExactThreshold     int      `json:"globalNavigationMatrixDefaultExactFilteredThreshold"`
 			ReplicaLocal                             bool     `json:"replicaLocal"`
 			Rebuildable                              bool     `json:"rebuildable"`
 			VectorAuthority                          bool     `json:"vectorAuthority"`
@@ -167,7 +176,7 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	expectedScenarios := []string{"SR-ANN-CORE-001", "SR-ANN-STORAGE-001", "SR-ANN-TUNING-001", "SR-ANN-MATRIX-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"}
+	expectedScenarios := []string{"SR-ANN-CORE-001", "SR-ANN-STORAGE-001", "SR-ANN-TUNING-001", "SR-ANN-MATRIX-001", "SR-ANN-GLOBAL-MATRIX-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"}
 	if fixture.Phase != 6 || fixture.Tranche != "replica-local-hnsw-approximate-retrieval-clients" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expectedScenarios) || len(fixture.Scenarios) != len(expectedScenarios) {
 		t.Fatal("invalid Phase 6 fixture identity")
 	}
@@ -182,7 +191,7 @@ func TestSemanticRefactoringPhase6ApproximateVectorContractFixture(t *testing.T)
 	}
 	hnsw := fixture.HNSW
 	expectedNavigationModes := []string{"DIRECT_METRIC", "NORMALIZED_COSINE", "MIPS_AUGMENTED_L2"}
-	if hnsw.Format != "MYCLHNW1" || hnsw.CurrentFormatVersion != 3 || hnsw.TopologyFormatVersion != 2 || hnsw.LegacyFormatVersion != 1 || !hnsw.PriorVersionsReadable || hnsw.MaximumBaseConnectionsDerivedMultiplier != 2 || hnsw.DefaultNavigationMode != "DIRECT_METRIC" || !reflect.DeepEqual(hnsw.InternalNavigationModes, expectedNavigationModes) || hnsw.DefaultNeighborSelectionMode != "DIVERSIFIED" || !hnsw.NearestSelectionRetainedForTuning || !hnsw.CandidateExtensionDisabledByDefault || !hnsw.RetainedPrunedCandidatesBounded || !hnsw.ReciprocalPruningBounded || !hnsw.TargetedConnectivityRepair || !hnsw.ConstructionCancellationAware || hnsw.SegmentedManifestVersion != 2 || hnsw.DefaultSegmentEntries != 25000 || hnsw.MaximumSegmentEntries != 100000 || !hnsw.SegmentsBuiltOneAtATime || !hnsw.AggregatePublicationAtomic || hnsw.PartialSegmentServing || !hnsw.SegmentIdentityChecksummed || hnsw.MaximumConcurrentSegmentSearches != 8 || !hnsw.SegmentSearchDeadlineAware || !hnsw.FileBackedMappedSearchBounded || hnsw.MaximumMappedSearchBytes != 512*1024*1024 || !hnsw.MappedSearchFallsBackWithoutBlocking || !hnsw.GlobalNavigationFeasibilityOnly || hnsw.GlobalNavigationServingEnabled || hnsw.GlobalNavigationPhysicalFormatSelected || !hnsw.DeterministicProjectionFixtures || !hnsw.SignedInt8NavigationFixtures || !hnsw.SegmentCoverageOracles || !hnsw.GlobalNavigationPackedBuilderImplemented || !hnsw.GlobalNavigationSearchSourceImplemented || !hnsw.GlobalNavigationCrossRangeTopology || hnsw.GlobalNavigationMaximumWorkingMemory != 512*1024*1024 || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
+	if hnsw.Format != "MYCLHNW1" || hnsw.CurrentFormatVersion != 3 || hnsw.TopologyFormatVersion != 2 || hnsw.LegacyFormatVersion != 1 || !hnsw.PriorVersionsReadable || hnsw.MaximumBaseConnectionsDerivedMultiplier != 2 || hnsw.DefaultNavigationMode != "DIRECT_METRIC" || !reflect.DeepEqual(hnsw.InternalNavigationModes, expectedNavigationModes) || hnsw.DefaultNeighborSelectionMode != "DIVERSIFIED" || !hnsw.NearestSelectionRetainedForTuning || !hnsw.CandidateExtensionDisabledByDefault || !hnsw.RetainedPrunedCandidatesBounded || !hnsw.ReciprocalPruningBounded || !hnsw.TargetedConnectivityRepair || !hnsw.ConstructionCancellationAware || hnsw.SegmentedManifestVersion != 2 || hnsw.DefaultSegmentEntries != 25000 || hnsw.MaximumSegmentEntries != 100000 || !hnsw.SegmentsBuiltOneAtATime || !hnsw.AggregatePublicationAtomic || hnsw.PartialSegmentServing || !hnsw.SegmentIdentityChecksummed || hnsw.MaximumConcurrentSegmentSearches != 8 || !hnsw.SegmentSearchDeadlineAware || !hnsw.FileBackedMappedSearchBounded || hnsw.MaximumMappedSearchBytes != 512*1024*1024 || !hnsw.MappedSearchFallsBackWithoutBlocking || !hnsw.GlobalNavigationFeasibilityOnly || hnsw.GlobalNavigationServingEnabled || hnsw.GlobalNavigationPhysicalFormatSelected || !hnsw.DeterministicProjectionFixtures || !hnsw.SignedInt8NavigationFixtures || !hnsw.SegmentCoverageOracles || !hnsw.GlobalNavigationPackedBuilderImplemented || !hnsw.GlobalNavigationSearchSourceImplemented || !hnsw.GlobalNavigationCrossRangeTopology || hnsw.GlobalNavigationMaximumWorkingMemory != 512*1024*1024 || !hnsw.GlobalNavigationMatrixRunner || hnsw.GlobalNavigationMatrixPopulation != 100000 || hnsw.GlobalNavigationMatrixDimensions != 768 || hnsw.GlobalNavigationMatrixRecall != 0.98 || hnsw.GlobalNavigationMatrixHeadroomP95 != int64(25*time.Millisecond) || hnsw.GlobalNavigationMatrixHeadroomCandidates != 250000 || hnsw.GlobalNavigationMatrixCandidateBudget != 500000 || hnsw.GlobalNavigationMatrixExactThreshold != 256 || !hnsw.ReplicaLocal || !hnsw.Rebuildable || hnsw.VectorAuthority || hnsw.ScoreAuthority || !hnsw.UnknownVersionsFailClosed || !hnsw.CorruptionQuarantinedFenced || hnsw.MaximumConnectionsMinimum != 4 || hnsw.MaximumConnectionsMaximum != 64 || hnsw.MaximumConnectionsDefault != 16 || hnsw.ConstructionEffortMinimum != 16 || hnsw.ConstructionEffortMaximum != 4096 || hnsw.ConstructionEffortDefault != 200 || !hnsw.EffortAtLeastConnections || hnsw.RuntimeEffortCallerControlled || hnsw.MinimumRecallAt10 != 0.95 {
 		t.Fatal("Phase 6 HNSW contract drifted")
 	}
 	retrieval := fixture.Retrieval

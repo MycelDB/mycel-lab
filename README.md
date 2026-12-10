@@ -76,6 +76,9 @@ make phase6h6-matrix
 # Qualify non-destructive segmented restart, corruption, promotion, revocation,
 # erasure, cleanup, predecessor and race recovery behavior.
 make phase6h7-recovery
+# Build and qualify the clean-source 100k stress packed-global signed-int8/256
+# candidate at efforts 200/400/800/1600. This is credential-free and local.
+make phase6h8a-global-matrix
 # On a reviewed quiet host only: build the million-vector stress aggregate once
 # and compare bounded progressive 8/12-segment deepening with 2,048/10,000 exact
 # filter thresholds. This cold diagnostic must qualify before another full run.

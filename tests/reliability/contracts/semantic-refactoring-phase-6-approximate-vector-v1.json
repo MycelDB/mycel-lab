@@ -9,6 +9,7 @@
     "SR-ANN-STORAGE-001",
     "SR-ANN-TUNING-001",
     "SR-ANN-MATRIX-001",
+    "SR-ANN-GLOBAL-MATRIX-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -72,6 +73,14 @@
     "globalNavigationSearchSourceImplemented": true,
     "globalNavigationCrossRangeTopology": true,
     "globalNavigationMaximumWorkingMemoryBytes": 536870912,
+    "globalNavigationMatrixRunnerImplemented": true,
+    "globalNavigationMatrixPopulation": 100000,
+    "globalNavigationMatrixAuthoritativeDimensions": 768,
+    "globalNavigationMatrixAdvancementRecallAt10": 0.98,
+    "globalNavigationMatrixHeadroomP95Nanoseconds": 25000000,
+    "globalNavigationMatrixHeadroomCandidatesPerSearch": 250000,
+    "globalNavigationMatrixCandidateBudget": 500000,
+    "globalNavigationMatrixDefaultExactFilteredThreshold": 256,
     "replicaLocal": true,
     "rebuildable": true,
     "vectorAuthority": false,
@@ -247,6 +256,22 @@
         "ann-release-arm64-ephemeral-resources-deleted",
         "ann-global-navigation-fixture-evidence-pinned",
         "ann-global-navigation-packed-source-evidence-pinned"
+      ]
+    },
+    {
+      "id": "SR-ANN-GLOBAL-MATRIX-001",
+      "name": "packed-global-navigation-100k-feasibility-matrix",
+      "nonDestructive": true,
+      "checks": [
+        "ann-global-navigation-matrix-contract-aligned",
+        "ann-global-navigation-matrix-bounds-tested",
+        "ann-global-navigation-unique-node-accounting-tested",
+        "ann-global-navigation-advancement-gates-tested",
+        "ann-global-navigation-stress-int8-256-recorded",
+        "ann-global-navigation-authoritative-reranking-recorded",
+        "ann-global-navigation-recall-at-1-10-100-recorded",
+        "ann-global-navigation-latency-candidates-memory-recorded",
+        "ann-global-navigation-output-bounded-and-redacted"
       ]
     },
     {

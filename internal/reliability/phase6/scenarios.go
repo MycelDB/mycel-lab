@@ -141,6 +141,33 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-GLOBAL-MATRIX-001", Name: "packed-global-navigation-100k-feasibility-matrix",
+			Steps: []Step{
+				{
+					ID: "lab-global-navigation-matrix-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-global-navigation-matrix-contract-aligned"},
+				},
+				{
+					ID: "daemon-global-navigation-matrix-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^(TestGlobalNavigation.*|TestSearchResultReportsUniqueNodesWithoutWeakeningCandidateLedger)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-global-navigation-matrix-bounds-tested", "ann-global-navigation-unique-node-accounting-tested", "ann-global-navigation-advancement-gates-tested"},
+				},
+				{
+					ID: "controlled-global-navigation-stress-int8-256", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNGlobalNavigationMatrixEvidence$", "-count=1", "-v", "-timeout=2h"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_GLOBAL_NAVIGATION_MATRIX": "1", "MYCEL_ANN_GLOBAL_NAVIGATION_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_GLOBAL_NAVIGATION_DIMENSIONS": "256", "MYCEL_ANN_GLOBAL_NAVIGATION_ENCODING": "SIGNED_INT8", "MYCEL_ANN_GLOBAL_NAVIGATION_EFFORTS": "200,400,800,1600",
+						"MYCEL_ANN_GLOBAL_NAVIGATION_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-global-navigation-stress-int8-256-recorded", "ann-global-navigation-authoritative-reranking-recorded", "ann-global-navigation-recall-at-1-10-100-recorded", "ann-global-navigation-latency-candidates-memory-recorded", "ann-global-navigation-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
 			Steps: []Step{
 				{
