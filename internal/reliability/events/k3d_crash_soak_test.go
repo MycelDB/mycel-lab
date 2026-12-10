@@ -38,7 +38,7 @@ func TestCrashSoakNeverStartsAnotherFaultAfterAmbiguousSignal(t *testing.T) {
 	ctl := crashSoakControl{
 		observe:  func(context.Context, int) (crashRaftView, error) { return crashRaftView{Leader: 1, Term: 1}, nil },
 		progress: func() [3]CrashWorkloadProgress { return [3]CrashWorkloadProgress{p, p, p} },
-		crash: func(_ context.Context, ordinal int, _ crashRaftView, _ func()) (crashReceipts, error) {
+		crash: func(_ context.Context, ordinal int, _ crashRaftView, _ func() error, _ func()) (crashReceipts, error) {
 			faults++
 			return crashReceipts{Receipt: &env.K3DCrashReceipt{Ordinal: ordinal}}, refusal
 		},
@@ -72,7 +72,7 @@ func TestK3DCrashWaitsForPostCrashFenceAndEveryEndpoint(t *testing.T) {
 					return v, nil
 				},
 			}
-			ctl.crash = func(ctx context.Context, ordinal int, expected crashRaftView, signalObserved func()) (crashReceipts, error) {
+			ctl.crash = func(ctx context.Context, ordinal int, expected crashRaftView, _ func() error, signalObserved func()) (crashReceipts, error) {
 				if ordinal != 1 {
 					t.Fatalf("selected %d, want graph leader", ordinal)
 				}
@@ -83,11 +83,11 @@ func TestK3DCrashWaitsForPostCrashFenceAndEveryEndpoint(t *testing.T) {
 				signalObserved()
 				return crashReceipts{Receipt: &env.K3DCrashReceipt{Ordinal: ordinal, SignalDispatched: true, ExitCode: 137, RetainedPodPVC: mode != "wrong-generation"}}, nil
 			}
-			ctl.prepareReconnect = func(context.Context, int) (crashReconnect, error) {
-				return func(context.Context) (endpointRecoveryResult, error) {
+			ctl.prepareReconnect = func(context.Context, int) (preparedCrashProbe, error) {
+				return preparedCrashProbe{reconnect: func(context.Context) (endpointRecoveryResult, error) {
 					reconnects++
 					return endpointRecoveryResult{GRPCProbeCode: "ok"}, nil
-				}, nil
+				}}, nil
 			}
 			ctl.progress = func() [3]CrashWorkloadProgress {
 				n := int(snapshots.Add(1))

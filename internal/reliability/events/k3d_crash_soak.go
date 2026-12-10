@@ -75,6 +75,7 @@ type crashObservation struct {
 	ObservedGraphTerm         uint64                   `json:"observedGraphTerm"`
 	FixedPostCrashCommitFence map[string]uint64        `json:"fixedPostCrashCommitFence,omitempty"`
 	EndpointRecovery          *endpointRecoveryResult  `json:"endpointRecovery,omitempty"`
+	DirectChannel             *crashChannelObservation `json:"directChannel,omitempty"`
 	SurvivorProgressMS        *int64                   `json:"survivorProgressMillis,omitempty"`
 	RecoveryMS                *int64                   `json:"recoveryMillis,omitempty"`
 	ClientProgress            [3]CrashWorkloadProgress `json:"clientProgressByOrdinal"`
@@ -82,10 +83,15 @@ type crashObservation struct {
 
 type crashReconnect func(context.Context) (endpointRecoveryResult, error)
 
+type preparedCrashProbe struct {
+	reconnect crashReconnect
+	channel   *k3dCrashChannel
+}
+
 type crashSoakControl struct {
 	observe          func(context.Context, int) (crashRaftView, error)
-	crash            func(context.Context, int, crashRaftView, func()) (crashReceipts, error)
-	prepareReconnect func(context.Context, int) (crashReconnect, error)
+	crash            func(context.Context, int, crashRaftView, func() error, func()) (crashReceipts, error)
+	prepareReconnect func(context.Context, int) (preparedCrashProbe, error)
 	progress         CrashProgress
 	record           func(context.Context, crashObservation) error
 }
@@ -97,14 +103,17 @@ func (r *DriverRuntime) RunK3DCrashSoak(ctx context.Context, phase string, plan 
 	}
 	return runCrashSoak(ctx, plan, crashSoakControl{
 		observe: r.observeCrashRaft,
-		crash: func(ctx context.Context, ordinal int, expected crashRaftView, signalObserved func()) (crashReceipts, error) {
+		crash: func(ctx context.Context, ordinal int, expected crashRaftView, confirmChannel func() error, signalObserved func()) (crashReceipts, error) {
 			receipt, err := killer.CrashDaemon(ctx, r.Environment, ordinal, func(ctx context.Context) error {
-				return confirmCrashRole(ctx, r.observeCrashRaft, ordinal, expected)
+				if err := confirmCrashRole(ctx, r.observeCrashRaft, ordinal, expected); err != nil {
+					return err
+				}
+				return confirmChannel()
 			}, signalObserved)
 			return crashReceipts{Receipt: &receipt}, err
 		},
-		prepareReconnect: func(ctx context.Context, ordinal int) (crashReconnect, error) {
-			return r.prepareK3DCrashReconnect(ctx, ordinal, routes[ordinal], addSecrets)
+		prepareReconnect: func(ctx context.Context, ordinal int) (preparedCrashProbe, error) {
+			return r.prepareK3DCrashProbe(ctx, ordinal, routes[ordinal], addSecrets)
 		},
 		progress: progress,
 		record:   crashRecorder(recorder, phase, spec.K3DCrashSoakEvent),
@@ -215,13 +224,21 @@ func runOneCrash(ctx context.Context, timeout time.Duration, ctl crashSoakContro
 	o.ObservedGraphLeader, o.ObservedGraphTerm = int(views[0].Leader)-1, views[0].Term
 	ordinal := crashTarget(start, seen, leaderCovered, o.ObservedGraphLeader)
 	o.ordinal = ordinal
-	var reconnect crashReconnect
+	var probe preparedCrashProbe
+	confirmChannel := func() error { return nil }
 	if ctl.prepareReconnect != nil {
-		reconnect, err = ctl.prepareReconnect(ctx, ordinal)
+		probe, err = ctl.prepareReconnect(ctx, ordinal)
+		if probe.channel != nil {
+			confirmChannel = probe.channel.confirmBeforeSignal
+			defer func() {
+				o.DirectChannel = &probe.channel.observation
+				_ = probe.channel.client.Close()
+			}()
+		}
 		if err != nil {
 			return o, fmt.Errorf("prepare client probe before SIGKILL: %w", err)
 		}
-		if reconnect == nil {
+		if probe.reconnect == nil {
 			return o, errors.New("missing prepared client probe before SIGKILL")
 		}
 	}
@@ -230,7 +247,7 @@ func runOneCrash(ctx context.Context, timeout time.Duration, ctl crashSoakContro
 	progressCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	var survivor <-chan *int64
-	o.crashReceipts, err = ctl.crash(ctx, ordinal, views[0], func() {
+	o.crashReceipts, err = ctl.crash(ctx, ordinal, views[0], confirmChannel, func() {
 		baseline, signalObservedAt = ctl.progress(), time.Now()
 		done := make(chan *int64, 1)
 		survivor = done
@@ -264,8 +281,13 @@ func runOneCrash(ctx context.Context, timeout time.Duration, ctl crashSoakContro
 	if survivor == nil || !o.crashReceipts.verified(ordinal) {
 		return o, errors.New("missing verified crash and replacement receipt")
 	}
-	if reconnect != nil {
-		observation, err := reconnect(ctx)
+	if probe.channel != nil {
+		if err := probe.channel.awaitFaultLoss(ctx, o.Receipt, ordinal); err != nil {
+			return o, err
+		}
+	}
+	if probe.reconnect != nil {
+		observation, err := probe.reconnect(ctx)
 		o.EndpointRecovery = &observation
 		if err != nil {
 			return o, fmt.Errorf("restore client transport and authenticated probe to the restarted daemon: %w", err)
@@ -300,6 +322,11 @@ func runOneCrash(ctx context.Context, timeout time.Duration, ctl crashSoakContro
 	recovered := ctl.progress()
 	if err := awaitCrashCondition(ctx, func() bool { return allCrashClientsProgress(ctl.progress(), recovered) }); err != nil {
 		return o, fmt.Errorf("workload did not resume through every voter: %w", err)
+	}
+	if probe.channel != nil {
+		if err := probe.channel.verifyRecovery(ctx, *o.EndpointRecovery); err != nil {
+			return o, err
+		}
 	}
 	ms := time.Since(signalObservedAt).Milliseconds()
 	o.RecoveryMS = &ms

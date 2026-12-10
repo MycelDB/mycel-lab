@@ -6,7 +6,7 @@ Short form of [k3d-daemon-crash-soak](../k3d-daemon-crash-soak/k3d-daemon-crash-
 
 ## What this test proves
 
-A passing run covers a verified SIGKILL and recovery of every voter, including a graph leader, and matches every acknowledged graph record after the faults.
+A passing run covers a verified SIGKILL and recovery of every voter, including a graph leader, and matches every acknowledged graph record after the faults. A client channel already connected to the killed voter through its direct managed forward must lose that transport and later complete an authenticated read on the same channel. This is not Kubernetes Service routing coverage.
 
 ## Topology
 
