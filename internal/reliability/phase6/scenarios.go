@@ -151,9 +151,9 @@ func Definitions() []Definition {
 				},
 				{
 					ID: "daemon-global-navigation-matrix-source", Repository: "mycel", Command: "go",
-					Args:   []string{"test", "./internal/index/hnsw", "-run", "^(TestGlobalNavigation.*|TestSearchResultReportsUniqueNodesWithoutWeakeningCandidateLedger)$", "-count=1"},
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^(TestGlobalNavigation.*|TestSearchResultReportsUniqueNodesWithoutWeakeningCandidateLedger|TestPackedGlobalFloat32TopologyMatchesObjectGraph)$", "-count=1"},
 					Env:    map[string]string{"GOWORK": "off"},
-					Checks: []string{"ann-global-navigation-matrix-bounds-tested", "ann-global-navigation-unique-node-accounting-tested", "ann-global-navigation-advancement-gates-tested"},
+					Checks: []string{"ann-global-navigation-matrix-bounds-tested", "ann-global-navigation-unique-node-accounting-tested", "ann-global-navigation-advancement-gates-tested", "ann-global-navigation-packed-object-topology-equivalent"},
 				},
 				{
 					ID: "controlled-global-navigation-stress-int8-256", Repository: "mycel", Command: "go",

@@ -267,6 +267,7 @@
         "ann-global-navigation-matrix-bounds-tested",
         "ann-global-navigation-unique-node-accounting-tested",
         "ann-global-navigation-advancement-gates-tested",
+        "ann-global-navigation-packed-object-topology-equivalent",
         "ann-global-navigation-stress-int8-256-recorded",
         "ann-global-navigation-authoritative-reranking-recorded",
         "ann-global-navigation-recall-at-1-10-100-recorded",
