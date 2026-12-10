@@ -134,8 +134,8 @@ func (r *runRecorder) trackCrashProgress(event actors.ActorEvent) {
 }
 
 // Actors have stopped and joined before the strict inventory. Reuse the
-// native restart oracle's record comparison. On native Process only, a
-// receipt-confirmed attempt contributes the original operations, not an ack.
+// native restart oracle's record comparison. A receipt-confirmed attempt
+// contributes the original operations, not an ack.
 // Store only counts and a digest, not records or payloads.
 func writeCrashInventory(ctx context.Context, sink *artifacts.Sink, s spec.ResolvedScenario, resources provision.ScenarioResources, r *runRecorder, driver string, resolution *processCrashResolution) (err error) {
 	type receipt struct {
@@ -156,7 +156,7 @@ func writeCrashInventory(ctx context.Context, sink *artifacts.Sink, s spec.Resol
 		err = errors.Join(err, writeErr)
 	}()
 	confirmedByActor := map[string][]oracle.Transaction{}
-	if resolution != nil && driver == spec.ProcessEnvironmentDriver {
+	if resolution != nil {
 		report.UnresolvedGraphCommits = resolution.unresolved
 		report.ReceiptConfirmed = len(resolution.confirmed)
 		for _, tx := range resolution.confirmed {

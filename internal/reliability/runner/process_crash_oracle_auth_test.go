@@ -46,6 +46,7 @@ type processFinalAuthFixture struct {
 	clientv1.UnimplementedGraphServiceServer
 	assignment provision.ActorAssignment
 	node       *clientv1.Node
+	additional atomic.Pointer[clientv1.Node]
 	mode       string
 	rotated    atomic.Bool
 	refreshes  atomic.Int32
@@ -123,8 +124,12 @@ func (f *processFinalAuthFixture) ExecuteGQL(_ context.Context, req *clientv1.Ex
 		return nil, status.Error(codes.InvalidArgument, "expected fixture count query")
 	}
 	f.counts.Add(1)
+	count := 1.0
+	if f.additional.Load() != nil {
+		count++
+	}
 	return &clientv1.ExecuteGQLResponse{Result: &clientv1.QueryResult{Rows: []*clientv1.QueryRow{{Fields: map[string]*clientv1.QueryValue{
-		"count": {Value: &clientv1.QueryValue_Scalar{Scalar: structpb.NewNumberValue(1)}},
+		"count": {Value: &clientv1.QueryValue_Scalar{Scalar: structpb.NewNumberValue(count)}},
 	}}}}}, nil
 }
 
@@ -137,7 +142,11 @@ func (f *processFinalAuthFixture) ListNodes(_ context.Context, r *clientv1.ListN
 		return nil, status.Error(codes.InvalidArgument, "expected fixture strong node read")
 	}
 	f.inventory.Add(1)
-	return &clientv1.ListNodesResponse{ReadMetadata: finalFixtureReadMetadata(), Nodes: []*clientv1.Node{f.node}}, nil
+	nodes := []*clientv1.Node{f.node}
+	if extra := f.additional.Load(); extra != nil {
+		nodes = append(nodes, extra)
+	}
+	return &clientv1.ListNodesResponse{ReadMetadata: finalFixtureReadMetadata(), Nodes: nodes}, nil
 }
 
 func (*processFinalAuthFixture) ListEdges(_ context.Context, r *clientv1.ListEdgesRequest) (*clientv1.ListEdgesResponse, error) {
@@ -297,7 +306,7 @@ func testCrashFinalOracleWithConsumedWorkloadRefreshTokens(t *testing.T, driver 
 				t.Fatal(err)
 			}
 			if driver == "k3d" {
-				err = writeK3DCrashFinalOracle(ctx, sink, scenario, resources, r, routes, secrets.AddSecrets)
+				err = writeK3DCrashFinalOracle(ctx, sink, scenario, resources, r, nil, routes, secrets.AddSecrets)
 			} else {
 				err = writeProcessCrashFinalOracle(ctx, sink, scenario, resources, r, nil, routes, endpoints, secrets.AddSecrets)
 			}
