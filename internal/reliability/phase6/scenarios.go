@@ -128,9 +128,9 @@ func Definitions() []Definition {
 				},
 				{
 					ID: "daemon-ann-release-protocol", Repository: "mycel", Command: "go",
-					Args:   []string{"test", "./internal/index/hnsw", "-run", "^(TestReleaseQualificationFinalistContract|TestParseLoadAverage1|TestRunReleaseLoadRecordsBoundedMetrics|TestReleaseDurationSamplesRemainBounded|TestCorrectiveParameterMatrixSearchBoundsProgressiveDeepening)$", "-count=1"},
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^(TestReleaseQualificationFinalistContract|TestParseLoadAverage1|TestRunReleaseLoadRecordsBoundedMetrics|TestReleaseDurationSamplesRemainBounded|TestCorrectiveParameterMatrixSearchBoundsProgressiveDeepening|TestNavigationProjectionDeterministicGolden|TestNavigationProjectionValidatesDimensionsWorkspaceAndFiniteValues|TestSignedInt8NavigationEncodingUsesSymmetricBoundedCodes|TestProjectedSignedInt8NavigationPreservesFixtureOrdering|TestReleaseSegmentCoverageOracleTracksIdentityRanges|TestReleaseProgressiveRoutingOracleTracksDeepenedExactRanges|TestParameterMatrixSegmentCoverageMappingUsesSortedIdentityRanges)$", "-count=1"},
 					Env:    map[string]string{"GOWORK": "off"},
-					Checks: []string{"ann-release-failed-finalist-pinned", "ann-release-environment-preflight-bounded", "ann-release-measurement-protocol-frozen", "ann-release-cold-failure-skips-repeated-load", "ann-release-progressive-diagnostic-bounded"},
+					Checks: []string{"ann-release-failed-finalist-pinned", "ann-release-environment-preflight-bounded", "ann-release-measurement-protocol-frozen", "ann-release-cold-failure-skips-repeated-load", "ann-release-progressive-diagnostic-bounded", "ann-global-navigation-projection-deterministic", "ann-global-navigation-int8-bounded", "ann-segment-coverage-oracles-bounded"},
 				},
 				{
 					ID: "ann-matrix-selected-evidence", Repository: "mycel", Command: "go",
