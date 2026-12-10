@@ -11,6 +11,7 @@
     "SR-ANN-MATRIX-001",
     "SR-ANN-GLOBAL-MATRIX-001",
     "SR-ANN-GLOBAL-TOPOLOGY-001",
+    "SR-ANN-GLOBAL-DENSE-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -293,6 +294,21 @@
         "ann-global-upper-beam-latency-recorded",
         "ann-global-upper-beam-zero-truncation-recorded",
         "ann-global-upper-beam-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-GLOBAL-DENSE-001",
+      "name": "full-dimensional-global-hnsw-dense-topology-upper-bound",
+      "nonDestructive": true,
+      "checks": [
+        "ann-global-dense-contract-aligned",
+        "ann-global-dense-configuration-bounded",
+        "ann-global-dense-upper-beam-bounded",
+        "ann-global-full-dimensional-m32-upper-bound-recorded",
+        "ann-global-dense-recall-recorded",
+        "ann-global-dense-latency-recorded",
+        "ann-global-dense-zero-truncation-recorded",
+        "ann-global-dense-output-bounded-and-redacted"
       ]
     },
     {

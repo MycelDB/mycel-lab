@@ -46,12 +46,12 @@ func TestRunPhase6ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Run(phase6 list) code=%d stderr=%q", code, stderr.String())
 	}
-	for _, id := range []string{"SR-ANN-CORE-001", "SR-ANN-STORAGE-001", "SR-ANN-TUNING-001", "SR-ANN-MATRIX-001", "SR-ANN-GLOBAL-MATRIX-001", "SR-ANN-GLOBAL-TOPOLOGY-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"} {
+	for _, id := range []string{"SR-ANN-CORE-001", "SR-ANN-STORAGE-001", "SR-ANN-TUNING-001", "SR-ANN-MATRIX-001", "SR-ANN-GLOBAL-MATRIX-001", "SR-ANN-GLOBAL-TOPOLOGY-001", "SR-ANN-GLOBAL-DENSE-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"} {
 		if !strings.Contains(stdout.String(), id+"\t") {
 			t.Fatalf("phase6 list missing %s: %q", id, stdout.String())
 		}
 	}
-	if strings.Count(stdout.String(), "non-destructive") != 9 {
+	if strings.Count(stdout.String(), "non-destructive") != 10 {
 		t.Fatalf("phase6 list is not explicitly non-destructive: %q", stdout.String())
 	}
 }

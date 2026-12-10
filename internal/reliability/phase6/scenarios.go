@@ -196,6 +196,34 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-GLOBAL-DENSE-001", Name: "full-dimensional-global-hnsw-dense-topology-upper-bound",
+			Steps: []Step{
+				{
+					ID: "lab-global-dense-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-global-dense-contract-aligned"},
+				},
+				{
+					ID: "daemon-global-dense-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^(TestPackedGlobalUpperLayerBeamIsBoundedAndDeterministic|TestGlobalNavigationMatrixConfigurationIsBounded|TestGlobalNavigationQualifiedEffortsRequireEveryGate)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-global-dense-configuration-bounded", "ann-global-dense-upper-beam-bounded"},
+				},
+				{
+					ID: "controlled-global-dense-full-m32-efc400", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNGlobalNavigationMatrixEvidence$", "-count=1", "-v", "-timeout=4h"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_GLOBAL_NAVIGATION_MATRIX": "1", "MYCEL_ANN_GLOBAL_NAVIGATION_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_GLOBAL_NAVIGATION_DIMENSIONS": "768", "MYCEL_ANN_GLOBAL_NAVIGATION_ENCODING": "FLOAT32", "MYCEL_ANN_GLOBAL_NAVIGATION_M": "32",
+						"MYCEL_ANN_GLOBAL_NAVIGATION_EF_CONSTRUCTION": "400", "MYCEL_ANN_GLOBAL_NAVIGATION_UPPER_BEAM": "64", "MYCEL_ANN_GLOBAL_NAVIGATION_EFFORTS": "800,1600",
+						"MYCEL_ANN_GLOBAL_NAVIGATION_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-global-full-dimensional-m32-upper-bound-recorded", "ann-global-dense-recall-recorded", "ann-global-dense-latency-recorded", "ann-global-dense-zero-truncation-recorded", "ann-global-dense-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
 			Steps: []Step{
 				{

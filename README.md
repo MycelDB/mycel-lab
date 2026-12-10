@@ -82,6 +82,9 @@ make phase6h8a-global-matrix
 # Run the full-dimensional M=16 topology upper bound with a 64-candidate upper
 # layer beam before considering a denser global topology.
 make phase6h8a-global-topology
+# Only after the M=16 upper-beam control fails, run the final full-dimensional
+# M=32, M0=64, efConstruction=400 topology upper bound.
+make phase6h8a-global-dense
 # On a reviewed quiet host only: build the million-vector stress aggregate once
 # and compare bounded progressive 8/12-segment deepening with 2,048/10,000 exact
 # filter thresholds. This cold diagnostic must qualify before another full run.
