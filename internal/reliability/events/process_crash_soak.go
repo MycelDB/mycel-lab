@@ -22,7 +22,7 @@ func (r *DriverRuntime) RunProcessCrashSoak(ctx context.Context, phase string, p
 			}
 			return crashViewFromProcess(groups)
 		},
-		crash: func(ctx context.Context, ordinal int, seen crashRaftView, reaped func()) (crashReceipts, error) {
+		crash: func(ctx context.Context, ordinal int, seen crashRaftView, _ func() error, reaped func()) (crashReceipts, error) {
 			receipt, err := driver.CrashDaemon(ctx, r.Environment, ordinal, seen.Leader, seen.Term, reaped)
 			return crashReceipts{ProcessReceipt: &receipt}, err
 		},

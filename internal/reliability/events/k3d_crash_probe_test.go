@@ -153,10 +153,14 @@ func TestK3DCrashRecoveryRefreshesProbeIdentityBeforeFault(t *testing.T) {
 				observe: func(context.Context, int) (crashRaftView, error) {
 					return crashRaftView{Leader: 1, Term: 2, Commits: groups, Applied: groups}, nil
 				},
-				prepareReconnect: func(ctx context.Context, i int) (crashReconnect, error) {
-					return r.prepareK3DCrashReconnect(ctx, i, originalRoute, func(values ...string) { secrets = append(secrets, values...) })
+				prepareReconnect: func(ctx context.Context, i int) (preparedCrashProbe, error) {
+					snapshot, fresh, err := r.prepareK3DCrashRead(ctx, i, originalRoute, func(values ...string) { secrets = append(secrets, values...) })
+					if err != nil {
+						return preparedCrashProbe{}, err
+					}
+					return preparedCrashProbe{reconnect: r.k3dCrashReconnect(snapshot, fresh)}, nil
 				},
-				crash: func(_ context.Context, ordinal int, _ crashRaftView, dispatched func()) (crashReceipts, error) {
+				crash: func(_ context.Context, ordinal int, _ crashRaftView, _ func() error, dispatched func()) (crashReceipts, error) {
 					faults++
 					if fixture.login.Load() != 1 || fixture.getSpace.Load() != 0 || forward.refreshes != 0 {
 						return crashReceipts{}, errors.New("probe preparation did not precede fault")

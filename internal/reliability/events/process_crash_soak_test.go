@@ -19,7 +19,7 @@ func TestProcessCrashUsesFixedFenceAndDirectClientProgress(t *testing.T) {
 				reads++
 				return crashRaftView{Leader: 3, Term: 7, Commits: map[string]uint64{"system": 10, crashGraphGroup: 55}, Applied: map[string]uint64{"system": 10, crashGraphGroup: 55}}, nil
 			},
-			crash: func(_ context.Context, ordinal int, view crashRaftView, reaped func()) (crashReceipts, error) {
+			crash: func(_ context.Context, ordinal int, view crashRaftView, _ func() error, reaped func()) (crashReceipts, error) {
 				if ordinal != 2 || view.Leader != 3 || view.Term != 7 {
 					t.Fatalf("did not pin graph leader: %d %+v", ordinal, view)
 				}
