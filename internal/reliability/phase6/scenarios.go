@@ -168,6 +168,34 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-GLOBAL-TOPOLOGY-001", Name: "full-dimensional-global-hnsw-topology-upper-bound",
+			Steps: []Step{
+				{
+					ID: "lab-global-topology-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-global-topology-contract-aligned"},
+				},
+				{
+					ID: "daemon-global-topology-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/hnsw", "-run", "^(TestPackedGlobalUpperLayerBeamIsBoundedAndDeterministic|TestGlobalNavigationMatrixConfigurationIsBounded|TestGlobalNavigationQualifiedEffortsRequireEveryGate)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-global-upper-layer-beam-bounded", "ann-global-upper-layer-beam-deterministic", "ann-global-topology-configuration-bounded"},
+				},
+				{
+					ID: "controlled-global-topology-full-m16-beam64", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/hnsw", "-run", "^TestControlledANNGlobalNavigationMatrixEvidence$", "-count=1", "-v", "-timeout=2h"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_GLOBAL_NAVIGATION_MATRIX": "1", "MYCEL_ANN_GLOBAL_NAVIGATION_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_GLOBAL_NAVIGATION_DIMENSIONS": "768", "MYCEL_ANN_GLOBAL_NAVIGATION_ENCODING": "FLOAT32", "MYCEL_ANN_GLOBAL_NAVIGATION_M": "16",
+						"MYCEL_ANN_GLOBAL_NAVIGATION_EF_CONSTRUCTION": "200", "MYCEL_ANN_GLOBAL_NAVIGATION_UPPER_BEAM": "64", "MYCEL_ANN_GLOBAL_NAVIGATION_EFFORTS": "800,1600",
+						"MYCEL_ANN_GLOBAL_NAVIGATION_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-global-full-dimensional-m16-upper-bound-recorded", "ann-global-upper-beam-recall-recorded", "ann-global-upper-beam-latency-recorded", "ann-global-upper-beam-zero-truncation-recorded", "ann-global-upper-beam-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
 			Steps: []Step{
 				{

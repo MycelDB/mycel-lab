@@ -10,6 +10,7 @@
     "SR-ANN-TUNING-001",
     "SR-ANN-MATRIX-001",
     "SR-ANN-GLOBAL-MATRIX-001",
+    "SR-ANN-GLOBAL-TOPOLOGY-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -81,6 +82,8 @@
     "globalNavigationMatrixHeadroomCandidatesPerSearch": 250000,
     "globalNavigationMatrixCandidateBudget": 500000,
     "globalNavigationMatrixDefaultExactFilteredThreshold": 256,
+    "globalNavigationUpperLayerBeamQualificationOnly": true,
+    "globalNavigationMaximumUpperLayerBeam": 128,
     "replicaLocal": true,
     "rebuildable": true,
     "vectorAuthority": false,
@@ -274,6 +277,22 @@
         "ann-global-navigation-recall-at-1-10-100-recorded",
         "ann-global-navigation-latency-candidates-memory-recorded",
         "ann-global-navigation-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-GLOBAL-TOPOLOGY-001",
+      "name": "full-dimensional-global-hnsw-topology-upper-bound",
+      "nonDestructive": true,
+      "checks": [
+        "ann-global-topology-contract-aligned",
+        "ann-global-upper-layer-beam-bounded",
+        "ann-global-upper-layer-beam-deterministic",
+        "ann-global-topology-configuration-bounded",
+        "ann-global-full-dimensional-m16-upper-bound-recorded",
+        "ann-global-upper-beam-recall-recorded",
+        "ann-global-upper-beam-latency-recorded",
+        "ann-global-upper-beam-zero-truncation-recorded",
+        "ann-global-upper-beam-output-bounded-and-redacted"
       ]
     },
     {

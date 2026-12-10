@@ -79,6 +79,9 @@ make phase6h7-recovery
 # Build and qualify the clean-source 100k stress packed-global signed-int8/256
 # candidate at efforts 200/400/800/1600. This is credential-free and local.
 make phase6h8a-global-matrix
+# Run the full-dimensional M=16 topology upper bound with a 64-candidate upper
+# layer beam before considering a denser global topology.
+make phase6h8a-global-topology
 # On a reviewed quiet host only: build the million-vector stress aggregate once
 # and compare bounded progressive 8/12-segment deepening with 2,048/10,000 exact
 # filter thresholds. This cold diagnostic must qualify before another full run.
