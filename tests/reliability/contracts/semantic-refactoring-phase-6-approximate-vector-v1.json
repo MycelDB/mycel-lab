@@ -245,7 +245,8 @@
         "ann-matrix-output-bounded-and-redacted",
         "ann-release-arm64-million-vector-failure-pinned",
         "ann-release-arm64-ephemeral-resources-deleted",
-        "ann-global-navigation-fixture-evidence-pinned"
+        "ann-global-navigation-fixture-evidence-pinned",
+        "ann-global-navigation-packed-source-evidence-pinned"
       ]
     },
     {

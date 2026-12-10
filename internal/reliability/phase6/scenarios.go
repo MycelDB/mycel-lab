@@ -134,9 +134,9 @@ func Definitions() []Definition {
 				},
 				{
 					ID: "ann-matrix-selected-evidence", Repository: "mycel", Command: "go",
-					Args:   []string{"test", "./internal/search/reference", "-run", "^(TestPhase6H6ParameterSelectionBaseline|TestPhase6H8MillionVectorARM64ReleaseBaseline|TestPhase6H8AGlobalNavigationFeasibilityFixturesBaseline)$", "-count=1"},
+					Args:   []string{"test", "./internal/search/reference", "-run", "^(TestPhase6H6ParameterSelectionBaseline|TestPhase6H8MillionVectorARM64ReleaseBaseline|TestPhase6H8AGlobalNavigationFeasibilityFixturesBaseline|TestPhase6H8APackedGlobalNavigationSourceBaseline)$", "-count=1"},
 					Env:    map[string]string{"GOWORK": "off"},
-					Checks: []string{"ann-matrix-stress-recall-gate", "ann-matrix-stress-p95-gate", "ann-matrix-stress-no-truncation", "ann-matrix-output-bounded-and-redacted", "ann-release-arm64-million-vector-failure-pinned", "ann-release-arm64-ephemeral-resources-deleted", "ann-global-navigation-fixture-evidence-pinned"},
+					Checks: []string{"ann-matrix-stress-recall-gate", "ann-matrix-stress-p95-gate", "ann-matrix-stress-no-truncation", "ann-matrix-output-bounded-and-redacted", "ann-release-arm64-million-vector-failure-pinned", "ann-release-arm64-ephemeral-resources-deleted", "ann-global-navigation-fixture-evidence-pinned", "ann-global-navigation-packed-source-evidence-pinned"},
 				},
 			},
 		},
