@@ -16,6 +16,7 @@
     "SR-ANN-VAMANA-DENSE-001",
     "SR-ANN-IVF-001",
     "SR-ANN-IVF-PQ-001",
+    "SR-ANN-IVF-PQ-SCALE-001",
     "SR-ANN-IVF-PQ-FORMAT-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
@@ -383,6 +384,22 @@
         "ann-ivf-pq-zero-truncation-recorded",
         "ann-ivf-pq-million-projection-recorded",
         "ann-ivf-pq-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-IVF-PQ-SCALE-001",
+      "name": "ivf-pq-scale-oriented-list-probe-screen",
+      "nonDestructive": true,
+      "checks": [
+        "ann-ivf-pq-scale-contract-aligned",
+        "ann-ivf-pq-compact-deterministic",
+        "ann-ivf-pq-compact-admission-bounded",
+        "ann-ivf-pq-compact-cancellation-bounded",
+        "ann-ivf-pq-scale-recall-recorded",
+        "ann-ivf-pq-scale-latency-recorded",
+        "ann-ivf-pq-scale-candidate-fraction-recorded",
+        "ann-ivf-pq-scale-zero-truncation-recorded",
+        "ann-ivf-pq-scale-output-bounded-and-redacted"
       ]
     },
     {

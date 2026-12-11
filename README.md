@@ -97,6 +97,8 @@ make phase6h8b-ivf
 # If exact IVF routing passes recall and candidate gates but misses scan latency,
 # run the deterministic residual-PQ upper bound.
 make phase6h8b-ivf-pq
+# Screen a denser list configuration for million-vector candidate-ledger safety.
+make phase6h8b-ivf-pq-scale
 # Validate the qualification-only checksummed companion format and fail-closed
 # recovery behavior before any million-vector run.
 make phase6h8b-ivf-pq-format

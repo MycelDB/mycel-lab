@@ -333,6 +333,34 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-IVF-PQ-SCALE-001", Name: "ivf-pq-scale-oriented-list-probe-screen",
+			Steps: []Step{
+				{
+					ID: "lab-ivf-pq-scale-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-scale-contract-aligned"},
+				},
+				{
+					ID: "daemon-ivf-pq-compact-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/ivf", "-run", "^(TestCompactPQBuilderMatchesTwoStageBuilder|TestCompactPQMillionVectorAdmissionIsBounded|TestCompactPQBuilderHonorsCancellationAndSortedIdentity|TestPQMatrixConfigurationIsBounded)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-compact-deterministic", "ann-ivf-pq-compact-admission-bounded", "ann-ivf-pq-compact-cancellation-bounded"},
+				},
+				{
+					ID: "controlled-ivf-pq-scale-1024", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/ivf", "-run", "^TestControlledIVFPQMatrixEvidence$", "-count=1", "-v", "-timeout=4h"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_IVF_PQ_MATRIX": "1", "MYCEL_ANN_IVF_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_IVF_LISTS": "1024", "MYCEL_ANN_IVF_TRAINING_SAMPLES": "32768", "MYCEL_ANN_IVF_TRAINING_ITERATIONS": "8",
+						"MYCEL_ANN_IVF_PQ_SUBQUANTIZERS": "96", "MYCEL_ANN_IVF_PQ_TRAINING_SAMPLES": "4096", "MYCEL_ANN_IVF_PQ_TRAINING_ITERATIONS": "4",
+						"MYCEL_ANN_IVF_NPROBES": "64,128,192,256,384,512", "MYCEL_ANN_IVF_CANDIDATE_LIMIT": "3200", "MYCEL_ANN_IVF_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-ivf-pq-scale-recall-recorded", "ann-ivf-pq-scale-latency-recorded", "ann-ivf-pq-scale-candidate-fraction-recorded", "ann-ivf-pq-scale-zero-truncation-recorded", "ann-ivf-pq-scale-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-IVF-PQ-FORMAT-001", Name: "checksummed-ivf-pq-format-and-recovery",
 			Steps: []Step{
 				{
