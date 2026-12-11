@@ -14,6 +14,10 @@ import (
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/catalog"
 	"github.com/MycelDB/mycel-lab/internal/reliability/metrics"
+	"github.com/MycelDB/mycel-lab/internal/reliability/phase3"
+	"github.com/MycelDB/mycel-lab/internal/reliability/phase4"
+	"github.com/MycelDB/mycel-lab/internal/reliability/phase5"
+	"github.com/MycelDB/mycel-lab/internal/reliability/phase6"
 	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
 	"github.com/MycelDB/mycel-lab/internal/reliability/runner"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
@@ -55,6 +59,14 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runBenchmark(args[1:], stdout, stderr)
 	case "release-bundle":
 		return runReleaseBundle(args[1:], stdout, stderr)
+	case "phase3":
+		return runPhase3(args[1:], stdout, stderr)
+	case "phase4":
+		return runPhase4(args[1:], stdout, stderr)
+	case "phase5":
+		return runPhase5(args[1:], stdout, stderr)
+	case "phase6":
+		return runPhase6(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, "mycel-lab development")
 		return 0
@@ -362,6 +374,258 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "unknown run target %q\n", positional[0])
 		return 2
 	}
+}
+
+func runPhase3(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || isHelp(args[0]) {
+		fmt.Fprintln(stdout, "Usage: mycel-lab phase3 <list|run <scenario-id>|run-all> [--workspace-root <path>] [--artifact-root <path>] [--timeout <duration>] [--require-clean]")
+		return 0
+	}
+	if args[0] == "list" {
+		for _, definition := range phase3.Definitions() {
+			fmt.Fprintf(stdout, "%s\t%s\tnon-destructive\n", definition.ID, definition.Name)
+		}
+		return 0
+	}
+	if args[0] != "run" && args[0] != "run-all" {
+		fmt.Fprintf(stderr, "unknown phase3 command %q\n", args[0])
+		return 2
+	}
+	workspaceRoot := strings.TrimSpace(flagValue(args, "--workspace-root"))
+	if workspaceRoot == "" {
+		workspaceRoot = "."
+	}
+	timeout := 45 * time.Minute
+	if raw := strings.TrimSpace(flagValue(args, "--timeout")); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil || parsed <= 0 {
+			fmt.Fprintf(stderr, "invalid --timeout %q: must be a positive duration\n", raw)
+			return 2
+		}
+		timeout = parsed
+	}
+	ids := phase3.DefinitionIDs()
+	if args[0] == "run" {
+		positional := nonFlagArgs(args)
+		if len(positional) != 2 {
+			fmt.Fprintln(stderr, "phase3 run requires one scenario id")
+			return 2
+		}
+		ids = []string{positional[1]}
+	}
+	failed := false
+	for _, id := range ids {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		report, err := phase3.Run(ctx, id, phase3.Options{
+			WorkspaceRoot: workspaceRoot,
+			ArtifactRoot:  strings.TrimSpace(flagValue(args, "--artifact-root")),
+			RequireClean:  hasFlag(args, "--require-clean"),
+		})
+		cancel()
+		if err != nil {
+			failed = true
+			if report.ArtifactRoot != "" {
+				fmt.Fprintf(stderr, "phase3 scenario %s failed: %v\nartifacts: %s\n", id, err, report.ArtifactRoot)
+			} else {
+				fmt.Fprintf(stderr, "phase3 scenario %s failed: %v\n", id, err)
+			}
+			continue
+		}
+		fmt.Fprintf(stdout, "phase3 scenario %s: %s\nartifacts: %s\n", id, report.Status, report.ArtifactRoot)
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+func runPhase4(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || isHelp(args[0]) {
+		fmt.Fprintln(stdout, "Usage: mycel-lab phase4 <list|run <scenario-id>|run-all> [--workspace-root <path>] [--artifact-root <path>] [--timeout <duration>] [--require-clean]")
+		return 0
+	}
+	if args[0] == "list" {
+		for _, definition := range phase4.Definitions() {
+			fmt.Fprintf(stdout, "%s\t%s\tnon-destructive\n", definition.ID, definition.Name)
+		}
+		return 0
+	}
+	if args[0] != "run" && args[0] != "run-all" {
+		fmt.Fprintf(stderr, "unknown phase4 command %q\n", args[0])
+		return 2
+	}
+	workspaceRoot := strings.TrimSpace(flagValue(args, "--workspace-root"))
+	if workspaceRoot == "" {
+		workspaceRoot = "."
+	}
+	timeout := 45 * time.Minute
+	if raw := strings.TrimSpace(flagValue(args, "--timeout")); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil || parsed <= 0 {
+			fmt.Fprintf(stderr, "invalid --timeout %q: must be a positive duration\n", raw)
+			return 2
+		}
+		timeout = parsed
+	}
+	ids := phase4.DefinitionIDs()
+	if args[0] == "run" {
+		positional := nonFlagArgs(args)
+		if len(positional) != 2 {
+			fmt.Fprintln(stderr, "phase4 run requires one scenario id")
+			return 2
+		}
+		ids = []string{positional[1]}
+	}
+	failed := false
+	for _, id := range ids {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		report, err := phase4.Run(ctx, id, phase4.Options{
+			WorkspaceRoot: workspaceRoot,
+			ArtifactRoot:  strings.TrimSpace(flagValue(args, "--artifact-root")),
+			RequireClean:  hasFlag(args, "--require-clean"),
+		})
+		cancel()
+		if err != nil {
+			failed = true
+			if report.ArtifactRoot != "" {
+				fmt.Fprintf(stderr, "phase4 scenario %s failed: %v\nartifacts: %s\n", id, err, report.ArtifactRoot)
+			} else {
+				fmt.Fprintf(stderr, "phase4 scenario %s failed: %v\n", id, err)
+			}
+			continue
+		}
+		fmt.Fprintf(stdout, "phase4 scenario %s: %s\nartifacts: %s\n", id, report.Status, report.ArtifactRoot)
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+func runPhase5(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || isHelp(args[0]) {
+		fmt.Fprintln(stdout, "Usage: mycel-lab phase5 <list|run <scenario-id>|run-all> [--workspace-root <path>] [--artifact-root <path>] [--timeout <duration>] [--require-clean]")
+		return 0
+	}
+	if args[0] == "list" {
+		for _, definition := range phase5.Definitions() {
+			fmt.Fprintf(stdout, "%s\t%s\tnon-destructive\n", definition.ID, definition.Name)
+		}
+		return 0
+	}
+	if args[0] != "run" && args[0] != "run-all" {
+		fmt.Fprintf(stderr, "unknown phase5 command %q\n", args[0])
+		return 2
+	}
+	workspaceRoot := strings.TrimSpace(flagValue(args, "--workspace-root"))
+	if workspaceRoot == "" {
+		workspaceRoot = "."
+	}
+	timeout := 45 * time.Minute
+	if raw := strings.TrimSpace(flagValue(args, "--timeout")); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil || parsed <= 0 {
+			fmt.Fprintf(stderr, "invalid --timeout %q: must be a positive duration\n", raw)
+			return 2
+		}
+		timeout = parsed
+	}
+	ids := phase5.DefinitionIDs()
+	if args[0] == "run" {
+		positional := nonFlagArgs(args)
+		if len(positional) != 2 {
+			fmt.Fprintln(stderr, "phase5 run requires one scenario id")
+			return 2
+		}
+		ids = []string{positional[1]}
+	}
+	failed := false
+	for _, id := range ids {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		report, err := phase5.Run(ctx, id, phase5.Options{
+			WorkspaceRoot: workspaceRoot,
+			ArtifactRoot:  strings.TrimSpace(flagValue(args, "--artifact-root")),
+			RequireClean:  hasFlag(args, "--require-clean"),
+		})
+		cancel()
+		if err != nil {
+			failed = true
+			if report.ArtifactRoot != "" {
+				fmt.Fprintf(stderr, "phase5 scenario %s failed: %v\nartifacts: %s\n", id, err, report.ArtifactRoot)
+			} else {
+				fmt.Fprintf(stderr, "phase5 scenario %s failed: %v\n", id, err)
+			}
+			continue
+		}
+		fmt.Fprintf(stdout, "phase5 scenario %s: %s\nartifacts: %s\n", id, report.Status, report.ArtifactRoot)
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+func runPhase6(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || isHelp(args[0]) {
+		fmt.Fprintln(stdout, "Usage: mycel-lab phase6 <list|run <scenario-id>|run-all> [--workspace-root <path>] [--artifact-root <path>] [--timeout <duration>] [--require-clean]")
+		return 0
+	}
+	if args[0] == "list" {
+		for _, definition := range phase6.Definitions() {
+			fmt.Fprintf(stdout, "%s\t%s\tnon-destructive\n", definition.ID, definition.Name)
+		}
+		return 0
+	}
+	if args[0] != "run" && args[0] != "run-all" {
+		fmt.Fprintf(stderr, "unknown phase6 command %q\n", args[0])
+		return 2
+	}
+	workspaceRoot := strings.TrimSpace(flagValue(args, "--workspace-root"))
+	if workspaceRoot == "" {
+		workspaceRoot = "."
+	}
+	timeout := 45 * time.Minute
+	if raw := strings.TrimSpace(flagValue(args, "--timeout")); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil || parsed <= 0 {
+			fmt.Fprintf(stderr, "invalid --timeout %q: must be a positive duration\n", raw)
+			return 2
+		}
+		timeout = parsed
+	}
+	ids := phase6.DefinitionIDs()
+	if args[0] == "run" {
+		positional := nonFlagArgs(args)
+		if len(positional) != 2 {
+			fmt.Fprintln(stderr, "phase6 run requires one scenario id")
+			return 2
+		}
+		ids = []string{positional[1]}
+	}
+	failed := false
+	for _, id := range ids {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		report, err := phase6.Run(ctx, id, phase6.Options{
+			WorkspaceRoot: workspaceRoot,
+			ArtifactRoot:  strings.TrimSpace(flagValue(args, "--artifact-root")),
+			RequireClean:  hasFlag(args, "--require-clean"),
+		})
+		cancel()
+		if err != nil {
+			failed = true
+			if report.ArtifactRoot != "" {
+				fmt.Fprintf(stderr, "phase6 scenario %s failed: %v\nartifacts: %s\n", id, err, report.ArtifactRoot)
+			} else {
+				fmt.Fprintf(stderr, "phase6 scenario %s failed: %v\n", id, err)
+			}
+			continue
+		}
+		fmt.Fprintf(stdout, "phase6 scenario %s: %s\nartifacts: %s\n", id, report.Status, report.ArtifactRoot)
+	}
+	if failed {
+		return 1
+	}
+	return 0
 }
 
 func applyCandidateAllocations(bundle *releasebundle.Bundle, candidateID string) error {
@@ -752,6 +1016,10 @@ Commands:
   runs     List, show, and compare persisted runs
   benchmark  Compare report-only benchmark repetitions
   release-bundle  Validate a hermetic release execution bundle
+  phase3   Run non-destructive semantic-refactoring Phase 3 contract scenarios
+  phase4   Run non-destructive authoritative embedding-set Phase 4 scenarios
+  phase5   Run non-destructive exact-retrieval and unified-index Phase 5 scenarios
+  phase6   Run non-destructive HNSW and approximate-retrieval Phase 6 scenarios
   version  Print version information
 
 Use "mycel-lab <command> --help" for command-specific help.
@@ -785,7 +1053,7 @@ func flagTakesValue(arg string) bool {
 		return false
 	}
 	switch arg {
-	case "--database-url", "--artifact-root", "--profile-dir", "--output", "--version", "--console-port-base", "--image", "--provider-profile", "--release-bundle", "--environment-driver", "--environment-namespace", "--environment-option", "--daemon-image", "--candidate-id", "--lifecycle-phase", "--candidate-numbering", "--qualified-bundle-sha256", "--approval-scope", "--approval-id", "--approval-reason":
+	case "--database-url", "--artifact-root", "--profile-dir", "--output", "--version", "--console-port-base", "--image", "--provider-profile", "--release-bundle", "--environment-driver", "--environment-namespace", "--environment-option", "--daemon-image", "--candidate-id", "--lifecycle-phase", "--candidate-numbering", "--qualified-bundle-sha256", "--approval-scope", "--approval-id", "--approval-reason", "--workspace-root", "--timeout":
 		return true
 	default:
 		return false

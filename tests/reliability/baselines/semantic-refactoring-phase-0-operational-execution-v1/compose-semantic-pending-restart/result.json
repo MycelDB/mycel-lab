@@ -1,0 +1,60 @@
+{
+  "artifactRoot": "artifacts/phase0-operational/pending-restart-rerun/compose-semantic-pending-restart-20261201-160927",
+  "dryRun": false,
+  "finishedAt": "2026-12-01T16:10:21.784154Z",
+  "phases": [
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:09:50.16921Z",
+      "name": "establish-ready-semantic-baseline",
+      "startedAt": "2026-12-01T16:09:45.300232Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:09:50.919229Z",
+      "name": "commit-and-capture-pending-work",
+      "startedAt": "2026-12-01T16:09:50.171629Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:09:57.647073Z",
+      "name": "restart-with-pending-work-and-prove-preservation",
+      "startedAt": "2026-12-01T16:09:50.92292Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:10:03.66365Z",
+      "name": "resume-the-same-work-and-prove-current-index",
+      "startedAt": "2026-12-01T16:09:57.657822Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:10:14.628519Z",
+      "name": "restart-completed-work-without-replay",
+      "startedAt": "2026-12-01T16:10:03.664337Z",
+      "status": "passed"
+    }
+  ],
+  "providerBudget": {
+    "accountingScope": "harness-originated-reservations",
+    "closed": false,
+    "concurrentOperations": 0,
+    "concurrentProviderRequests": 0,
+    "deadline": "2026-12-01T16:19:27.531847Z",
+    "estimatedCostUSD": 0,
+    "inputTokens": 0,
+    "operations": 23,
+    "outputTokens": 0,
+    "providerRequests": 0,
+    "retries": 0,
+    "startedAt": "2026-12-01T16:09:27.531847Z"
+  },
+  "runId": "compose-semantic-pending-restart-20261201-160927",
+  "scenarioName": "compose-semantic-pending-restart",
+  "startedAt": "2026-12-01T16:09:27.525281Z",
+  "status": "passed"
+}

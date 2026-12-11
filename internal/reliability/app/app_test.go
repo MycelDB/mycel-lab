@@ -24,6 +24,38 @@ func TestRunHelp(t *testing.T) {
 	}
 }
 
+func TestRunPhase5ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase5", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase5 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-RETRIEVAL-INDEX-001", "SR-RETRIEVAL-EXECUTION-001", "SR-RETRIEVAL-RECOVERY-001", "SR-RETRIEVAL-CLIENTS-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase5 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 4 {
+		t.Fatalf("phase5 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunPhase6ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase6", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase6 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-ANN-CORE-001", "SR-ANN-STORAGE-001", "SR-ANN-TUNING-001", "SR-ANN-MATRIX-001", "SR-ANN-GLOBAL-MATRIX-001", "SR-ANN-GLOBAL-TOPOLOGY-001", "SR-ANN-GLOBAL-DENSE-001", "SR-ANN-VAMANA-001", "SR-ANN-VAMANA-DENSE-001", "SR-ANN-IVF-001", "SR-ANN-IVF-PQ-001", "SR-ANN-IVF-PQ-SCALE-001", "SR-ANN-IVF-PQ-SPHERICAL-001", "SR-ANN-IVF-PQ-FORMAT-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase6 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 17 {
+		t.Fatalf("phase6 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
 func TestApplyCandidateAllocationsUsesDriverSpecificOptions(t *testing.T) {
 	bundle := &releasebundle.Bundle{Scenarios: []releasebundle.ScenarioBinding{
 		{Name: "compose-gate", Environment: releasebundle.EnvironmentBinding{Driver: "compose", Options: map[string]any{"clusterNamePrefix": "draft"}}},
@@ -92,6 +124,7 @@ func TestSubcommandSkeletons(t *testing.T) {
 		{"show", "--help"},
 		{"delete", "--help"},
 		{"run", "scenario-file", scenarioPath, "--dry-run", "--image", "myceldb/mycel:test", "--artifact-root", artifactRoot},
+		{"phase3", "list"},
 		{"version"},
 	}
 	for _, args := range tests {
@@ -133,6 +166,27 @@ func TestRunDryRunWritesResolvedProviderArtifact(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"sourceSHA256": "sha256:`) || !strings.Contains(string(raw), `"selection": "cli-override"`) {
 		t.Fatalf("unexpected provider artifact: %s", raw)
+	}
+}
+
+func TestPhase3ListExposesStableScenarioIDs(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase3", "list"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-CATALOG-001", "SR-CATALOG-RECOVERY-001", "SR-INFERENCE-MIGRATION-001", "SR-CLIENT-OPERABILITY-001"} {
+		if !strings.Contains(stdout.String(), id) {
+			t.Fatalf("phase3 list missing %s: %q", id, stdout.String())
+		}
+	}
+}
+
+func TestPhase3RunRejectsInvalidTimeout(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase3", "run", "SR-CATALOG-001", "--timeout", "never"}, &stdout, &stderr)
+	if code == 0 || !strings.Contains(stderr.String(), "invalid --timeout") {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
 }
 

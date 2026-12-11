@@ -40,6 +40,83 @@ make test
 make build-mycel-lab
 
 mycel-lab import --dry-run tests/reliability/
+# Execute credential-free, non-destructive Phase 3 contract scenarios against
+# clean sibling source checkouts. No Compose or k3d environment is created.
+mycel-lab phase3 list
+mycel-lab phase3 run SR-CATALOG-001 --workspace-root .. --require-clean
+mycel-lab phase3 run-all --workspace-root .. --require-clean
+# Equivalent repository target:
+make phase3-contracts
+# Execute credential-free, non-destructive Phase 4 embedding-set contract
+# scenarios. Destructive failover/backup/compaction remains separately gated.
+mycel-lab phase4 list
+mycel-lab phase4 run SR-EMBEDDING-LIFECYCLE-001 --workspace-root .. --require-clean
+mycel-lab phase4 run-all --workspace-root .. --require-clean
+make phase4-contracts
+# Execute credential-free, non-destructive Phase 5 exact-retrieval, index,
+# continuation, SDK, and Console contract scenarios.
+mycel-lab phase5 list
+mycel-lab phase5 run SR-RETRIEVAL-EXECUTION-001 --workspace-root .. --require-clean
+mycel-lab phase5 run-all --workspace-root .. --require-clean
+make phase5-contracts
+# Execute credential-free, non-destructive Phase 6 HNSW, approximate/AUTO
+# retrieval, adaptive-generation, SDK, and Console contract scenarios.
+mycel-lab phase6 list
+mycel-lab phase6 run SR-ANN-EXECUTION-001 --workspace-root .. --require-clean
+mycel-lab phase6 run-all --workspace-root .. --require-clean
+make phase6-contracts
+# Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
+make phase6h1-tuning
+# Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
+make phase6h4-storage
+# Qualify bounded concurrent segmented ANN execution, merge, reranking and budgets.
+make phase6h5-execution
+# Verify the pinned clean-source 100k finalist evidence and opt-in runtime policy.
+make phase6h6-matrix
+# Qualify non-destructive segmented restart, corruption, promotion, revocation,
+# erasure, cleanup, predecessor and race recovery behavior.
+make phase6h7-recovery
+# Build and qualify the clean-source 100k stress packed-global signed-int8/256
+# candidate at efforts 200/400/800/1600. This is credential-free and local.
+make phase6h8a-global-matrix
+# Run the full-dimensional M=16 topology upper bound with a 64-candidate upper
+# layer beam before considering a denser global topology.
+make phase6h8a-global-topology
+# Only after the M=16 upper-beam control fails, run the final full-dimensional
+# M=32, M0=64, efConstruction=400 topology upper bound.
+make phase6h8a-global-dense
+# After accepting Technical Design Baseline 2.1, run the qualification-only
+# full-dimensional Vamana R=64, construction-L=200 stress upper bound.
+make phase6h8b-vamana
+# Only after the construction-L=200 Vamana control fails, run the final
+# construction-L=400 quality upper bound.
+make phase6h8b-vamana-dense
+# After both Vamana controls fail, run the full-dimensional IVF-Flat routing
+# upper bound. This does not train or select PQ codebooks.
+make phase6h8b-ivf
+# If exact IVF routing passes recall and candidate gates but misses scan latency,
+# run the deterministic residual-PQ upper bound.
+make phase6h8b-ivf-pq
+# Screen a denser list configuration for million-vector candidate-ledger safety.
+make phase6h8b-ivf-pq-scale
+# If augmented-L2 routing remains candidate-dominated, run the final spherical
+# inner-product routing control.
+make phase6h8b-ivf-pq-spherical
+# Validate the qualification-only checksummed companion format and fail-closed
+# recovery behavior before any million-vector run.
+make phase6h8b-ivf-pq-format
+# On a reviewed quiet host only: build the million-vector stress aggregate once
+# and compare bounded progressive 8/12-segment deepening with 2,048/10,000 exact
+# filter thresholds. This cold diagnostic must qualify before another full run.
+MYCEL_ANN_RELEASE_ISOLATED_HOST=1 make phase6h8-corrective-diagnostic
+# After a corrective cold strategy is selected and frozen, run the strict
+# 32 GiB/20 GiB/12 h/load preflight, 2 m warm-up, 10 m measurement, five
+# repetitions and concurrency 1/8/32. The stress release dataset is the default.
+MYCEL_ANN_RELEASE_ISOLATED_HOST=1 make phase6-release-finalist
+# Representative release datasets are selected explicitly after stress passes.
+MYCEL_ANN_RELEASE_ISOLATED_HOST=1 \
+  MYCEL_ANN_RELEASE_DATASET=ann-representative-manifold-1m-768-v1 \
+  make phase6-release-finalist
 mycel-lab run scenario example --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run
 mycel-lab run scenario-file tests/reliability/scenarios/example/example.yaml --dry-run \
@@ -108,6 +185,56 @@ publication, nine protocol-failure cases, same-space domain isolation, and indep
 configured model/dimension/vector-space migration. It requires fresh approved execution; the
 previous v0.21.3 pass is not qualification for this new baseline. Dry-runs do not
 authorize destructive or hosted-provider execution.
+
+Phase 3 contract scenarios execute allowlisted unit/contract test commands in
+`mycel-api`, `mycel`, both SDKs, Console, and Lab. They record exact Git source
+revisions, command-output digests, bounded redacted logs, completed contract
+checks, and a machine-readable report under
+`artifacts/phase3-contract/` by default. `--require-clean` fails before executing
+checks if any participating repository has uncommitted changes. These drivers are
+non-destructive source qualification and do not authorize Compose, k3d, or
+hosted-provider runs.
+
+Phase 4 contract scenarios cover authoritative set lifecycle/idempotency,
+source-stale publication rejection, restart/replay, bounded snapshot/rejoin, and
+Go/Rust/Console client operability. They record exact clean-source revisions,
+`not_applicable_no_environment_created` image provenance for these source-only
+runs, output digests, bounded redacted logs, and completed checks under
+`artifacts/phase4-contract/`. They never create Compose or k3d environments;
+destructive multi-node failover, backup/restore, and compaction still require
+separate approval and `--confirm-destructive`.
+
+Phase 5 contract scenarios cover authoritative logical indexes and rebuildable
+flat generations, exact retrieval policy/security behavior, read-write early
+rejection, provider-once retained pagination, continuation restart/corruption,
+structured errors, maintenance controls, and Go/Rust/Console operability. They
+use the same clean-source, bounded-output, redaction, and provenance controls and
+write reports under `artifacts/phase5-contract/`. They are source-only and do not
+authorize destructive Compose or k3d qualification.
+
+Phase 6 contract scenarios cover deterministic `MYCLHNW1` artifacts, fixed-seed
+recall, authoritative ANN reranking, bounded concurrent segmented search,
+execution-wide candidate and memory budgets, deadline cancellation,
+`APPROXIMATE`/`AUTO` evidence, current security exclusion, adaptive generation
+hysteresis, promoted-replica rebuild, segmented restart/search, aggregate
+corruption fencing, replacement rollback, traversal-time revocation/erasure
+scoring fences, cancellation cleanup, and Go/Rust/Console operability. The Phase
+6H.1 tuning scenario additionally
+runs the pinned 100,000 × 768 random-inner-product stress, normalized-manifold,
+and clustered-semantic datasets against 100-query exact Top-100 ground truth.
+It records clean-source hardware, memory, storage, latency, candidate, recall and
+artifact evidence without treating a diagnostic run as an accepted production
+threshold. The release-finalist target is separate from ordinary Phase 6
+contracts and cannot run without an explicit isolated-host acknowledgement. It
+uses only the frozen finalist, release-scale 100-query ground truth, strict host
+preflight, bounded samples and the required warm-up/repetition/concurrency
+protocol; the legacy five-query monolithic run is diagnostic only. Source
+scenario reports are written under `artifacts/phase6-contract/`. The release
+target emits one bounded JSON evidence record that must be retained in the
+approved release artifact root and redaction-scanned before acceptance.
+Production adaptive thresholds remain
+blocked, and these source-only runs do not authorize destructive Compose or k3d
+qualification.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:

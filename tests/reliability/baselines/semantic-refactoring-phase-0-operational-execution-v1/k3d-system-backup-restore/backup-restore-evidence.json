@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "semantic-refactoring-phase0-backup-restore-evidence/v1",
+  "backupSetId": "backup-set-20261201T173406Z-cluster_ebd4ad46-4ba3-49e1-8c1d-483b6ef95cf4",
+  "manifestUri": "s3://mycel-system-backups/mycel-lab/k3d-system-backup-restore-20261201-173223/backup-sets/backup-set-20261201T173406Z-cluster_ebd4ad46-4ba3-49e1-8c1d-483b6ef95cf4/backup-set.json",
+  "artifacts": [
+    {
+      "ordinal": 0,
+      "podName": "myceld-0",
+      "checksumSha256": "592ade8f32ac197c63bcfaff30590c0ddd713ab618fc784725aa957156c0889d"
+    },
+    {
+      "ordinal": 1,
+      "podName": "myceld-1",
+      "checksumSha256": "836fcfc5e8dca8b52993c18cd4c298b226f4da05031b0b0a6d99b642e0635ec0"
+    },
+    {
+      "ordinal": 2,
+      "podName": "myceld-2",
+      "checksumSha256": "7e35bf6b6b11f7d8d3d5bfac7e1c8b4345e5535c229b4ed04627cc1560840a1c"
+    }
+  ],
+  "oldPvcUids": {
+    "data-myceld-0": "952b7a50-3812-4aa0-b48b-95337ef928de",
+    "data-myceld-1": "7dd8bb6c-28e2-4afb-8b08-634d52c5a0aa",
+    "data-myceld-2": "99343f76-7137-4e20-9266-6264157f25c0"
+  },
+  "newPvcUids": {
+    "data-myceld-0": "41dc8ae7-6058-4e06-b245-dc1245adb043",
+    "data-myceld-1": "44288ac4-ea54-4202-bc0a-099b15e2dc20",
+    "data-myceld-2": "280bb3dd-5158-4430-912b-31164c0381eb"
+  },
+  "allPvcUidsReplaced": true,
+  "endpointRecoveries": [
+    {
+      "nodeName": "myceld-0",
+      "reconnected": true,
+      "grpcProbeStatus": "completed",
+      "grpcProbeCode": "ok"
+    },
+    {
+      "nodeName": "myceld-1",
+      "reconnected": true,
+      "grpcProbeStatus": "completed",
+      "grpcProbeCode": "ok"
+    },
+    {
+      "nodeName": "myceld-2",
+      "reconnected": true,
+      "grpcProbeStatus": "completed",
+      "grpcProbeCode": "ok"
+    }
+  ],
+  "fixtureProved": true,
+  "fixtureNodes": 3,
+  "fixtureEdges": 1,
+  "verifiedPods": 3
+}

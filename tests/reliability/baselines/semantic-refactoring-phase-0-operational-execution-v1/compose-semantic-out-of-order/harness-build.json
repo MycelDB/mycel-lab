@@ -1,0 +1,7 @@
+{
+  "buildInfoAvailable": true,
+  "executableSHA256": "d95b67ef454d5b7bdba51cb503828da737b8b7f4a82d84fc0dc5504f0a4a3c1b",
+  "goVersion": "go1.26.5",
+  "modulePath": "github.com/MycelDB/mycel-lab",
+  "moduleVersion": "(devel)"
+}

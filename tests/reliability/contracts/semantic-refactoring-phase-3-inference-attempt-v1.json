@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "phase": 3,
+  "tranche": "authoritative-inference-attempt-admission",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "authority": {
+    "scope": "dbms",
+    "consensusGroup": "system",
+    "stateMachine": "inference.control-plane",
+    "linearizableReads": true,
+    "providerCallsDuringApply": false,
+    "partitionCallsDuringApply": false,
+    "remoteCatalogCallsDuringApply": false
+  },
+  "admissionOrder": [
+    "profile_version",
+    "route_contracts",
+    "credential_grant",
+    "authorization_policies",
+    "authoritative_price_definition",
+    "budget_reservation",
+    "provider_start_fence",
+    "credential_secret_resolution",
+    "provider_access"
+  ],
+  "admission": {
+    "atomicBudgetReservation": true,
+    "deniedAttemptsConsumeNoProviderEffects": true,
+    "idempotentByAttemptId": true,
+    "duplicateProviderExecutionSuppressed": true,
+    "exactVersionDependencies": true,
+    "authorizationRevisionOpaque": true,
+    "costLimitWithoutPriceAuthorityFailsClosed": true
+  },
+  "pricing": {
+    "immutableVersionedDefinitions": true,
+    "exactCapabilityVersionBindings": true,
+    "integerCurrencyMicros": true,
+    "tokenRatesRoundUp": true,
+    "admissionReservesEstimatedCost": true,
+    "knownUsageReplacesReservedCost": true,
+    "unknownUsageRetainsReservedCost": true,
+    "referencedVersionsFenceRetirement": true
+  },
+  "transitionalAdapters": {
+    "exactManagedProfileVersionSelectsAuthority": true,
+    "semanticManagedProfilesBypassLegacyBudgetScopes": true,
+    "legacyPolicyAndUsageProjectionsAreNonAuthoritative": true
+  },
+  "providerStart": {
+    "durableFenceRequired": true,
+    "authorizationRechecked": true,
+    "credentialRechecked": true,
+    "secretDecryptedAfterFence": true,
+    "secretErasedFromAttemptEvidence": true
+  },
+  "terminalAccounting": {
+    "knownUsageReplacesReservation": true,
+    "unknownUsageChargesReservedTokens": true,
+    "unknownDurationChargesReservedDuration": true,
+    "unknownCostChargesReservedCost": true,
+    "ambiguousAttemptsRemainCharged": true,
+    "reservationOverrunFailsClosed": true
+  },
+  "states": [
+    "ADMITTED",
+    "BUDGET_RESERVED",
+    "PROVIDER_STARTED",
+    "SUCCEEDED",
+    "FAILED",
+    "CANCELLED",
+    "AMBIGUOUS",
+    "DENIED"
+  ],
+  "evidence": {
+    "appendOnlyEvents": true,
+    "opaqueExpiringWatchCursor": true,
+    "snapshotAndReplay": true,
+    "corruptionFailsClosed": true,
+    "forbiddenFields": [
+      "credentialSecret",
+      "encryptedSecret",
+      "providerBody",
+      "prompt",
+      "sourceText",
+      "rawVector"
+    ]
+  },
+  "faultBoundaries": [
+    "attempt_reserve",
+    "provider_start_fence",
+    "attempt_terminal"
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "artifactRoot": "artifacts/phase0-operational/k3d-backup-restore/k3d-system-backup-restore-20261201-173223",
+  "dryRun": false,
+  "finishedAt": "2026-12-01T17:36:17.263539Z",
+  "phases": [
+    {
+      "duration": 1000000000,
+      "finishedAt": "2026-12-01T17:34:01.970374Z",
+      "name": "create-workload-fixture",
+      "startedAt": "2026-12-01T17:33:55.108743Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000000,
+      "finishedAt": "2026-12-01T17:34:06.085439Z",
+      "name": "configure-minio-repository",
+      "startedAt": "2026-12-01T17:34:01.97067Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000000,
+      "finishedAt": "2026-12-01T17:34:09.458601Z",
+      "name": "capture-and-validate-backup",
+      "startedAt": "2026-12-01T17:34:06.085721Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000000,
+      "finishedAt": "2026-12-01T17:36:11.284683Z",
+      "name": "restore-into-fresh-pvcs",
+      "startedAt": "2026-12-01T17:34:09.459076Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000000,
+      "finishedAt": "2026-12-01T17:36:12.74386Z",
+      "name": "verify-restored-cluster",
+      "startedAt": "2026-12-01T17:36:11.284801Z",
+      "status": "passed"
+    }
+  ],
+  "runId": "k3d-system-backup-restore-20261201-173223",
+  "scenarioName": "k3d-system-backup-restore",
+  "startedAt": "2026-12-01T17:32:23.27906Z",
+  "status": "passed"
+}

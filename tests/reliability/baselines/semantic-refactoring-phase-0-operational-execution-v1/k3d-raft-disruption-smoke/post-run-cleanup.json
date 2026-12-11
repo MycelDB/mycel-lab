@@ -1,0 +1,19 @@
+{
+  "absenceCheck": {
+    "clusters": 0,
+    "completed": true,
+    "containers": 0,
+    "networks": 0,
+    "supported": true,
+    "volumes": 0
+  },
+  "completed": true,
+  "driverDeleteAttempts": 1,
+  "driverDeleteCompleted": true,
+  "retentionRequested": false,
+  "scenarioCleanupAttempted": true,
+  "scenarioCleanupAttempts": 0,
+  "scenarioCleanupCompleted": true,
+  "scenarioCleanupInFlight": false,
+  "schemaVersion": "reliability.mycel.io/post-run-cleanup/v1alpha1"
+}

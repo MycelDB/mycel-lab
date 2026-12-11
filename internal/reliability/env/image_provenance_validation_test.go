@@ -11,6 +11,10 @@ func TestImageProvenanceRejectsInvalidBuildCommandSentinel(t *testing.T) {
 	if !validImageProvenance(base, source) {
 		t.Fatal("valid provenance rejected")
 	}
+	base.BuildCommand = "docker-buildx-local-multiarch"
+	if !validImageProvenance(base, source) {
+		t.Fatal("valid local multiarch provenance rejected")
+	}
 	for _, command := range []string{"", "invalid", "arbitrary-build", "github-actions-buildx-multiarch-extra"} {
 		p := base
 		p.BuildCommand = command

@@ -1,0 +1,74 @@
+{
+  "artifactRoot": "artifacts/phase0-operational/recovery-rerun/compose-semantic-graph-recovery-20261201-160517",
+  "dryRun": false,
+  "finishedAt": "2026-12-01T16:06:03.887301Z",
+  "phases": [
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:05:32.454339Z",
+      "name": "seed-rule-backfill-and-capture-baseline",
+      "startedAt": "2026-12-01T16:05:31.241536Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:05:42.283219Z",
+      "name": "restart-and-prove-index-persistence",
+      "startedAt": "2026-12-01T16:05:32.454579Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:05:43.76958Z",
+      "name": "post-restart-catch-up",
+      "startedAt": "2026-12-01T16:05:42.283329Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:05:44.625843Z",
+      "name": "tombstone-delete-and-freshness-recovery",
+      "startedAt": "2026-12-01T16:05:43.769824Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:05:45.606872Z",
+      "name": "rebuild-from-graph-truth-with-delta",
+      "startedAt": "2026-12-01T16:05:44.626082Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:05:54.075881Z",
+      "name": "restart-after-rebuild-and-prove-persistence",
+      "startedAt": "2026-12-01T16:05:45.607148Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:06:00.37078Z",
+      "name": "local-baseline-loss-and-readiness-recovery",
+      "startedAt": "2026-12-01T16:05:54.076137Z",
+      "status": "passed"
+    }
+  ],
+  "providerBudget": {
+    "accountingScope": "harness-originated-reservations",
+    "closed": false,
+    "concurrentOperations": 0,
+    "concurrentProviderRequests": 0,
+    "deadline": "2026-12-01T16:15:17.033445Z",
+    "estimatedCostUSD": 0,
+    "inputTokens": 0,
+    "operations": 45,
+    "outputTokens": 0,
+    "providerRequests": 0,
+    "retries": 0,
+    "startedAt": "2026-12-01T16:05:17.033445Z"
+  },
+  "runId": "compose-semantic-graph-recovery-20261201-160517",
+  "scenarioName": "compose-semantic-graph-recovery",
+  "startedAt": "2026-12-01T16:05:17.033071Z",
+  "status": "passed"
+}

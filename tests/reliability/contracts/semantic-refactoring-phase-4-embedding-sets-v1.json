@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "phase": 4,
+  "tranche": "embedding-sets-authoritative-vector-storage",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-EMBEDDING-LIFECYCLE-001",
+    "SR-EMBEDDING-RECOVERY-001",
+    "SR-EMBEDDING-SNAPSHOT-001",
+    "SR-EMBEDDING-CLIENTS-001"
+  ],
+  "executionContract": {
+    "driver": "mycel-lab phase4",
+    "allowlistedCommandsOnly": true,
+    "requireCleanSupported": true,
+    "createsClusterEnvironment": false,
+    "usesHostedProviderCredentials": false,
+    "recordsSourceRevisions": true,
+    "recordsImageProvenance": true,
+    "imageProvenanceWhenNoEnvironment": "not_applicable_no_environment_created",
+    "recordsOutputDigests": true,
+    "recordsCompletedChecks": true,
+    "boundedOutputBytes": 262144,
+    "redactionFailsClosed": true,
+    "destructiveRunsRequireSeparateApproval": true,
+    "destructiveConfirmationFlag": "--confirm-destructive"
+  },
+  "sdkContracts": {
+    "languages": ["go", "rust"],
+    "exactLittleEndianFloat32": true,
+    "checkedFloat64Convenience": true,
+    "stableBatchIdentityAndDigest": true,
+    "resumableBoundedUpload": true,
+    "validatedExportStream": true,
+    "paginationPreservesOriginalRequest": true,
+    "repeatedPageTokenRejected": true,
+    "repeatedCursorRejected": true,
+    "opaqueEvidenceConstructedByClient": false,
+    "opaqueEvidenceParsedComparedOrOrdered": false,
+    "obsoletePublicationTyped": true,
+    "sourcePreconditionFailureTyped": true
+  },
+  "consoleContracts": {
+    "featureOriented": true,
+    "publishRequiresExplicitReview": true,
+    "abortRequiresExplicitReview": true,
+    "deleteRequiresExplicitReview": true,
+    "rawVectorBytesExposedToTypeScript": false,
+    "rawVectorBytesPersistedInBrowser": false,
+    "opaqueRevisionTokenExposed": false,
+    "publicationTokenExposed": false,
+    "sourceSnapshotTokenExposed": false,
+    "structuralFingerprintExposed": false,
+    "physicalVectorLocationExposed": false,
+    "javascriptVisibleIntegersAreDecimalStrings": true
+  },
+  "contractScenarios": [
+    {
+      "id": "SR-EMBEDDING-LIFECYCLE-001",
+      "name": "set-lifecycle-idempotency-and-source-fencing",
+      "nonDestructive": true,
+      "checks": [
+        "phase4-api-contract-alignment",
+        "set-lifecycle-atomic",
+        "batch-idempotency-replay",
+        "conflicting-replay-no-revision",
+        "source-stale-publication-rejected",
+        "obsolete-publication-preserves-prior-generation"
+      ]
+    },
+    {
+      "id": "SR-EMBEDDING-RECOVERY-001",
+      "name": "embedding-restart-replay-and-managed-resume",
+      "nonDestructive": true,
+      "checks": [
+        "restart-preserves-committed-watermark",
+        "corrupt-committed-vector-fails-closed",
+        "mapping-publication-recovers-after-crash",
+        "ready-set-resume-no-duplicate-provider",
+        "ambiguous-provider-outcome-never-publishes"
+      ]
+    },
+    {
+      "id": "SR-EMBEDDING-SNAPSHOT-001",
+      "name": "bounded-vector-snapshot-and-rejoin",
+      "nonDestructive": true,
+      "checks": [
+        "bounded-snapshot-chunks",
+        "verified-resume-boundary",
+        "uncommitted-tail-excluded",
+        "oversized-or-corrupt-chunk-rejected",
+        "empty-storage-rejoin-installs-snapshot-and-tail",
+        "backup-staging-preserves-vector-family"
+      ]
+    },
+    {
+      "id": "SR-EMBEDDING-CLIENTS-001",
+      "name": "sdk-console-client-operability-and-evidence-isolation",
+      "nonDestructive": true,
+      "checks": [
+        "go-sdk-float32-upload-pagination-evidence",
+        "rust-sdk-float32-upload-pagination-evidence",
+        "console-opaque-evidence-isolation",
+        "console-decimal-string-counters",
+        "console-publish-abort-delete-review",
+        "console-raw-vector-bytes-stay-in-tauri",
+        "phase4-redacted-bounded-clean-source-evidence"
+      ]
+    }
+  ],
+  "expectedErrors": {
+    "sourceStale": {
+      "code": "ABORTED",
+      "reason": "SOURCE_PRECONDITION_FAILED",
+      "retryDisposition": "NEW_IDENTITY"
+    },
+    "obsoletePublication": {
+      "code": "FAILED_PRECONDITION",
+      "reason": "OBSOLETE_PUBLICATION",
+      "retryDisposition": "NEW_IDENTITY"
+    },
+    "expiredSnapshot": {
+      "code": "FAILED_PRECONDITION",
+      "reason": "SNAPSHOT_EXPIRED",
+      "retryDisposition": "NEW_IDENTITY"
+    }
+  },
+  "recovery": {
+    "providerCallsDuringApply": false,
+    "graphScansDuringApply": false,
+    "physicalIndexWorkDuringApply": false,
+    "partialPreparedVectorsVisible": false,
+    "domainRevisionUsesRaftIndex": false,
+    "replayConsumesRevision": false,
+    "snapshotInstallBoundedMemory": true,
+    "snapshotResumeVerifiedBoundariesOnly": true,
+    "currentSecurityAppliedToHistoricalReads": true,
+    "legacyKembseg2InterpretedAsReplacement": false
+  },
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "credentialSecret",
+      "encryptedSecret",
+      "providerBody",
+      "prompt",
+      "rawVector",
+      "secretValue",
+      "sourceText",
+      "sourceValue",
+      "vectorFloat32Le",
+      "publicationToken",
+      "sourceSnapshotToken"
+    ],
+    "opaqueValuesMayBeStoredButNotParsed": [
+      "authorizationRevision",
+      "cursorToken",
+      "pageToken",
+      "revisionToken",
+      "workEpoch"
+    ]
+  }
+}

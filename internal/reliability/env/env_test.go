@@ -171,7 +171,14 @@ func TestK3DDriverCreatePreservesDefaultLocalImportForDigestPinnedImage(t *testi
 		t.Fatalf("Create() error=%v", err)
 	}
 	joined := strings.Join(runner.commands, "\n")
-	for _, want := range []string{"docker image inspect " + image, "k3d image import " + image} {
+	alias := "mycel-lab-local-import:" + strings.Repeat("c", 12)
+	for _, want := range []string{
+		"docker image inspect " + image,
+		"docker image tag " + image + " " + alias,
+		"k3d image import " + alias,
+		"ctr -n k8s.io images tag docker.io/library/" + alias + " " + image,
+		"docker image rm " + alias,
+	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("default local import commands missing %q:\n%s", want, joined)
 		}
@@ -612,7 +619,10 @@ func TestK3DDriverUpdateStatefulSetImageDoesNotBypassMalformedDigestReference(t 
 	}
 }
 
-type fakeRunner struct{ commands []string }
+type fakeRunner struct {
+	commands    []string
+	clusterName string
+}
 
 type repositoryRestoreRetryRunner struct {
 	commands     []string
@@ -755,6 +765,12 @@ func (r *composeCaptureRunner) Run(_ context.Context, name string, args ...strin
 func (r *fakeRunner) Run(_ context.Context, name string, args ...string) (executil.Result, error) {
 	cmd := executil.ShellCommand(name, args...)
 	r.commands = append(r.commands, cmd)
+	if name == "k3d" && len(args) >= 3 && args[0] == "cluster" && args[1] == "create" {
+		r.clusterName = args[2]
+	}
+	if name == "k3d" && len(args) >= 4 && args[0] == "node" && args[1] == "list" && args[2] == "-o" && args[3] == "json" {
+		return executil.Result{Command: cmd, Stdout: fmt.Sprintf(`[{"name":"k3d-%s-server-0","role":"server","runtimeLabels":{"k3d.cluster":%q}}]`, r.clusterName, r.clusterName)}, nil
+	}
 	return executil.Result{Command: cmd, Stdout: "ok\n"}, nil
 }
 

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "phase": 3,
+  "tranche": "global-embedding-type-catalog",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "authority": {
+    "scope": "dbms",
+    "consensusGroup": "system",
+    "stateMachine": "embedding.catalog",
+    "linearizableReads": true,
+    "externalCallsDuringApply": false
+  },
+  "structuralContract": {
+    "componentFormat": "float32",
+    "dimensions": 1536,
+    "spaceId": "openai/text-embedding-3-small/v1",
+    "metric": "cosine",
+    "normalization": "none",
+    "numericalBehavior": "myceldb-exact-f32-v1",
+    "equalDimensionsEstablishCompatibility": false,
+    "fingerprintImmutable": true
+  },
+  "lifecycle": ["ACTIVE", "DEPRECATED", "RETIRED", "DELETED"],
+  "claims": {
+    "states": ["RESERVED", "BOUND", "RELEASED", "UNRESOLVED"],
+    "reservationOrdersAgainstDeprecation": true,
+    "preDeprecationReservationMayBind": true,
+    "postDeprecationReservationRejected": true,
+    "unresolvedBlocksRetirement": true,
+    "unacknowledgedBlocksRetirement": true,
+    "nonReleasedBlocksDeletion": true,
+    "ambiguousReleaseLeaksConservatively": true
+  },
+  "builtins": [
+    "openai-text-embedding-3-small",
+    "openai-text-embedding-3-large",
+    "ollama-nomic-embed-text"
+  ],
+  "persistence": {
+    "atomic": true,
+    "encrypted": true,
+    "snapshotAndReplay": true,
+    "corruptionFailsClosed": true,
+    "deletedTombstonesPermanent": true
+  },
+  "forbiddenPhase3Resources": [
+    "physicalEmbeddingSet",
+    "authoritativeReplacementVector",
+    "physicalRetrievalIndex",
+    "EmbeddingService",
+    "DerivedDataService"
+  ]
+}

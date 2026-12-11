@@ -590,10 +590,68 @@ func (d K3DDriver) importLocalImageIfPresent(ctx context.Context, environment En
 	if _, err := runner.Run(ctx, "docker", "image", "inspect", image); err != nil {
 		return nil
 	}
-	if _, err := runner.Run(ctx, "k3d", "image", "import", image, "-c", environment.Name); err != nil {
+	importImage := image
+	var importAlias string
+	if digest := digestPinnedImageDigest(image); digest != "" {
+		importAlias = "mycel-lab-local-import:" + strings.TrimPrefix(digest, "sha256:")[:12]
+		if _, err := runner.Run(ctx, "docker", "image", "tag", image, importAlias); err != nil {
+			return fmt.Errorf("tag digest-pinned local image %s for k3d import: %w", image, err)
+		}
+		defer func() { _, _ = runner.Run(context.Background(), "docker", "image", "rm", importAlias) }()
+		importImage = importAlias
+	}
+	if _, err := runner.Run(ctx, "k3d", "image", "import", importImage, "-c", environment.Name); err != nil {
 		return fmt.Errorf("import local image %s into k3d cluster %s: %w", image, environment.Name, err)
 	}
+	if importAlias == "" {
+		return nil
+	}
+	return d.aliasDigestPinnedImageOnK3DNodes(ctx, runner, environment, importAlias, image)
+}
+
+func (d K3DDriver) aliasDigestPinnedImageOnK3DNodes(ctx context.Context, runner executil.Runner, environment Environment, importAlias, digestReference string) error {
+	result, err := runner.Run(ctx, "k3d", "node", "list", "-o", "json")
+	if err != nil {
+		return fmt.Errorf("list k3d nodes for digest-pinned image alias: %w", err)
+	}
+	if strings.TrimSpace(result.Stdout) == "" {
+		return nil
+	}
+	var nodes []struct {
+		Name          string            `json:"name"`
+		Role          string            `json:"role"`
+		RuntimeLabels map[string]string `json:"runtimeLabels"`
+	}
+	if err := json.Unmarshal([]byte(result.Stdout), &nodes); err != nil {
+		return fmt.Errorf("decode k3d node list for digest-pinned image alias: %w", err)
+	}
+	sourceReference := "docker.io/library/" + importAlias
+	aliased := 0
+	for _, node := range nodes {
+		if node.RuntimeLabels["k3d.cluster"] != environment.Name || (node.Role != "server" && node.Role != "agent") {
+			continue
+		}
+		if _, err := runner.Run(ctx, "docker", "exec", node.Name, "ctr", "-n", "k8s.io", "images", "tag", sourceReference, digestReference); err != nil {
+			return fmt.Errorf("alias digest-pinned image %s on k3d node %s: %w", digestReference, node.Name, err)
+		}
+		aliased++
+	}
+	if aliased == 0 {
+		return fmt.Errorf("alias digest-pinned image %s: no k3d server or agent nodes found for cluster %s", digestReference, environment.Name)
+	}
 	return nil
+}
+
+func digestPinnedImageDigest(image string) string {
+	named, err := reference.ParseNormalizedNamed(strings.TrimSpace(image))
+	if err != nil {
+		return ""
+	}
+	canonical, ok := named.(reference.Canonical)
+	if !ok {
+		return ""
+	}
+	return canonicalImageDigest(canonical.Digest().String())
 }
 
 func (d K3DDriver) Delete(ctx context.Context, environment Environment) error {
