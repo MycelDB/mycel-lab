@@ -251,6 +251,33 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-VAMANA-DENSE-001", Name: "full-dimensional-vamana-construction-upper-bound",
+			Steps: []Step{
+				{
+					ID: "lab-vamana-dense-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-vamana-dense-contract-aligned"},
+				},
+				{
+					ID: "daemon-vamana-dense-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/vamana", "-run", "^(TestConfigurationAndAdmissionAreBounded|TestGraphIsDeterministicReachableAndPinned|TestSearchIsBoundedAuthorizedEligibleAndCancelable|TestMatrixConfigurationIsBounded|TestQualifiedMatrixEffortsRequireEveryGate)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-vamana-dense-deterministic", "ann-vamana-dense-search-workspace-bounded", "ann-vamana-dense-admission-bounded"},
+				},
+				{
+					ID: "controlled-vamana-r64-l400", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/vamana", "-run", "^TestControlledVamanaMatrixEvidence$", "-count=1", "-v", "-timeout=6h"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_VAMANA_MATRIX": "1", "MYCEL_ANN_VAMANA_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_VAMANA_R": "64", "MYCEL_ANN_VAMANA_L_BUILD": "400", "MYCEL_ANN_VAMANA_ALPHA": "1.2", "MYCEL_ANN_VAMANA_PASSES": "2",
+						"MYCEL_ANN_VAMANA_EFFORTS": "400,800,1600", "MYCEL_ANN_VAMANA_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-vamana-construction-l400-upper-bound-recorded", "ann-vamana-dense-recall-recorded", "ann-vamana-dense-latency-recorded", "ann-vamana-dense-zero-truncation-recorded", "ann-vamana-dense-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
 			Steps: []Step{
 				{

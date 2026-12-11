@@ -88,6 +88,9 @@ make phase6h8a-global-dense
 # After accepting Technical Design Baseline 2.1, run the qualification-only
 # full-dimensional Vamana R=64, construction-L=200 stress upper bound.
 make phase6h8b-vamana
+# Only after the construction-L=200 Vamana control fails, run the final
+# construction-L=400 quality upper bound.
+make phase6h8b-vamana-dense
 # On a reviewed quiet host only: build the million-vector stress aggregate once
 # and compare bounded progressive 8/12-segment deepening with 2,048/10,000 exact
 # filter thresholds. This cold diagnostic must qualify before another full run.
