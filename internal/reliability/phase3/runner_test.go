@@ -31,10 +31,7 @@ func (f fakeInspector) Inspect(_ context.Context, repository, _ string) (SourceI
 }
 
 func TestDefinitionsMatchPhase3ContractFixture(t *testing.T) {
-	workspaceRoot, err := ResolveWorkspaceRoot(filepath.Join("..", "..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	workspaceRoot := fixtureWorkspace(t)
 	for _, definition := range Definitions() {
 		if err := validateDefinition(definition); err != nil {
 			t.Fatalf("validate %s: %v", definition.ID, err)
@@ -137,11 +134,8 @@ func fixtureWorkspace(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	sourceWorkspace, err := ResolveWorkspaceRoot(filepath.Join("..", "..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(sourceWorkspace, ContractFixturePath))
+	sourceContract := filepath.Join("..", "..", "..", "tests", "reliability", "contracts", filepath.Base(ContractFixturePath))
+	raw, err := os.ReadFile(sourceContract)
 	if err != nil {
 		t.Fatal(err)
 	}
