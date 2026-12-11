@@ -333,6 +333,29 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-IVF-PQ-FORMAT-001", Name: "checksummed-ivf-pq-format-and-recovery",
+			Steps: []Step{
+				{
+					ID: "lab-ivf-pq-format-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-format-contract-aligned"},
+				},
+				{
+					ID: "daemon-ivf-pq-format", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/ivf", "-run", "^TestPQFormat", "-count=1", "-v"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-format-deterministic", "ann-ivf-pq-format-checksummed", "ann-ivf-pq-format-bound", "ann-ivf-pq-format-corruption-fenced", "ann-ivf-pq-format-cancellation-safe"},
+				},
+				{
+					ID: "daemon-ivf-pq-format-race", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "-race", "./internal/index/ivf", "-run", "^TestPQFormat", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-format-race-clean"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
 			Steps: []Step{
 				{

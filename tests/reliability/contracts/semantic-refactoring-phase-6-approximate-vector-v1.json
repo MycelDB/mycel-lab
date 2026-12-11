@@ -16,6 +16,7 @@
     "SR-ANN-VAMANA-DENSE-001",
     "SR-ANN-IVF-001",
     "SR-ANN-IVF-PQ-001",
+    "SR-ANN-IVF-PQ-FORMAT-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -382,6 +383,20 @@
         "ann-ivf-pq-zero-truncation-recorded",
         "ann-ivf-pq-million-projection-recorded",
         "ann-ivf-pq-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-IVF-PQ-FORMAT-001",
+      "name": "checksummed-ivf-pq-format-and-recovery",
+      "nonDestructive": true,
+      "checks": [
+        "ann-ivf-pq-format-contract-aligned",
+        "ann-ivf-pq-format-deterministic",
+        "ann-ivf-pq-format-checksummed",
+        "ann-ivf-pq-format-bound",
+        "ann-ivf-pq-format-corruption-fenced",
+        "ann-ivf-pq-format-cancellation-safe",
+        "ann-ivf-pq-format-race-clean"
       ]
     },
     {
