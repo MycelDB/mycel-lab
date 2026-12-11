@@ -104,13 +104,19 @@ func TestGateCancellationAndDeadlineAreBounded(t *testing.T) {
 				timeout = 2000
 			}
 			h := mustOpenAIHandler(t, provider.ProtocolEmulatorScript{Version: "v1", MaxRequests: 1, RequestSequence: []provider.ProtocolEmulatorOutcome{{Kind: "success", Gate: "response", GateTimeoutMS: timeout}}})
-			server := httptest.NewServer(h)
+			handlerDone := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost && r.URL.Path == "/v1/embeddings" {
+					defer close(handlerDone)
+				}
+				h.ServeHTTP(w, r)
+			}))
 			defer server.Close()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			done := make(chan struct{})
+			clientDone := make(chan struct{})
 			go func() {
-				defer close(done)
+				defer close(clientDone)
 				request, _ := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+"/v1/embeddings", strings.NewReader(`{"model":"embedding-v1","input":"axis-0"}`))
 				response, err := http.DefaultClient.Do(request)
 				if err == nil {
@@ -124,7 +130,20 @@ func TestGateCancellationAndDeadlineAreBounded(t *testing.T) {
 			} else {
 				waitGate(t, server.URL, "response", "timed_out")
 			}
-			<-done
+			// Terminal gate state and client cancellation can both be visible
+			// before the server records the interrupted request.
+			completion := time.NewTimer(2 * time.Second)
+			defer completion.Stop()
+			select {
+			case <-handlerDone:
+			case <-completion.C:
+				t.Fatal("embedding handler did not finish")
+			}
+			select {
+			case <-clientDone:
+			case <-completion.C:
+				t.Fatal("embedding client did not return")
+			}
 			observations := h.observationSnapshot()
 			if len(observations) != 1 {
 				t.Fatal("lost interrupted request")

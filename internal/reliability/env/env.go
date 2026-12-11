@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,6 +92,8 @@ type Environment struct {
 	// Set by the cluster release gate from its verified bundle, never from
 	// driver metadata or an independent scenario option.
 	BoundDaemonImage *releasebundle.ImageIdentity `json:"-"`
+	processOwner     *ProcessDriver
+	k3dCrashOwner    *k3dCrashOwner
 }
 
 type Node struct {
@@ -239,6 +242,14 @@ type EnvironmentDeletionVerifier interface {
 	VerifyDeleted(context.Context, Environment) (DeletionVerification, error)
 }
 
+// EnvironmentDiskRetainer always finalizes live resources, even when keeping
+// owned data on disk. Dispose records one terminal shutdown, not a retryable
+// deletion. RetainedDataDir is a private operator hint, not run evidence.
+type EnvironmentDiskRetainer interface {
+	Dispose(context.Context, Environment, bool) error
+	RetainedDataDir() string
+}
+
 type EnvironmentDriver interface {
 	Name() string
 	Capabilities() CapabilitySet
@@ -278,6 +289,11 @@ func RequireDestructiveConfirmation(opts Options) error {
 
 func SelectDriver(environment spec.EnvironmentSpec, opts DriverSelectionOptions) (EnvironmentDriver, spec.EnvironmentSpec, error) {
 	effective := environment
+	if environment.Driver == spec.ProcessEnvironmentDriver {
+		if err := validateProcessEnvironment(environment, opts.DryRun, runtime.GOOS); err != nil {
+			return nil, effective, err
+		}
+	}
 	if opts.DryRun {
 		effective.Driver = "dry-run"
 	}
@@ -292,6 +308,10 @@ func SelectDriver(environment spec.EnvironmentSpec, opts DriverSelectionOptions)
 		driver = K3DDriver{Confirmed: opts.ConfirmDestructive, Runner: opts.Runner, WaitTimeout: opts.WaitTimeout}
 	case "compose":
 		driver = ComposeDriver{Confirmed: opts.ConfirmDestructive, Runner: opts.Runner, WaitTimeout: opts.WaitTimeout}
+	case spec.ProcessEnvironmentDriver:
+		parsed, _ := parseProcessOptions(environment.Options) // already validated above
+		driver = &ProcessDriver{confirmed: opts.ConfirmDestructive, binary: parsed.binary}
+		effective.Options = nil // retain binary path only on the owner, not in reports
 	default:
 		return nil, effective, fmt.Errorf("unsupported environment driver %q", effective.Driver)
 	}
@@ -446,7 +466,14 @@ func (d K3DDriver) Create(ctx context.Context, scenario spec.ResolvedScenario, e
 		return Environment{}, RequireDestructiveConfirmation(Options{})
 	}
 	runner := d.runner()
-	clusterName := k3dClusterName(scenario.Metadata.Name, stringOption(environmentSpec.Options, "clusterNamePrefix", "mlab"))
+	crashName, err := k3dCrashClusterName(scenario)
+	if err != nil {
+		return Environment{}, err
+	}
+	clusterName := crashName
+	if clusterName == "" {
+		clusterName = k3dClusterName(scenario.Metadata.Name, stringOption(environmentSpec.Options, "clusterNamePrefix", "mlab"))
+	}
 	namespace := environmentSpec.Namespace
 	if namespace == "" {
 		namespace = "mycel-lab"
@@ -504,6 +531,9 @@ func (d K3DDriver) Create(ctx context.Context, scenario spec.ResolvedScenario, e
 	}
 	if _, err := runner.Run(ctx, "kubectl", "--context", environment.Context, "apply", "-f", manifestPath); err != nil {
 		return environment, err
+	}
+	if crashName != "" {
+		environment.k3dCrashOwner = &k3dCrashOwner{name: environment.Name, context: environment.Context, namespace: environment.Namespace, nodes: scenario.Cluster.Nodes}
 	}
 	return environment, nil
 }

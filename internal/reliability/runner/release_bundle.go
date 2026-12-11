@@ -2,12 +2,17 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
+	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 )
 
 func rejectIndependentReleaseOverrides(opts Options) error {
+	if opts.EnvironmentDriver != nil && opts.EnvironmentDriver.Name() == spec.ProcessEnvironmentDriver {
+		return errors.New("process is not supported for release bundles")
+	}
 	var overrides []string
 	if opts.EnvironmentOverride != nil {
 		overrides = append(overrides, "--environment-*")

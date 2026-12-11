@@ -2,6 +2,7 @@ package provision
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 	mycel "github.com/myceldb/mycel-go-sdk"
 	adminv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/admin/v1"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -82,8 +84,19 @@ type ActorAssignment struct {
 	SpaceID       string    `json:"spaceId,omitempty"`
 	DomainID      string    `json:"domainId,omitempty"`
 	DaemonAddr    string    `json:"daemonAddr,omitempty"`
+	TLSCAFile     string    `json:"-"`
 	TargetGroup   string    `json:"targetGroup,omitempty"`
 	TargetActorID string    `json:"targetActorId,omitempty"`
+}
+
+// ApplyTLS pins the native assignment's transport and disables ambient proxies.
+// Existing deployment assignments continue using their SDK defaults.
+func (a ActorAssignment) ApplyTLS(cfg *mycel.Config) []grpc.DialOption {
+	if a.TLSCAFile == "" {
+		return nil
+	}
+	cfg.TLS, cfg.TLSCAFile = true, a.TLSCAFile
+	return []grpc.DialOption{grpc.WithNoProxy()}
 }
 
 type CleanupStatus struct {
@@ -208,11 +221,18 @@ type providerCapability struct {
 	Mode            string
 }
 
+// VerifiedEndpoint couples a borrowed admin session with its exact actor trust root.
+type VerifiedEndpoint struct {
+	Admin     *mycel.AdminClient
+	TLSCAFile string
+}
+
 type Options struct {
 	RunID                  string
 	DaemonAddrs            []string
 	AdminUsername          string
 	AdminPassword          string
+	VerifiedEndpoints      map[string]VerifiedEndpoint // non-nil requires exact lookup; never fall back to dialing
 	DryRun                 bool
 	ProviderLookupEnv      func(string) (string, bool)
 	ProviderSecretObserver func(string)
@@ -269,6 +289,30 @@ func PlanScenario(scenario spec.ResolvedScenario, opts Options) (ScenarioResourc
 				resources.Principals = append(resources.Principals, Principal{ActorID: actorID, GroupName: group.Name, Username: username, Password: password, Role: "reader"})
 				resources.Assignments = append(resources.Assignments, ActorAssignment{ActorID: actorID, GroupName: group.Name, Index: i, BehaviorType: behaviorType, Username: username, Password: password, SpaceID: target.SpaceID, DomainID: target.DomainID, DaemonAddr: addr, TargetGroup: target.GroupName, TargetActorID: target.ActorID})
 			}
+		}
+	}
+	if opts.VerifiedEndpoints != nil {
+		for _, addr := range opts.DaemonAddrs {
+			if _, err := verifiedEndpoint(addr, opts); err != nil {
+				return ScenarioResources{}, err
+			}
+		}
+		passwords := make(map[string]string, len(resources.Principals))
+		for i := range resources.Principals {
+			p := &resources.Principals[i]
+			p.Password = rand.Text()
+			passwords[p.ActorID] = p.Password
+			if opts.ProviderSecretObserver != nil {
+				opts.ProviderSecretObserver(p.Password)
+			}
+		}
+		for i := range resources.Assignments {
+			a := &resources.Assignments[i]
+			endpoint, err := verifiedEndpoint(a.DaemonAddr, opts)
+			if err != nil {
+				return ScenarioResources{}, err
+			}
+			a.Password, a.TLSCAFile = passwords[a.ActorID], endpoint.TLSCAFile
 		}
 	}
 	if scenario.Semantic != nil {
@@ -424,11 +468,11 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 	if addr == "" {
 		return fmt.Errorf("daemon address is required for provisioning")
 	}
-	admin, err := dialAdminWithRetry(ctx, addr, opts)
+	admin, closeAdmin, err := openScenarioAdmin(ctx, addr, opts)
 	if err != nil {
 		return fmt.Errorf("dial admin %s: %w", addr, err)
 	}
-	defer admin.Close()
+	defer closeAdmin()
 	principalByActor := map[string]Principal{}
 	for i := range resources.Principals {
 		p := &resources.Principals[i]
@@ -541,18 +585,16 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 		if a.PrincipalID == "" {
 			continue
 		}
-		sessionAdmin := admin
-		if a.DaemonAddr != "" && a.DaemonAddr != addr {
+		sessionAdmin, closeSessionAdmin := admin, func() {}
+		if opts.VerifiedEndpoints != nil || (a.DaemonAddr != "" && a.DaemonAddr != addr) {
 			var err error
-			sessionAdmin, err = dialAdminWithRetry(ctx, a.DaemonAddr, opts)
+			sessionAdmin, closeSessionAdmin, err = openScenarioAdmin(ctx, a.DaemonAddr, opts)
 			if err != nil {
-				return fmt.Errorf("dial actor daemon %s for %s session: %w", a.DaemonAddr, a.ActorID, err)
+				return fmt.Errorf("open actor session endpoint for %s: %w", a.ActorID, err)
 			}
 		}
 		session, err := sessionAdmin.CreateUserSession(ctx, a.PrincipalID)
-		if sessionAdmin != admin {
-			_ = sessionAdmin.Close()
-		}
+		closeSessionAdmin()
 		if err != nil {
 			return fmt.Errorf("create user session for %s: %w", a.Username, err)
 		}
@@ -591,13 +633,13 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 		resources.Cleanup.ErrorCategories = []string{"daemon_address_missing"}
 		return fmt.Errorf("daemon address is required for cleanup")
 	}
-	admin, err := dialAdminWithRetry(ctx, addr, opts)
+	admin, closeAdmin, err := openScenarioAdmin(ctx, addr, opts)
 	if err != nil {
 		resources.Cleanup.Errors = append(resources.Cleanup.Errors, err.Error())
 		resources.Cleanup.ErrorCategories = []string{"daemon_connect_failed"}
 		return err
 	}
-	defer admin.Close()
+	defer closeAdmin()
 	procedureRound := nextProcedureInferenceCleanupRound(resources.ProcedureInference)
 	procedurePass := 0
 	errs := cleanupAcrossSpaceBarrier(
@@ -657,6 +699,29 @@ func cleanupAcrossSpaceBarrier(cleanupSemantic, deleteSpaces func() []string) []
 	_ = cleanupSemantic()
 	failures := deleteSpaces()
 	return append(failures, cleanupSemantic()...)
+}
+
+func verifiedEndpoint(addr string, opts Options) (VerifiedEndpoint, error) {
+	ep := opts.VerifiedEndpoints[addr]
+	if addr == "" || ep.Admin == nil || ep.Admin.Conn == nil || ep.Admin.Conn.Target() != addr || ep.TLSCAFile == "" {
+		return VerifiedEndpoint{}, fmt.Errorf("native provisioning requires an exact verified admin endpoint and trust root")
+	}
+	return ep, nil
+}
+
+func openScenarioAdmin(ctx context.Context, addr string, opts Options) (*mycel.AdminClient, func(), error) {
+	if opts.VerifiedEndpoints != nil {
+		ep, err := verifiedEndpoint(addr, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return ep.Admin, func() {}, nil
+	}
+	admin, err := dialAdminWithRetry(ctx, addr, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return admin, func() { _ = admin.Close() }, nil
 }
 
 func dialAdminWithRetry(ctx context.Context, addr string, opts Options) (*mycel.AdminClient, error) {

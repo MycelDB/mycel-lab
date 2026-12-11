@@ -248,6 +248,19 @@ func TestRunOptionsParseEnvironmentOverride(t *testing.T) {
 	}
 }
 
+func TestProcessCLIRejectsReleaseOptionsBeforeBundleLoad(t *testing.T) {
+	for _, tc := range []struct{ flag, value, want string }{
+		{"--release-bundle", "missing-bundle.yaml", "process is not supported for release bundles"},
+		{"--image", "myceldb/mycel:latest", "process does not support --image"},
+	} {
+		var stdout, stderr bytes.Buffer
+		_, ok := runOptionsFromArgs([]string{"--dry-run", "--environment-driver", "process", tc.flag, tc.value}, &stdout, &stderr)
+		if ok || !strings.Contains(stderr.String(), tc.want) {
+			t.Fatalf("%s: ok=%t stderr=%q", tc.flag, ok, stderr.String())
+		}
+	}
+}
+
 func TestRunOptionsParseProviderOverride(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	opts, ok := runOptionsFromArgs([]string{"--provider-profile", "candidate-profile.yaml"}, &stdout, &stderr)

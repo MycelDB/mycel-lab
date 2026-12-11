@@ -113,6 +113,10 @@ func evidenceSafeEventTarget(event spec.EventSpec) map[string]any {
 }
 
 func validateEvent(event spec.EventSpec) error {
+	if spec.IsProcessLifecycleEvent(event.Type) {
+		// Native plans validate topology and selectors before the dry-run event loop.
+		return nil
+	}
 	if event.Type == spec.SemanticScalingEvent {
 		_, err := spec.ParseSemanticScalingTarget(event.Target)
 		return err
@@ -124,11 +128,16 @@ func validateEvent(event spec.EventSpec) error {
 		return spec.ValidateProcedureInferenceEventTarget(event.Type, event.Target)
 	}
 	switch event.Type {
+	case spec.K3DCrashSoakEvent, spec.ProcessCrashSoakEvent:
+		return nil // the runner validates phase timing and owns live dispatch
 	case "pod-stop", "pod-restart", "pod-delete":
 		if PodName(event.Target) == "" {
 			return fmt.Errorf("%s requires target.pod", event.Type)
 		}
 	case "node-stop", "node-restart":
+		if event.Type == "node-restart" && ProcessFollowerGroup(event.Target) != "" {
+			return nil // the native planner and driver validate the exact group and role
+		}
 		if PodName(event.Target) == "" && nodeTargetName(event.Target) == "" && nodeTargetOrdinal(event.Target) < 0 && len(nodeTargetOrdinalSequence(event.Target)) == 0 {
 			return fmt.Errorf("%s requires target.node, target.service, target.pod, target.ordinal, or target.ordinalSequence", event.Type)
 		}

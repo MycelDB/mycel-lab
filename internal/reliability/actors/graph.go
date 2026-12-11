@@ -40,24 +40,46 @@ type ActorEvent struct {
 
 const maxEvidenceTransactionOperations = 16
 
-// EvidenceSafeActorEvent keeps actor artifacts bounded and excludes operation properties.
-// The full transaction remains available to the in-memory oracle for correctness checks.
+// EvidenceSafeActorEvent projects graph workload evidence to diagnostics only.
+// Original request identities and operations remain available to the in-memory
+// oracle but must not reach either artifact or database event storage.
 func EvidenceSafeActorEvent(event ActorEvent) ActorEvent {
 	safe := event
 	safe.Transaction = EvidenceSafeTransaction(event.Transaction)
-	if len(event.Transaction.Operations) == 0 {
-		return safe
+	var keys []string
+	switch event.Type {
+	case "graph-transaction-commit-retry":
+		keys = []string{"failedAttempt", "retryDelay", "errorCategory"}
+	case "graph-transaction-commit-unresolved":
+		keys = []string{"errorCategory"}
+	case "graph-transaction-acknowledged", "graph-transaction-failed":
+		keys = []string{"class", "transactionLatencyMs"}
+	case "graph-read-check":
+		keys = []string{"ok", "simulated", "targetActorId", "readLatencyMs", "reauthenticated", "reauthenticationRetryFailed", "class"}
+	case "actor-reauthentication-attempted", "actor-reauthentication-failed", "actor-reauthenticated":
+		keys = []string{"targetActorId", "class"}
 	}
-	payload := make(map[string]any, len(event.Payload)+3)
-	for key, value := range event.Payload {
-		payload[key] = value
+	if keys != nil {
+		safe.Payload = make(map[string]any, len(keys)+3)
+		for _, key := range keys {
+			if value, present := event.Payload[key]; present {
+				safe.Payload[key] = value
+			}
+		}
 	}
-	payload["operationCount"] = len(event.Transaction.Operations)
-	payload["operationPropertiesRedacted"] = true
-	if len(event.Transaction.Operations) > maxEvidenceTransactionOperations {
-		payload["operationsTruncated"] = true
+	if n := len(event.Transaction.Operations); n > 0 {
+		if keys == nil {
+			safe.Payload = make(map[string]any, len(event.Payload)+3)
+			for key, value := range event.Payload {
+				safe.Payload[key] = value
+			}
+		}
+		safe.Payload["operationCount"] = n
+		safe.Payload["operationPropertiesRedacted"] = true
+		if n > maxEvidenceTransactionOperations {
+			safe.Payload["operationsTruncated"] = true
+		}
 	}
-	safe.Payload = payload
 	return safe
 }
 
@@ -83,8 +105,7 @@ func EvidenceSafeTransaction(tx oracle.Transaction) oracle.Transaction {
 }
 
 func evidenceSafeOperation(operation oracle.Operation) oracle.Operation {
-	operation.Properties = nil
-	return operation
+	return oracle.Operation{Type: operation.Type}
 }
 
 func EvidenceSafeTransactionSummary(tx oracle.Transaction) map[string]any {
@@ -522,12 +543,12 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 		switch op.Type {
 		case oracle.OperationCreateNode:
 			nodeID := op.NodeID
-			payload, _ := structpb.NewStruct(map[string]any{"text": graphNodePayloadText(a.ID, tx.Sequence, a.Profile.Transaction.DataModel.NodePayloadBytes)})
+			payload, _ := structpb.NewStruct(map[string]any{"text": GraphNodePayloadText(a.ID, tx.Sequence, a.Profile.Transaction.DataModel.NodePayloadBytes)})
 			if _, err := client.CreateNode(ctx, graphTx, &clientv1.NodeCreate{NodeId: &nodeID, Labels: []string{op.Label}, Properties: props, Payload: payload}); err != nil {
 				return err
 			}
 		case oracle.OperationUpdateNode:
-			if _, err := client.UpdateNodeContent(ctx, graphTx, op.NodeID, fmt.Sprintf("updated by %s seq %d", a.ID, tx.Sequence)); err != nil {
+			if _, err := client.UpdateNodeContent(ctx, graphTx, op.NodeID, GraphNodeUpdateText(a.ID, tx.Sequence)); err != nil {
 				return err
 			}
 		case oracle.OperationCreateEdge:
@@ -579,10 +600,13 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 				observer.RecordAmbiguousGraphCommit(AmbiguousGraphCommit{
 					actorID: a.ID, spaceID: idempotentTx.CommitOptions.SpaceID, domainID: idempotentTx.CommitOptions.DomainID,
 					transactionID: graphTx, operationID: idempotentTx.Transaction.GetOperationId(),
-					commitMS: time.Since(commitStarted).Milliseconds(), budgetAtCommitMS: budgetMS,
+					principalID: assignment.PrincipalID, ingressAddr: assignment.DaemonAddr,
+					idempotencyKey: idempotentTx.CommitOptions.IdempotencyKey, operationCount: len(tx.Operations),
+					sequence: tx.Sequence, commitMS: time.Since(commitStarted).Milliseconds(), budgetAtCommitMS: budgetMS,
 				})
 			}
 			unresolved := tx
+			unresolved.Acknowledged = false
 			unresolved.ErrorClass = graphCommitRetryCategory(err)
 			_ = a.Recorder.RecordActorEvent(ctx, ActorEvent{
 				Type:        "graph-transaction-commit-unresolved",
@@ -604,7 +628,13 @@ func (a *GraphActor) executeGraphTransaction(ctx context.Context, client graphTr
 	return nil
 }
 
-func graphNodePayloadText(actorID string, sequence int64, targetBytes int) string {
+// GraphNodeUpdateText is the graph writer's deterministic replacement payload.
+func GraphNodeUpdateText(actorID string, sequence int64) string {
+	return fmt.Sprintf("updated by %s seq %d", actorID, sequence)
+}
+
+// GraphNodePayloadText is the graph writer's deterministic creation payload.
+func GraphNodePayloadText(actorID string, sequence int64, targetBytes int) string {
 	text := fmt.Sprintf("%s %d", actorID, sequence)
 	if targetBytes > len(text) {
 		text += strings.Repeat("x", targetBytes-len(text))
@@ -665,7 +695,9 @@ func (a *GraphActor) dialClient(ctx context.Context, forceLogin bool) (*mycel.Cl
 	if forceLogin {
 		recordReauthenticationEvent(ctx, a.Recorder, "actor-reauthentication-attempted", a.ID, a.GroupName, map[string]any{"daemonAddr": assignment.DaemonAddr})
 	}
-	client, err := mycel.Dial(ctx, clientConfigForAssignment(assignment, forceLogin))
+	cfg := clientConfigForAssignment(assignment, forceLogin)
+	dialOpts := assignment.ApplyTLS(&cfg)
+	client, err := mycel.Dial(ctx, cfg, dialOpts...)
 	if err != nil {
 		if forceLogin {
 			recordReauthenticationEvent(ctx, a.Recorder, "actor-reauthentication-failed", a.ID, a.GroupName, map[string]any{"daemonAddr": assignment.DaemonAddr, "error": err.Error(), "class": ClassifyError(err)})

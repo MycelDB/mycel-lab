@@ -273,6 +273,9 @@ type RateSpec struct {
 	QueriesPerSecond float64 `yaml:"queriesPerSecond,omitempty" json:"queriesPerSecond,omitempty"`
 }
 
+const K3DCrashSoakEvent = "k3d-daemon-crash-soak"
+const ProcessCrashSoakEvent = "process-daemon-crash-soak"
+
 type PhaseSpec struct {
 	Name                string                   `yaml:"name" json:"name"`
 	Duration            Duration                 `yaml:"duration" json:"duration"`
@@ -509,7 +512,7 @@ func (s Scenario) Validate() error {
 	if err := validateEnvironmentSpec(s.Environment); err != nil {
 		return err
 	}
-	if len(s.ActorGroups) == 0 {
+	if len(s.ActorGroups) == 0 && s.Environment.Driver != ProcessEnvironmentDriver {
 		return errors.New("actorGroups must not be empty")
 	}
 	seenActors := map[string]bool{}
@@ -616,7 +619,7 @@ func (s Scenario) Validate() error {
 
 func validateEnvironmentSpec(environment EnvironmentSpec) error {
 	switch environment.Driver {
-	case "", "dry-run", "k3d", "compose":
+	case "", "dry-run", "k3d", "compose", ProcessEnvironmentDriver:
 	default:
 		return fmt.Errorf("environment.driver %q is not supported", environment.Driver)
 	}
@@ -629,8 +632,11 @@ func validateEnvironmentSpec(environment EnvironmentSpec) error {
 }
 
 func isSupportedEventType(eventType string) bool {
+	if IsProcessLifecycleEvent(eventType) {
+		return true
+	}
 	switch eventType {
-	case "graph-usage-check", SemanticScalingEvent:
+	case "graph-usage-check", SemanticScalingEvent, K3DCrashSoakEvent, ProcessCrashSoakEvent:
 		return true
 	case "pod-stop", "pod-restart", "pod-delete", "node-restart", "node-stop", "rolling-restart", "statefulset-image-upgrade", "commonfolio-automation-seed", "commonfolio-automation-await-terminal", "commonfolio-automation-diagnostics", "cluster-recovery-wait", "log-assert-absent", "log-assert", "revision-fence-assert", "lexical-local-artifact-loss", "graph-change-notification-fault", "graph-change-notification-restore", "graph-raft-apply-storage-fault", "graph-raft-apply-storage-restore", "environment-reset", "host-command", "user-backup-fixture", "user-backup-export", "user-backup-validate", "user-backup-import", "user-backup-verify-restored", "user-backup-assert-safety", "system-backup-fixture", "cluster-backup-repository-create", "cluster-backup-create", "cluster-backup-validate", "cluster-backup-repository-assert", "cluster-backup-repository-delete", "cluster-restore-plan", "cluster-restore-start", "cluster-restore-apply", "cluster-restore-verify", "cluster-backup-cleanup", "raft-snapshot-create", "raft-pvc-replace-node", "raft-snapshot-verify-rejoined", "blob-snapshot-recovery", "identity-duplicate-principal-replay", "procedure-inference-setup", "procedure-inference-node-create", "procedure-inference-await-terminal", "procedure-inference-control", "procedure-inference-capacity-diagnostics-assert", "procedure-inference-reconciliation-start", "procedure-inference-reconciliation-await-terminal", "procedure-inference-emulator-assert", "semantic-node-create", "semantic-node-update", "semantic-node-delete", "semantic-transaction-negative", "semantic-rule-create", "semantic-backfill", "semantic-maintenance-await", "semantic-work-assert", "semantic-domain-peer-create", "semantic-domain-isolation-assert", "semantic-route-create", "semantic-route-bind", "semantic-model-config-update", "semantic-ordering-assert", "semantic-fault-assert", "semantic-search-assert", "semantic-unauthorized-search", "semantic-rule-enable", "semantic-rule-projection-update", "semantic-reliability-assert", "semantic-rebuild", "semantic-provider-budget-reconcile", "semantic-provider-emulator-assert", "semantic-local-baseline-loss":
 		return true
