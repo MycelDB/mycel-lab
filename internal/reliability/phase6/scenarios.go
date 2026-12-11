@@ -305,6 +305,34 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-IVF-PQ-001", Name: "deterministic-ivf-pq-stress-upper-bound",
+			Steps: []Step{
+				{
+					ID: "lab-ivf-pq-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-contract-aligned"},
+				},
+				{
+					ID: "daemon-ivf-pq-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/ivf", "-run", "^(TestPQConfigurationAdmissionAndProjectionAreBounded|TestPQGraphIsDeterministicAndPinned|TestPQSearchIsBoundedAuthorizedEligibleAndCancelable|TestPQBuildHonorsCancellation|TestPQMatrixConfigurationIsBounded|TestQualifiedMatrixNProbesRequireEveryGate)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-deterministic", "ann-ivf-pq-security-bounded", "ann-ivf-pq-admission-bounded", "ann-ivf-pq-cancellation-bounded"},
+				},
+				{
+					ID: "controlled-ivf-pq-m96", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/ivf", "-run", "^TestControlledIVFPQMatrixEvidence$", "-count=1", "-v", "-timeout=4h"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_IVF_PQ_MATRIX": "1", "MYCEL_ANN_IVF_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_IVF_LISTS": "256", "MYCEL_ANN_IVF_TRAINING_SAMPLES": "16384", "MYCEL_ANN_IVF_TRAINING_ITERATIONS": "8",
+						"MYCEL_ANN_IVF_PQ_SUBQUANTIZERS": "96", "MYCEL_ANN_IVF_PQ_TRAINING_SAMPLES": "4096", "MYCEL_ANN_IVF_PQ_TRAINING_ITERATIONS": "4",
+						"MYCEL_ANN_IVF_NPROBES": "128,160,192,224", "MYCEL_ANN_IVF_CANDIDATE_LIMIT": "3200", "MYCEL_ANN_IVF_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-ivf-pq-upper-bound-recorded", "ann-ivf-pq-recall-recorded", "ann-ivf-pq-latency-recorded", "ann-ivf-pq-zero-truncation-recorded", "ann-ivf-pq-million-projection-recorded", "ann-ivf-pq-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
 			Steps: []Step{
 				{

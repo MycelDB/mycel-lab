@@ -15,6 +15,7 @@
     "SR-ANN-VAMANA-001",
     "SR-ANN-VAMANA-DENSE-001",
     "SR-ANN-IVF-001",
+    "SR-ANN-IVF-PQ-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -363,6 +364,24 @@
         "ann-ivf-zero-truncation-recorded",
         "ann-ivf-pq-not-built",
         "ann-ivf-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-IVF-PQ-001",
+      "name": "deterministic-ivf-pq-stress-upper-bound",
+      "nonDestructive": true,
+      "checks": [
+        "ann-ivf-pq-contract-aligned",
+        "ann-ivf-pq-deterministic",
+        "ann-ivf-pq-security-bounded",
+        "ann-ivf-pq-admission-bounded",
+        "ann-ivf-pq-cancellation-bounded",
+        "ann-ivf-pq-upper-bound-recorded",
+        "ann-ivf-pq-recall-recorded",
+        "ann-ivf-pq-latency-recorded",
+        "ann-ivf-pq-zero-truncation-recorded",
+        "ann-ivf-pq-million-projection-recorded",
+        "ann-ivf-pq-output-bounded-and-redacted"
       ]
     },
     {
