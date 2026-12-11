@@ -17,6 +17,7 @@
     "SR-ANN-IVF-001",
     "SR-ANN-IVF-PQ-001",
     "SR-ANN-IVF-PQ-SCALE-001",
+    "SR-ANN-IVF-PQ-SPHERICAL-001",
     "SR-ANN-IVF-PQ-FORMAT-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
@@ -400,6 +401,22 @@
         "ann-ivf-pq-scale-candidate-fraction-recorded",
         "ann-ivf-pq-scale-zero-truncation-recorded",
         "ann-ivf-pq-scale-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-IVF-PQ-SPHERICAL-001",
+      "name": "spherical-inner-product-ivf-pq-scale-control",
+      "nonDestructive": true,
+      "checks": [
+        "ann-ivf-pq-spherical-contract-aligned",
+        "ann-ivf-pq-spherical-deterministic",
+        "ann-ivf-pq-spherical-security-bounded",
+        "ann-ivf-pq-spherical-admission-bounded",
+        "ann-ivf-pq-spherical-recall-recorded",
+        "ann-ivf-pq-spherical-latency-recorded",
+        "ann-ivf-pq-spherical-candidate-fraction-recorded",
+        "ann-ivf-pq-spherical-zero-truncation-recorded",
+        "ann-ivf-pq-spherical-output-bounded-and-redacted"
       ]
     },
     {

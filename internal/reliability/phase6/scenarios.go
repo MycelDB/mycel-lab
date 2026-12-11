@@ -361,6 +361,34 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-IVF-PQ-SPHERICAL-001", Name: "spherical-inner-product-ivf-pq-scale-control",
+			Steps: []Step{
+				{
+					ID: "lab-ivf-pq-spherical-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-spherical-contract-aligned"},
+				},
+				{
+					ID: "daemon-ivf-pq-spherical-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/ivf", "-run", "^(TestCompactSphericalPQBuilderIsDeterministicAndSearchable|TestCompactPQMillionVectorAdmissionIsBounded|TestPQSearchIsBoundedAuthorizedEligibleAndCancelable|TestQualifiedMatrixNProbesRequireEveryGate)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-pq-spherical-deterministic", "ann-ivf-pq-spherical-security-bounded", "ann-ivf-pq-spherical-admission-bounded"},
+				},
+				{
+					ID: "controlled-ivf-pq-spherical-1024", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/ivf", "-run", "^TestControlledIVFSphericalPQMatrixEvidence$", "-count=1", "-v", "-timeout=4h"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_IVF_PQ_SPHERICAL_MATRIX": "1", "MYCEL_ANN_IVF_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_IVF_LISTS": "1024", "MYCEL_ANN_IVF_TRAINING_SAMPLES": "32768", "MYCEL_ANN_IVF_TRAINING_ITERATIONS": "8",
+						"MYCEL_ANN_IVF_PQ_SUBQUANTIZERS": "96", "MYCEL_ANN_IVF_PQ_TRAINING_SAMPLES": "4096", "MYCEL_ANN_IVF_PQ_TRAINING_ITERATIONS": "4",
+						"MYCEL_ANN_IVF_NPROBES": "16,32,64,128,192,256", "MYCEL_ANN_IVF_CANDIDATE_LIMIT": "3200", "MYCEL_ANN_IVF_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-ivf-pq-spherical-recall-recorded", "ann-ivf-pq-spherical-latency-recorded", "ann-ivf-pq-spherical-candidate-fraction-recorded", "ann-ivf-pq-spherical-zero-truncation-recorded", "ann-ivf-pq-spherical-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-IVF-PQ-FORMAT-001", Name: "checksummed-ivf-pq-format-and-recovery",
 			Steps: []Step{
 				{
