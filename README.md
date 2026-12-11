@@ -91,6 +91,9 @@ make phase6h8b-vamana
 # Only after the construction-L=200 Vamana control fails, run the final
 # construction-L=400 quality upper bound.
 make phase6h8b-vamana-dense
+# After both Vamana controls fail, run the full-dimensional IVF-Flat routing
+# upper bound. This does not train or select PQ codebooks.
+make phase6h8b-ivf
 # On a reviewed quiet host only: build the million-vector stress aggregate once
 # and compare bounded progressive 8/12-segment deepening with 2,048/10,000 exact
 # filter thresholds. This cold diagnostic must qualify before another full run.

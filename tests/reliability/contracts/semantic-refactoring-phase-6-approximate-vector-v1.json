@@ -14,6 +14,7 @@
     "SR-ANN-GLOBAL-DENSE-001",
     "SR-ANN-VAMANA-001",
     "SR-ANN-VAMANA-DENSE-001",
+    "SR-ANN-IVF-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -344,6 +345,24 @@
         "ann-vamana-dense-latency-recorded",
         "ann-vamana-dense-zero-truncation-recorded",
         "ann-vamana-dense-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-IVF-001",
+      "name": "full-dimensional-ivf-routing-upper-bound",
+      "nonDestructive": true,
+      "checks": [
+        "ann-ivf-contract-aligned",
+        "ann-ivf-deterministic",
+        "ann-ivf-routing-bounded",
+        "ann-ivf-security-bounded",
+        "ann-ivf-admission-bounded",
+        "ann-ivf-flat-routing-upper-bound-recorded",
+        "ann-ivf-recall-recorded",
+        "ann-ivf-latency-recorded",
+        "ann-ivf-zero-truncation-recorded",
+        "ann-ivf-pq-not-built",
+        "ann-ivf-output-bounded-and-redacted"
       ]
     },
     {

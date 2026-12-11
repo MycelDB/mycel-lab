@@ -278,6 +278,33 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-IVF-001", Name: "full-dimensional-ivf-routing-upper-bound",
+			Steps: []Step{
+				{
+					ID: "lab-ivf-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-contract-aligned"},
+				},
+				{
+					ID: "daemon-ivf-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/ivf", "-run", "^(TestConfigurationAndAdmissionAreBounded|TestGraphIsDeterministicAndPinned|TestSearchIsBoundedAuthorizedEligibleAndCancelable|TestBuildHonorsCancellationAndSortedPopulation|TestMatrixConfigurationIsBounded|TestQualifiedMatrixNProbesRequireEveryGate)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-ivf-deterministic", "ann-ivf-routing-bounded", "ann-ivf-security-bounded", "ann-ivf-admission-bounded"},
+				},
+				{
+					ID: "controlled-ivf-flat-256", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/ivf", "-run", "^TestControlledIVFMatrixEvidence$", "-count=1", "-v", "-timeout=4h"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_IVF_MATRIX": "1", "MYCEL_ANN_IVF_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_IVF_LISTS": "256", "MYCEL_ANN_IVF_TRAINING_SAMPLES": "16384", "MYCEL_ANN_IVF_TRAINING_ITERATIONS": "8",
+						"MYCEL_ANN_IVF_NPROBES": "64,128,192,224,240,256", "MYCEL_ANN_IVF_CANDIDATE_LIMIT": "1600", "MYCEL_ANN_IVF_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-ivf-flat-routing-upper-bound-recorded", "ann-ivf-recall-recorded", "ann-ivf-latency-recorded", "ann-ivf-zero-truncation-recorded", "ann-ivf-pq-not-built", "ann-ivf-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
 			Steps: []Step{
 				{
