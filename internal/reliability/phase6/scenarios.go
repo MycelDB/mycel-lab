@@ -224,6 +224,33 @@ func Definitions() []Definition {
 			},
 		},
 		{
+			ID: "SR-ANN-VAMANA-001", Name: "full-dimensional-vamana-stress-upper-bound",
+			Steps: []Step{
+				{
+					ID: "lab-vamana-contract", Repository: "mycel-lab", Command: "go",
+					Args:   []string{"test", "./internal/reliability/spec", "-run", "^TestSemanticRefactoringPhase6ApproximateVectorContractFixture$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-vamana-contract-aligned"},
+				},
+				{
+					ID: "daemon-vamana-source", Repository: "mycel", Command: "go",
+					Args:   []string{"test", "./internal/index/vamana", "-run", "^(TestConfigurationAndAdmissionAreBounded|TestGraphIsDeterministicReachableAndPinned|TestSearchIsBoundedAuthorizedEligibleAndCancelable|TestBuildHonorsCancellation|TestMatrixConfigurationIsBounded|TestQualifiedMatrixEffortsRequireEveryGate)$", "-count=1"},
+					Env:    map[string]string{"GOWORK": "off"},
+					Checks: []string{"ann-vamana-deterministic", "ann-vamana-reachable", "ann-vamana-security-bounded", "ann-vamana-admission-bounded"},
+				},
+				{
+					ID: "controlled-vamana-r64-l200", Repository: "mycel", Command: "go",
+					Args: []string{"test", "./internal/index/vamana", "-run", "^TestControlledVamanaMatrixEvidence$", "-count=1", "-v", "-timeout=5h30m"},
+					Env: map[string]string{
+						"GOWORK": "off", "MYCEL_ANN_VAMANA_MATRIX": "1", "MYCEL_ANN_VAMANA_DATASET": "ann-stress-random-ip-100k-768-v1",
+						"MYCEL_ANN_VAMANA_R": "64", "MYCEL_ANN_VAMANA_L_BUILD": "200", "MYCEL_ANN_VAMANA_ALPHA": "1.2", "MYCEL_ANN_VAMANA_PASSES": "2",
+						"MYCEL_ANN_VAMANA_EFFORTS": "400,800,1600", "MYCEL_ANN_VAMANA_EXACT_THRESHOLD": "256",
+					},
+					Checks: []string{"ann-vamana-full-dimensional-upper-bound-recorded", "ann-vamana-recall-recorded", "ann-vamana-latency-recorded", "ann-vamana-zero-truncation-recorded", "ann-vamana-output-bounded-and-redacted"},
+				},
+			},
+		},
+		{
 			ID: "SR-ANN-EXECUTION-001", Name: "approximate-auto-authoritative-reranking-and-security",
 			Steps: []Step{
 				{

@@ -12,6 +12,7 @@
     "SR-ANN-GLOBAL-MATRIX-001",
     "SR-ANN-GLOBAL-TOPOLOGY-001",
     "SR-ANN-GLOBAL-DENSE-001",
+    "SR-ANN-VAMANA-001",
     "SR-ANN-EXECUTION-001",
     "SR-ANN-RECOVERY-001",
     "SR-ANN-CLIENTS-001"
@@ -309,6 +310,23 @@
         "ann-global-dense-latency-recorded",
         "ann-global-dense-zero-truncation-recorded",
         "ann-global-dense-output-bounded-and-redacted"
+      ]
+    },
+    {
+      "id": "SR-ANN-VAMANA-001",
+      "name": "full-dimensional-vamana-stress-upper-bound",
+      "nonDestructive": true,
+      "checks": [
+        "ann-vamana-contract-aligned",
+        "ann-vamana-deterministic",
+        "ann-vamana-reachable",
+        "ann-vamana-security-bounded",
+        "ann-vamana-admission-bounded",
+        "ann-vamana-full-dimensional-upper-bound-recorded",
+        "ann-vamana-recall-recorded",
+        "ann-vamana-latency-recorded",
+        "ann-vamana-zero-truncation-recorded",
+        "ann-vamana-output-bounded-and-redacted"
       ]
     },
     {
