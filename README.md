@@ -65,6 +65,9 @@ mycel-lab phase6 list
 mycel-lab phase6 run SR-ANN-EXECUTION-001 --workspace-root .. --require-clean
 mycel-lab phase6 run-all --workspace-root .. --require-clean
 make phase6-contracts
+# Validate the additive Phase 7B lexical catalog/client contract. This is
+# configuration-only and does not build or serve a target lexical generation.
+GOWORK=off go test ./internal/reliability/spec -run Phase7Lexical
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -235,6 +238,14 @@ approved release artifact root and redaction-scanned before acceptance.
 Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
+
+The Phase 7B lexical contract fixture pins the additive typed expression,
+BM25/BM25F, stable-field projection, immutable analyzer binding, SDK builder,
+and Console display contracts. It also pins the negative boundary: no target
+physical generation, lexical retrieval branch, legacy serving cutover, GQL
+`SEARCH`, Search Profile, hybrid fusion, or reopened ANN work is claimed. Phase
+7 target-build and shadow-comparison runners remain deferred until the physical
+format and orchestration tranches are implemented.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:

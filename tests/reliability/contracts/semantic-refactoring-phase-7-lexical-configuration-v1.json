@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "phase": 7,
+  "tranche": "native-lexical-configuration-contracts",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-LEXICAL-CATALOG-001",
+    "SR-LEXICAL-CLIENTS-001"
+  ],
+  "phaseBoundary": {
+    "tranche": "7B",
+    "configurationOnly": true,
+    "physicalFormatFrozen": false,
+    "targetGenerationBuildEnabled": false,
+    "shadowComparisonEnabled": false,
+    "legacyLexicalServingAuthority": true,
+    "retrievalExecutionIncluded": false,
+    "legacySearchServiceCutoverIncluded": false,
+    "replacementGqlSearchIncluded": false,
+    "searchProfilesIncluded": false,
+    "hybridFusionIncluded": false,
+    "annWorkReopened": false,
+    "destructiveQualificationAuthorized": false
+  },
+  "apiContracts": {
+    "expressionMessage": "mycel.common.v1.LexicalExpression",
+    "expressionOneof": "expression",
+    "expressionBranches": [
+      "TERM",
+      "AND",
+      "OR",
+      "NOT",
+      "PHRASE",
+      "FIELD",
+      "KEYWORD"
+    ],
+    "structuredExpressionsNotQueryStrings": true,
+    "notUsesExplicitEligibleUniverseAtExecution": true,
+    "fieldUsesStableLexicalFieldId": true,
+    "keywordUsesPinnedAnalyzerNormalization": true,
+    "phraseCannotCrossFieldBoundaries": true,
+    "rankingAlgorithms": [
+      "BM25",
+      "BM25F"
+    ],
+    "rankingUsesStableLexicalFieldIds": true,
+    "lexicalProjectionMembership": true,
+    "sourceFieldUsesStableId": true,
+    "indexAnalyzerVersionPinned": true,
+    "searchAnalyzerVersionPinned": true,
+    "lexicalIndexConfigurationOnImmutableVersion": true,
+    "nativeGenerationAlgorithm": "INDEX_ALGORITHM_LEXICAL_NATIVE",
+    "retrievalSpecLexicalBranch": false,
+    "publicPhysicalArtifactFields": false
+  },
+  "daemonContracts": {
+    "logicalIndexesAuthoritative": true,
+    "immutableVersionsAuthoritative": true,
+    "physicalGenerationsReplicaLocalAndRebuildable": true,
+    "schemaFieldsResolvedFromAuthoritativeCatalog": true,
+    "analyzerVersionsResolvedFromAuthoritativeCatalog": true,
+    "analyzerVersionsMustBeActiveAndReady": true,
+    "immutableDependenciesFingerprinted": true,
+    "vectorAndLexicalConfigurationKindSpecific": true,
+    "lexicalFingerprintCanonical": true,
+    "defaultRankingAlgorithm": "BM25",
+    "defaultBm25K1": 1.2,
+    "defaultBm25B": 0.75,
+    "bm25fRequiresExplicitFieldWeights": true,
+    "duplicateLexicalFieldsRejected": true,
+    "legacyVectorBuildWorkerSkipsLexicalVersions": true,
+    "targetGenerationPublished": false,
+    "retrievalServiceLexicalBranch": false,
+    "permanentLexicalReferenceFixture": true,
+    "targetPackagesIsolatedFromServingAdapters": true
+  },
+  "clientContracts": {
+    "goLexicalRankingBuilder": true,
+    "goLexicalMembershipBuilder": true,
+    "goLexicalExpressionBuilder": true,
+    "rustLexicalRankingBuilder": true,
+    "rustLexicalMembershipBuilder": true,
+    "rustLexicalExpressionBuilder": true,
+    "consoleRendersLexicalFields": true,
+    "consoleRendersLexicalRanking": true,
+    "consoleRendersAnalyzerBindings": true,
+    "consoleLexicalExecutionAction": false,
+    "rawSourceTextExposedToTypeScript": false,
+    "analyzedTokensExposedToTypeScript": false,
+    "localArtifactPathExposed": false,
+    "javascriptVisibleCountersAreDecimalStrings": true
+  },
+  "contractScenarios": [
+    {
+      "id": "SR-LEXICAL-CATALOG-001",
+      "name": "lexical-index-catalog-contracts-without-serving-cutover",
+      "nonDestructive": true,
+      "checks": [
+        "phase7-api-expression-and-ranking-contract-aligned",
+        "phase7-api-retrieval-branch-absent",
+        "daemon-lexical-membership-validation-canonical",
+        "daemon-schema-fields-and-analyzers-pinned",
+        "daemon-lexical-index-version-lifecycle-authoritative",
+        "daemon-admin-api-round-trips-lexical-configuration",
+        "daemon-vector-worker-skips-lexical-versions",
+        "daemon-lexical-reference-contract-permanent",
+        "daemon-target-import-boundary-enforced",
+        "legacy-lexical-serving-remains-authoritative"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-CLIENTS-001",
+      "name": "sdk-console-lexical-configuration-without-execution-surface",
+      "nonDestructive": true,
+      "checks": [
+        "go-sdk-lexical-ranking-membership-expression-builders",
+        "rust-sdk-lexical-ranking-membership-expression-builders",
+        "console-lexical-fields-ranking-and-analyzers-rendered",
+        "console-lexical-execution-action-absent",
+        "console-source-text-and-tokens-remain-private",
+        "phase7-client-integers-remain-javascript-safe"
+      ]
+    }
+  ],
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "credentialSecret",
+      "encryptedSecret",
+      "providerBody",
+      "prompt",
+      "queryText",
+      "rawVector",
+      "secretValue",
+      "sourceText",
+      "sourceValue",
+      "analyzedToken",
+      "vectorFloat32Le",
+      "continuationToken",
+      "cursorToken",
+      "pageToken",
+      "etag",
+      "fingerprint",
+      "manifestDigest",
+      "localPath"
+    ]
+  }
+}
