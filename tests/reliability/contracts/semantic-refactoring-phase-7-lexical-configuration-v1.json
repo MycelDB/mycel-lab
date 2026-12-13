@@ -1,17 +1,23 @@
 {
   "schemaVersion": 1,
   "phase": 7,
-  "tranche": "native-lexical-configuration-contracts",
+  "tranche": "native-lexical-contracts-7a-through-7c",
   "destructive": false,
   "apiContractId": "myceldb-semantic-refactoring-2.0",
   "scenarioIds": [
+    "SR-LEXICAL-FORMAT-001",
     "SR-LEXICAL-CATALOG-001",
-    "SR-LEXICAL-CLIENTS-001"
+    "SR-LEXICAL-CLIENTS-001",
+    "SR-LEXICAL-ANALYZER-DOCUMENT-001"
   ],
   "phaseBoundary": {
-    "tranche": "7B",
-    "configurationOnly": true,
-    "physicalFormatFrozen": false,
+    "tranche": "7A-7C",
+    "configurationOnly": false,
+    "physicalFormatFrozen": true,
+    "analyzerRuntimeImplemented": true,
+    "stableLogicalDocumentsImplemented": true,
+    "immutableTargetSegmentsImplemented": false,
+    "lexicalRankingRuntimeImplemented": false,
     "targetGenerationBuildEnabled": false,
     "shadowComparisonEnabled": false,
     "legacyLexicalServingAuthority": true,
@@ -22,6 +28,49 @@
     "hybridFusionIncluded": false,
     "annWorkReopened": false,
     "destructiveQualificationAuthorized": false
+  },
+  "formatContracts": {
+    "targetRoot": "search/lexical-target",
+    "segmentMagic": "MYCLLEX1",
+    "footerMagic": "MYCLLXF1",
+    "formatVersion": 1,
+    "fixedWidthByteOrder": "LITTLE_ENDIAN",
+    "sectionAlignmentBytes": 8,
+    "sectionChecksum": "SHA-256",
+    "wholeFileChecksum": "SHA-256",
+    "requiredSections": [
+      "DOCUMENTS",
+      "FIELDS",
+      "DICTIONARY",
+      "POSTINGS",
+      "POSITIONS",
+      "FORWARD_INVENTORY",
+      "STATISTICS"
+    ],
+    "optionalSections": [
+      "OFFSETS"
+    ],
+    "maximumFileBytes": 2147483648,
+    "maximumSectionBytes": 1073741824,
+    "maximumSections": 32,
+    "maximumMappedSegmentBytes": 536870912,
+    "fileMode": "0600",
+    "directoryMode": "0700",
+    "iteratorStates": [
+      "BEFORE_FIRST",
+      "POSITIONED",
+      "EXHAUSTED",
+      "FAILED"
+    ],
+    "unknownRequiredSectionClassification": "INCOMPATIBLE",
+    "missingRequiredSectionClassification": "CORRUPT",
+    "aggregateBindingMismatchClassification": "INCOMPATIBLE",
+    "failureFencesCompleteGeneration": true,
+    "publicationRequiresReopenAndFullValidation": true,
+    "readerPinningRequiredBeforeReclamation": true,
+    "authoritativeSourceTextStored": false,
+    "legacyLexicalArtifactsMutated": false,
+    "developmentBaselineProductionClaim": false
   },
   "apiContracts": {
     "expressionMessage": "mycel.common.v1.LexicalExpression",
@@ -61,6 +110,7 @@
     "schemaFieldsResolvedFromAuthoritativeCatalog": true,
     "analyzerVersionsResolvedFromAuthoritativeCatalog": true,
     "analyzerVersionsMustBeActiveAndReady": true,
+    "analyzerPipelinesMustCompile": true,
     "immutableDependenciesFingerprinted": true,
     "vectorAndLexicalConfigurationKindSpecific": true,
     "lexicalFingerprintCanonical": true,
@@ -73,7 +123,41 @@
     "targetGenerationPublished": false,
     "retrievalServiceLexicalBranch": false,
     "permanentLexicalReferenceFixture": true,
+    "permanentFormatFixture": true,
+    "permanentAnalyzerDocumentFixture": true,
     "targetPackagesIsolatedFromServingAdapters": true
+  },
+  "analyzerDocumentContracts": {
+    "runtimeContract": "mycel/lexical-analyzer-runtime/v1",
+    "unicodeVersion": "15.0.0",
+    "normalization": "NFC",
+    "offsetUnit": "UTF8_SOURCE_BYTES",
+    "builtInAnalyzers": [
+      "standard",
+      "keyword",
+      "english",
+      "french",
+      "technical"
+    ],
+    "versionedCatalogPipelines": true,
+    "unsupportedParametersRejected": true,
+    "componentCompatibilityFingerprinted": true,
+    "maximumSourceValueBytes": 16777216,
+    "maximumNormalizedTermBytes": 32768,
+    "maximumTokensPerDocument": 1048576,
+    "stableUuidFieldIdentities": true,
+    "stableLogicalDocumentIds": true,
+    "repeatedValueBoundariesRetained": true,
+    "phraseMayCrossValues": false,
+    "phraseMayCrossFields": false,
+    "canonicalStableFieldsOnly": true,
+    "legacyContentFallback": false,
+    "legacyPropsFallback": false,
+    "displayPathFallback": false,
+    "permissiveWildcardIdentityDeterministic": true,
+    "permissiveWildcardExcludesMeta": true,
+    "nodeAndEdgeDocumentsSupported": true,
+    "sourceTextStoredInLogicalDocument": false
   },
   "clientContracts": {
     "goLexicalRankingBuilder": true,
@@ -93,6 +177,23 @@
   },
   "contractScenarios": [
     {
+      "id": "SR-LEXICAL-FORMAT-001",
+      "name": "lexical-target-format-freeze-without-segment-publication",
+      "nonDestructive": true,
+      "checks": [
+        "target-root-and-format-identity-distinct-from-legacy",
+        "header-directory-footer-layout-frozen",
+        "required-sections-and-forward-inventory-frozen",
+        "sha256-validation-order-and-limits-frozen",
+        "iterator-state-machine-frozen",
+        "corrupt-and-incompatible-classifications-frozen",
+        "publication-pinning-and-reclamation-contract-frozen",
+        "source-text-excluded-from-target-artifacts",
+        "legacy-artifacts-never-mutated",
+        "development-baseline-makes-no-production-claim"
+      ]
+    },
+    {
       "id": "SR-LEXICAL-CATALOG-001",
       "name": "lexical-index-catalog-contracts-without-serving-cutover",
       "nonDestructive": true,
@@ -101,6 +202,7 @@
         "phase7-api-retrieval-branch-absent",
         "daemon-lexical-membership-validation-canonical",
         "daemon-schema-fields-and-analyzers-pinned",
+        "daemon-analyzer-pipelines-compile-before-catalog-admission",
         "daemon-lexical-index-version-lifecycle-authoritative",
         "daemon-admin-api-round-trips-lexical-configuration",
         "daemon-vector-worker-skips-lexical-versions",
@@ -120,6 +222,23 @@
         "console-lexical-execution-action-absent",
         "console-source-text-and-tokens-remain-private",
         "phase7-client-integers-remain-javascript-safe"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-ANALYZER-DOCUMENT-001",
+      "name": "versioned-analyzers-and-stable-logical-documents-without-serving",
+      "nonDestructive": true,
+      "checks": [
+        "standard-keyword-english-french-technical-builtins-deterministic",
+        "unicode-nfc-and-utf8-source-byte-offsets-pinned",
+        "unsupported-analyzer-parameters-rejected",
+        "analyzer-runtime-and-component-fingerprints-pinned",
+        "stable-field-and-document-uuid-identities-used",
+        "repeated-value-and-field-phrase-boundaries-retained",
+        "canonical-node-and-edge-fields-only",
+        "legacy-content-props-and-display-path-fallbacks-absent",
+        "permissive-wildcard-deterministic-and-meta-excluding",
+        "source-values-and-analyzed-tokens-remain-private"
       ]
     }
   ],

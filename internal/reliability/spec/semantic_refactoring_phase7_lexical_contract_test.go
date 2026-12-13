@@ -24,6 +24,10 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 			Tranche                       string `json:"tranche"`
 			ConfigurationOnly             bool   `json:"configurationOnly"`
 			PhysicalFormatFrozen          bool   `json:"physicalFormatFrozen"`
+			AnalyzerRuntimeImplemented    bool   `json:"analyzerRuntimeImplemented"`
+			StableDocumentsImplemented    bool   `json:"stableLogicalDocumentsImplemented"`
+			ImmutableSegmentsImplemented  bool   `json:"immutableTargetSegmentsImplemented"`
+			RankingRuntimeImplemented     bool   `json:"lexicalRankingRuntimeImplemented"`
 			TargetGenerationBuildEnabled  bool   `json:"targetGenerationBuildEnabled"`
 			ShadowComparisonEnabled       bool   `json:"shadowComparisonEnabled"`
 			LegacyLexicalServingAuthority bool   `json:"legacyLexicalServingAuthority"`
@@ -35,6 +39,34 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 			ANNWorkReopened               bool   `json:"annWorkReopened"`
 			DestructiveAuthorized         bool   `json:"destructiveQualificationAuthorized"`
 		} `json:"phaseBoundary"`
+		Format struct {
+			TargetRoot                 string   `json:"targetRoot"`
+			SegmentMagic               string   `json:"segmentMagic"`
+			FooterMagic                string   `json:"footerMagic"`
+			Version                    int      `json:"formatVersion"`
+			ByteOrder                  string   `json:"fixedWidthByteOrder"`
+			Alignment                  int      `json:"sectionAlignmentBytes"`
+			SectionChecksum            string   `json:"sectionChecksum"`
+			WholeFileChecksum          string   `json:"wholeFileChecksum"`
+			RequiredSections           []string `json:"requiredSections"`
+			OptionalSections           []string `json:"optionalSections"`
+			MaximumFileBytes           uint64   `json:"maximumFileBytes"`
+			MaximumSectionBytes        uint64   `json:"maximumSectionBytes"`
+			MaximumSections            int      `json:"maximumSections"`
+			MaximumMappedBytes         uint64   `json:"maximumMappedSegmentBytes"`
+			FileMode                   string   `json:"fileMode"`
+			DirectoryMode              string   `json:"directoryMode"`
+			IteratorStates             []string `json:"iteratorStates"`
+			UnknownRequired            string   `json:"unknownRequiredSectionClassification"`
+			MissingRequired            string   `json:"missingRequiredSectionClassification"`
+			BindingMismatch            string   `json:"aggregateBindingMismatchClassification"`
+			FailureFencesGeneration    bool     `json:"failureFencesCompleteGeneration"`
+			PublicationFullyValidates  bool     `json:"publicationRequiresReopenAndFullValidation"`
+			PinsBeforeReclamation      bool     `json:"readerPinningRequiredBeforeReclamation"`
+			AuthoritativeSourceStored  bool     `json:"authoritativeSourceTextStored"`
+			LegacyArtifactsMutated     bool     `json:"legacyLexicalArtifactsMutated"`
+			DevelopmentProductionClaim bool     `json:"developmentBaselineProductionClaim"`
+		} `json:"formatContracts"`
 		API struct {
 			ExpressionMessage               string   `json:"expressionMessage"`
 			ExpressionOneof                 string   `json:"expressionOneof"`
@@ -62,6 +94,7 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 			SchemaFieldsAuthoritative         bool    `json:"schemaFieldsResolvedFromAuthoritativeCatalog"`
 			AnalyzerVersionsAuthoritative     bool    `json:"analyzerVersionsResolvedFromAuthoritativeCatalog"`
 			AnalyzersActiveAndReady           bool    `json:"analyzerVersionsMustBeActiveAndReady"`
+			AnalyzerPipelinesCompile          bool    `json:"analyzerPipelinesMustCompile"`
 			DependenciesFingerprinted         bool    `json:"immutableDependenciesFingerprinted"`
 			KindSpecific                      bool    `json:"vectorAndLexicalConfigurationKindSpecific"`
 			FingerprintCanonical              bool    `json:"lexicalFingerprintCanonical"`
@@ -74,8 +107,36 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 			TargetGenerationPublished         bool    `json:"targetGenerationPublished"`
 			RetrievalServiceLexicalBranch     bool    `json:"retrievalServiceLexicalBranch"`
 			PermanentReferenceFixture         bool    `json:"permanentLexicalReferenceFixture"`
+			PermanentFormatFixture            bool    `json:"permanentFormatFixture"`
+			PermanentAnalyzerDocumentFixture  bool    `json:"permanentAnalyzerDocumentFixture"`
 			TargetPackagesIsolatedFromServing bool    `json:"targetPackagesIsolatedFromServingAdapters"`
 		} `json:"daemonContracts"`
+		AnalyzerDocument struct {
+			RuntimeContract            string   `json:"runtimeContract"`
+			UnicodeVersion             string   `json:"unicodeVersion"`
+			Normalization              string   `json:"normalization"`
+			OffsetUnit                 string   `json:"offsetUnit"`
+			BuiltIns                   []string `json:"builtInAnalyzers"`
+			VersionedCatalogPipelines  bool     `json:"versionedCatalogPipelines"`
+			UnsupportedParameters      bool     `json:"unsupportedParametersRejected"`
+			CompatibilityFingerprinted bool     `json:"componentCompatibilityFingerprinted"`
+			MaximumSourceBytes         int      `json:"maximumSourceValueBytes"`
+			MaximumTermBytes           int      `json:"maximumNormalizedTermBytes"`
+			MaximumTokens              int      `json:"maximumTokensPerDocument"`
+			StableFieldIDs             bool     `json:"stableUuidFieldIdentities"`
+			StableDocumentIDs          bool     `json:"stableLogicalDocumentIds"`
+			RepeatedBoundaries         bool     `json:"repeatedValueBoundariesRetained"`
+			PhraseCrossesValues        bool     `json:"phraseMayCrossValues"`
+			PhraseCrossesFields        bool     `json:"phraseMayCrossFields"`
+			CanonicalFieldsOnly        bool     `json:"canonicalStableFieldsOnly"`
+			LegacyContentFallback      bool     `json:"legacyContentFallback"`
+			LegacyPropsFallback        bool     `json:"legacyPropsFallback"`
+			DisplayPathFallback        bool     `json:"displayPathFallback"`
+			WildcardDeterministic      bool     `json:"permissiveWildcardIdentityDeterministic"`
+			WildcardExcludesMeta       bool     `json:"permissiveWildcardExcludesMeta"`
+			NodeAndEdgeDocuments       bool     `json:"nodeAndEdgeDocumentsSupported"`
+			SourceTextStored           bool     `json:"sourceTextStoredInLogicalDocument"`
+		} `json:"analyzerDocumentContracts"`
 		Clients struct {
 			GoRankingBuilder             bool `json:"goLexicalRankingBuilder"`
 			GoMembershipBuilder          bool `json:"goLexicalMembershipBuilder"`
@@ -106,8 +167,8 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 		t.Fatalf("decode phase 7 lexical contract fixture: %v", err)
 	}
 
-	expectedScenarios := []string{"SR-LEXICAL-CATALOG-001", "SR-LEXICAL-CLIENTS-001"}
-	if fixture.Phase != 7 || fixture.Tranche != "native-lexical-configuration-contracts" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expectedScenarios) || len(fixture.Scenarios) != len(expectedScenarios) {
+	expectedScenarios := []string{"SR-LEXICAL-FORMAT-001", "SR-LEXICAL-CATALOG-001", "SR-LEXICAL-CLIENTS-001", "SR-LEXICAL-ANALYZER-DOCUMENT-001"}
+	if fixture.Phase != 7 || fixture.Tranche != "native-lexical-contracts-7a-through-7c" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expectedScenarios) || len(fixture.Scenarios) != len(expectedScenarios) {
 		t.Fatal("invalid phase 7 lexical fixture identity")
 	}
 	for index, scenario := range fixture.Scenarios {
@@ -117,8 +178,13 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 	}
 
 	boundary := fixture.Boundary
-	if boundary.Tranche != "7B" || !boundary.ConfigurationOnly || boundary.PhysicalFormatFrozen || boundary.TargetGenerationBuildEnabled || boundary.ShadowComparisonEnabled || !boundary.LegacyLexicalServingAuthority || boundary.RetrievalExecutionIncluded || boundary.LegacySearchCutoverIncluded || boundary.ReplacementGQLSearchIncluded || boundary.SearchProfilesIncluded || boundary.HybridFusionIncluded || boundary.ANNWorkReopened || boundary.DestructiveAuthorized {
-		t.Fatal("phase 7 configuration-only boundary drifted")
+	if boundary.Tranche != "7A-7C" || boundary.ConfigurationOnly || !boundary.PhysicalFormatFrozen || !boundary.AnalyzerRuntimeImplemented || !boundary.StableDocumentsImplemented || boundary.ImmutableSegmentsImplemented || boundary.RankingRuntimeImplemented || boundary.TargetGenerationBuildEnabled || boundary.ShadowComparisonEnabled || !boundary.LegacyLexicalServingAuthority || boundary.RetrievalExecutionIncluded || boundary.LegacySearchCutoverIncluded || boundary.ReplacementGQLSearchIncluded || boundary.SearchProfilesIncluded || boundary.HybridFusionIncluded || boundary.ANNWorkReopened || boundary.DestructiveAuthorized {
+		t.Fatal("phase 7A-7C boundary drifted")
+	}
+
+	format := fixture.Format
+	if format.TargetRoot != "search/lexical-target" || format.SegmentMagic != "MYCLLEX1" || format.FooterMagic != "MYCLLXF1" || format.Version != 1 || format.ByteOrder != "LITTLE_ENDIAN" || format.Alignment != 8 || format.SectionChecksum != "SHA-256" || format.WholeFileChecksum != "SHA-256" || !reflect.DeepEqual(format.RequiredSections, []string{"DOCUMENTS", "FIELDS", "DICTIONARY", "POSTINGS", "POSITIONS", "FORWARD_INVENTORY", "STATISTICS"}) || !reflect.DeepEqual(format.OptionalSections, []string{"OFFSETS"}) || format.MaximumFileBytes != 2<<30 || format.MaximumSectionBytes != 1<<30 || format.MaximumSections != 32 || format.MaximumMappedBytes != 512<<20 || format.FileMode != "0600" || format.DirectoryMode != "0700" || !reflect.DeepEqual(format.IteratorStates, []string{"BEFORE_FIRST", "POSITIONED", "EXHAUSTED", "FAILED"}) || format.UnknownRequired != "INCOMPATIBLE" || format.MissingRequired != "CORRUPT" || format.BindingMismatch != "INCOMPATIBLE" || !format.FailureFencesGeneration || !format.PublicationFullyValidates || !format.PinsBeforeReclamation || format.AuthoritativeSourceStored || format.LegacyArtifactsMutated || format.DevelopmentProductionClaim {
+		t.Fatal("phase 7 lexical format contract drifted")
 	}
 
 	api := fixture.API
@@ -127,8 +193,13 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 	}
 
 	daemon := fixture.Daemon
-	if !daemon.LogicalIndexesAuthoritative || !daemon.VersionsAuthoritative || !daemon.GenerationsReplicaLocal || !daemon.SchemaFieldsAuthoritative || !daemon.AnalyzerVersionsAuthoritative || !daemon.AnalyzersActiveAndReady || !daemon.DependenciesFingerprinted || !daemon.KindSpecific || !daemon.FingerprintCanonical || daemon.DefaultRanking != "BM25" || daemon.DefaultK1 != 1.2 || daemon.DefaultB != 0.75 || !daemon.BM25FExplicitWeights || !daemon.DuplicateFieldsRejected || !daemon.VectorWorkerSkipsLexical || daemon.TargetGenerationPublished || daemon.RetrievalServiceLexicalBranch || !daemon.PermanentReferenceFixture || !daemon.TargetPackagesIsolatedFromServing {
+	if !daemon.LogicalIndexesAuthoritative || !daemon.VersionsAuthoritative || !daemon.GenerationsReplicaLocal || !daemon.SchemaFieldsAuthoritative || !daemon.AnalyzerVersionsAuthoritative || !daemon.AnalyzersActiveAndReady || !daemon.AnalyzerPipelinesCompile || !daemon.DependenciesFingerprinted || !daemon.KindSpecific || !daemon.FingerprintCanonical || daemon.DefaultRanking != "BM25" || daemon.DefaultK1 != 1.2 || daemon.DefaultB != 0.75 || !daemon.BM25FExplicitWeights || !daemon.DuplicateFieldsRejected || !daemon.VectorWorkerSkipsLexical || daemon.TargetGenerationPublished || daemon.RetrievalServiceLexicalBranch || !daemon.PermanentReferenceFixture || !daemon.PermanentFormatFixture || !daemon.PermanentAnalyzerDocumentFixture || !daemon.TargetPackagesIsolatedFromServing {
 		t.Fatal("phase 7 lexical daemon contract drifted")
+	}
+
+	analyzerDocument := fixture.AnalyzerDocument
+	if analyzerDocument.RuntimeContract != "mycel/lexical-analyzer-runtime/v1" || analyzerDocument.UnicodeVersion != "15.0.0" || analyzerDocument.Normalization != "NFC" || analyzerDocument.OffsetUnit != "UTF8_SOURCE_BYTES" || !reflect.DeepEqual(analyzerDocument.BuiltIns, []string{"standard", "keyword", "english", "french", "technical"}) || !analyzerDocument.VersionedCatalogPipelines || !analyzerDocument.UnsupportedParameters || !analyzerDocument.CompatibilityFingerprinted || analyzerDocument.MaximumSourceBytes != 16<<20 || analyzerDocument.MaximumTermBytes != 32<<10 || analyzerDocument.MaximumTokens != 1<<20 || !analyzerDocument.StableFieldIDs || !analyzerDocument.StableDocumentIDs || !analyzerDocument.RepeatedBoundaries || analyzerDocument.PhraseCrossesValues || analyzerDocument.PhraseCrossesFields || !analyzerDocument.CanonicalFieldsOnly || analyzerDocument.LegacyContentFallback || analyzerDocument.LegacyPropsFallback || analyzerDocument.DisplayPathFallback || !analyzerDocument.WildcardDeterministic || !analyzerDocument.WildcardExcludesMeta || !analyzerDocument.NodeAndEdgeDocuments || analyzerDocument.SourceTextStored {
+		t.Fatal("phase 7 analyzer/document contract drifted")
 	}
 
 	clients := fixture.Clients

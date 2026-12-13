@@ -65,8 +65,9 @@ mycel-lab phase6 list
 mycel-lab phase6 run SR-ANN-EXECUTION-001 --workspace-root .. --require-clean
 mycel-lab phase6 run-all --workspace-root .. --require-clean
 make phase6-contracts
-# Validate the additive Phase 7B lexical catalog/client contract. This is
-# configuration-only and does not build or serve a target lexical generation.
+# Validate the non-destructive Phase 7A-7C target-format, catalog/client,
+# analyzer-runtime, and stable-document contracts. This does not build or serve
+# a target lexical generation.
 GOWORK=off go test ./internal/reliability/spec -run Phase7Lexical
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
@@ -239,13 +240,17 @@ Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
 
-The Phase 7B lexical contract fixture pins the additive typed expression,
-BM25/BM25F, stable-field projection, immutable analyzer binding, SDK builder,
-and Console display contracts. It also pins the negative boundary: no target
-physical generation, lexical retrieval branch, legacy serving cutover, GQL
-`SEARCH`, Search Profile, hybrid fusion, or reopened ANN work is claimed. Phase
-7 target-build and shadow-comparison runners remain deferred until the physical
-format and orchestration tranches are implemented.
+The Phase 7 lexical contract fixture now pins Phases 7A-7C: the isolated
+`search/lexical-target` root, `MYCLLEX1` format identity, sections, checksums,
+limits, iterator/failure rules, additive typed expressions, BM25/BM25F,
+stable-field projections, immutable analyzer bindings, SDK builders, Console
+display, deterministic built-in analyzer runtime, and UUID-based node/edge
+logical documents. It also pins the negative boundary: no immutable target
+segment is built or published, no lexical ranking runtime or retrieval branch
+is enabled, and no legacy serving cutover, GQL `SEARCH`, Search Profile, hybrid
+fusion, destructive qualification, or reopened ANN work is claimed. Phase 7D
+target-segment implementation and later shadow-comparison runners remain
+deferred.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:
