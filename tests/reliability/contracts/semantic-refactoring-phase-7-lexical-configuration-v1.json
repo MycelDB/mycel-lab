@@ -128,10 +128,10 @@
     "targetPackagesIsolatedFromServingAdapters": true
   },
   "analyzerDocumentContracts": {
-    "runtimeContract": "mycel/lexical-analyzer-runtime/v1",
+    "runtimeContract": "mycel-lexical-analyzer-runtime-v1",
     "unicodeVersion": "15.0.0",
     "normalization": "NFC",
-    "offsetUnit": "UTF8_SOURCE_BYTES",
+    "offsetUnit": "UTF8_BYTES",
     "builtInAnalyzers": [
       "standard",
       "keyword",
