@@ -121,8 +121,11 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 			UnsupportedParameters      bool     `json:"unsupportedParametersRejected"`
 			CompatibilityFingerprinted bool     `json:"componentCompatibilityFingerprinted"`
 			MaximumSourceBytes         int      `json:"maximumSourceValueBytes"`
+			MaximumMappedRunes         int      `json:"maximumMappedRunes"`
+			MaximumMappingComparisons  int      `json:"maximumMappingComparisons"`
 			MaximumTermBytes           int      `json:"maximumNormalizedTermBytes"`
 			MaximumTokens              int      `json:"maximumTokensPerDocument"`
+			MaximumStopWordBytes       int      `json:"maximumStopWordBytes"`
 			StableFieldIDs             bool     `json:"stableUuidFieldIdentities"`
 			StableDocumentIDs          bool     `json:"stableLogicalDocumentIds"`
 			RepeatedBoundaries         bool     `json:"repeatedValueBoundariesRetained"`
@@ -198,7 +201,7 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 	}
 
 	analyzerDocument := fixture.AnalyzerDocument
-	if analyzerDocument.RuntimeContract != "mycel-lexical-analyzer-runtime-v1" || analyzerDocument.UnicodeVersion != "15.0.0" || analyzerDocument.Normalization != "NFC" || analyzerDocument.OffsetUnit != "UTF8_BYTES" || !reflect.DeepEqual(analyzerDocument.BuiltIns, []string{"standard", "keyword", "english", "french", "technical"}) || !analyzerDocument.VersionedCatalogPipelines || !analyzerDocument.UnsupportedParameters || !analyzerDocument.CompatibilityFingerprinted || analyzerDocument.MaximumSourceBytes != 16<<20 || analyzerDocument.MaximumTermBytes != 32<<10 || analyzerDocument.MaximumTokens != 1<<20 || !analyzerDocument.StableFieldIDs || !analyzerDocument.StableDocumentIDs || !analyzerDocument.RepeatedBoundaries || analyzerDocument.PhraseCrossesValues || analyzerDocument.PhraseCrossesFields || !analyzerDocument.CanonicalFieldsOnly || analyzerDocument.LegacyContentFallback || analyzerDocument.LegacyPropsFallback || analyzerDocument.DisplayPathFallback || !analyzerDocument.WildcardDeterministic || !analyzerDocument.WildcardExcludesMeta || !analyzerDocument.NodeAndEdgeDocuments || analyzerDocument.SourceTextStored {
+	if analyzerDocument.RuntimeContract != "mycel-lexical-analyzer-runtime-v1" || analyzerDocument.UnicodeVersion != "15.0.0" || analyzerDocument.Normalization != "NFC" || analyzerDocument.OffsetUnit != "UTF8_BYTES" || !reflect.DeepEqual(analyzerDocument.BuiltIns, []string{"standard", "keyword", "english", "french", "technical"}) || !analyzerDocument.VersionedCatalogPipelines || !analyzerDocument.UnsupportedParameters || !analyzerDocument.CompatibilityFingerprinted || analyzerDocument.MaximumSourceBytes != 16<<20 || analyzerDocument.MaximumMappedRunes != 1<<19 || analyzerDocument.MaximumMappingComparisons != 4<<20 || analyzerDocument.MaximumTermBytes != 32<<10 || analyzerDocument.MaximumTokens != 1<<20 || analyzerDocument.MaximumStopWordBytes != 1<<20 || !analyzerDocument.StableFieldIDs || !analyzerDocument.StableDocumentIDs || !analyzerDocument.RepeatedBoundaries || analyzerDocument.PhraseCrossesValues || analyzerDocument.PhraseCrossesFields || !analyzerDocument.CanonicalFieldsOnly || analyzerDocument.LegacyContentFallback || analyzerDocument.LegacyPropsFallback || analyzerDocument.DisplayPathFallback || !analyzerDocument.WildcardDeterministic || !analyzerDocument.WildcardExcludesMeta || !analyzerDocument.NodeAndEdgeDocuments || analyzerDocument.SourceTextStored {
 		t.Fatal("phase 7 analyzer/document contract drifted")
 	}
 
