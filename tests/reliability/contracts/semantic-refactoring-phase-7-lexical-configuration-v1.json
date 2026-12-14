@@ -1,25 +1,29 @@
 {
   "schemaVersion": 1,
   "phase": 7,
-  "tranche": "native-lexical-contracts-7a-through-7c",
+  "tranche": "native-lexical-core-7a-through-7h",
   "destructive": false,
   "apiContractId": "myceldb-semantic-refactoring-2.0",
   "scenarioIds": [
     "SR-LEXICAL-FORMAT-001",
     "SR-LEXICAL-CATALOG-001",
     "SR-LEXICAL-CLIENTS-001",
-    "SR-LEXICAL-ANALYZER-DOCUMENT-001"
+    "SR-LEXICAL-ANALYZER-DOCUMENT-001",
+    "SR-LEXICAL-TARGET-SEGMENT-001",
+    "SR-LEXICAL-EXACT-RANKING-001",
+    "SR-LEXICAL-GENERATION-RECOVERY-001",
+    "SR-LEXICAL-SHADOW-QUALIFICATION-001"
   ],
   "phaseBoundary": {
-    "tranche": "7A-7C",
+    "tranche": "7A-7H",
     "configurationOnly": false,
     "physicalFormatFrozen": true,
     "analyzerRuntimeImplemented": true,
     "stableLogicalDocumentsImplemented": true,
-    "immutableTargetSegmentsImplemented": false,
-    "lexicalRankingRuntimeImplemented": false,
-    "targetGenerationBuildEnabled": false,
-    "shadowComparisonEnabled": false,
+    "immutableTargetSegmentsImplemented": true,
+    "lexicalRankingRuntimeImplemented": true,
+    "targetGenerationBuildEnabled": true,
+    "shadowComparisonEnabled": true,
     "legacyLexicalServingAuthority": true,
     "retrievalExecutionIncluded": false,
     "legacySearchServiceCutoverIncluded": false,
@@ -162,6 +166,43 @@
     "nodeAndEdgeDocumentsSupported": true,
     "sourceTextStoredInLogicalDocument": false
   },
+  "rankingGenerationContracts": {
+    "exactBm25Implemented": true,
+    "exactBm25fImplemented": true,
+    "structuredExpressionEvaluationImplemented": true,
+    "positionsConsumedOnlyForPhrase": true,
+    "stableUuidTieBreak": true,
+    "incrementalStatisticsEqualFullRecomputation": true,
+    "mixedSecurityPopulationsRejected": true,
+    "flushMergeScoreInvariant": true,
+    "manifestFormatVersion": 1,
+    "conditionalPredecessorPublication": true,
+    "readerPinningImplemented": true,
+    "reclamationAfterLastPin": true,
+    "startupDiscardsUnpublishedFiles": true,
+    "sizeTieredMergeSelection": true,
+    "encryptionEnvelopeRequiredWhenConfigured": true,
+    "plaintextSegmentChecksumRetained": true,
+    "snapshotPlusCommittedReplay": true,
+    "maintenanceSchedulerIntegrated": true,
+    "targetReadyState": "TARGET_READY_NON_SERVING"
+  },
+  "qualificationContracts": {
+    "shadowMaximumQueries": 100,
+    "shadowMaximumEligibleDocuments": 10000,
+    "shadowMaximumResultsPerQuery": 10000,
+    "shadowStopsOnFirstMismatch": true,
+    "shadowReportsExcludeRawQueries": true,
+    "shadowReportsExcludeLocalPaths": true,
+    "shadowAnalyzerEvidenceRequired": true,
+    "deterministicGenerationDigestRequired": true,
+    "coldRestartRecoveryRequired": true,
+    "crashBoundaryCoverageRequired": true,
+    "raceCoverageRequired": true,
+    "fuzzCoverageRequired": true,
+    "servingCutoverPhase": 8,
+    "productionPerformanceClaim": false
+  },
   "clientContracts": {
     "goLexicalRankingBuilder": true,
     "goLexicalMembershipBuilder": true,
@@ -242,6 +283,66 @@
         "legacy-content-props-and-display-path-fallbacks-absent",
         "permissive-wildcard-deterministic-and-meta-excluding",
         "source-values-and-analyzed-tokens-remain-private"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-TARGET-SEGMENT-001",
+      "name": "deterministic-immutable-target-segments-without-serving",
+      "nonDestructive": true,
+      "checks": [
+        "reference-and-production-codecs-equivalent",
+        "target-golden-checksum-repeatable",
+        "section-and-whole-file-checksums-enforced",
+        "posting-iterator-state-machine-enforced",
+        "bounded-reader-admission-enforced",
+        "atomic-no-replace-publication-enforced",
+        "target-packages-remain-serving-isolated"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-EXACT-RANKING-001",
+      "name": "exact-bm25-bm25f-and-structured-query-reference",
+      "nonDestructive": true,
+      "checks": [
+        "term-field-keyword-boolean-and-phrase-evaluation-exact",
+        "not-requires-explicit-eligible-universe",
+        "phrase-cannot-cross-field-or-value-boundaries",
+        "bm25-and-bm25f-scores-match-permanent-reference",
+        "stable-score-then-uuid-ordering",
+        "incremental-statistics-equal-full-recomputation",
+        "flush-and-merge-do-not-change-results-or-scores"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-GENERATION-RECOVERY-001",
+      "name": "replica-local-generation-publication-recovery-and-reclamation",
+      "nonDestructive": true,
+      "checks": [
+        "bounded-mutable-buffer-freezes-deterministically",
+        "size-tiered-merge-selection-does-not-mix-tiers",
+        "conditional-manifest-publication-fences-stale-writers",
+        "current-pointer-is-the-atomic-commit-point",
+        "reader-pins-delay-reclamation",
+        "startup-discards-unpublished-artifacts",
+        "configured-encryption-envelope-required-before-manifest-reference"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-SHADOW-QUALIFICATION-001",
+      "name": "bounded-redacted-non-serving-shadow-qualification",
+      "nonDestructive": true,
+      "checks": [
+        "snapshot-plus-committed-replay-builds-target-generation",
+        "maintenance-scheduler-bounds-target-builds",
+        "homogeneous-security-population-required",
+        "shadow-comparison-stops-on-first-mismatch",
+        "shadow-reports-contain-no-raw-query-or-local-path",
+        "cold-restart-and-crash-boundary-recovery-covered",
+        "api-additive-contract-synchronized",
+        "go-sdk-lexical-contract-synchronized",
+        "rust-sdk-lexical-contract-synchronized",
+        "console-lexical-configuration-non-serving",
+        "legacy-serving-authority-remains-unchanged"
       ]
     }
   ],

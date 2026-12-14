@@ -140,6 +140,43 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 			NodeAndEdgeDocuments       bool     `json:"nodeAndEdgeDocumentsSupported"`
 			SourceTextStored           bool     `json:"sourceTextStoredInLogicalDocument"`
 		} `json:"analyzerDocumentContracts"`
+		RankingGeneration struct {
+			ExactBM25                bool   `json:"exactBm25Implemented"`
+			ExactBM25F               bool   `json:"exactBm25fImplemented"`
+			StructuredExpressions    bool   `json:"structuredExpressionEvaluationImplemented"`
+			PositionsOnlyForPhrase   bool   `json:"positionsConsumedOnlyForPhrase"`
+			StableUUIDTieBreak       bool   `json:"stableUuidTieBreak"`
+			IncrementalEqualsFull    bool   `json:"incrementalStatisticsEqualFullRecomputation"`
+			MixedPopulationsRejected bool   `json:"mixedSecurityPopulationsRejected"`
+			FlushMergeInvariant      bool   `json:"flushMergeScoreInvariant"`
+			ManifestVersion          int    `json:"manifestFormatVersion"`
+			ConditionalPublication   bool   `json:"conditionalPredecessorPublication"`
+			ReaderPinning            bool   `json:"readerPinningImplemented"`
+			ReclamationAfterLastPin  bool   `json:"reclamationAfterLastPin"`
+			DiscardsUnpublished      bool   `json:"startupDiscardsUnpublishedFiles"`
+			SizeTieredMerge          bool   `json:"sizeTieredMergeSelection"`
+			EncryptionEnvelope       bool   `json:"encryptionEnvelopeRequiredWhenConfigured"`
+			PlaintextChecksum        bool   `json:"plaintextSegmentChecksumRetained"`
+			SnapshotReplay           bool   `json:"snapshotPlusCommittedReplay"`
+			SchedulerIntegrated      bool   `json:"maintenanceSchedulerIntegrated"`
+			TargetReadyState         string `json:"targetReadyState"`
+		} `json:"rankingGenerationContracts"`
+		Qualification struct {
+			MaximumQueries             int  `json:"shadowMaximumQueries"`
+			MaximumEligibleDocuments   int  `json:"shadowMaximumEligibleDocuments"`
+			MaximumResults             int  `json:"shadowMaximumResultsPerQuery"`
+			StopsFirstMismatch         bool `json:"shadowStopsOnFirstMismatch"`
+			ReportsExcludeQueries      bool `json:"shadowReportsExcludeRawQueries"`
+			ReportsExcludePaths        bool `json:"shadowReportsExcludeLocalPaths"`
+			AnalyzerEvidence           bool `json:"shadowAnalyzerEvidenceRequired"`
+			DeterministicDigest        bool `json:"deterministicGenerationDigestRequired"`
+			ColdRestart                bool `json:"coldRestartRecoveryRequired"`
+			CrashBoundaries            bool `json:"crashBoundaryCoverageRequired"`
+			RaceCoverage               bool `json:"raceCoverageRequired"`
+			FuzzCoverage               bool `json:"fuzzCoverageRequired"`
+			ServingCutoverPhase        int  `json:"servingCutoverPhase"`
+			ProductionPerformanceClaim bool `json:"productionPerformanceClaim"`
+		} `json:"qualificationContracts"`
 		Clients struct {
 			GoRankingBuilder             bool `json:"goLexicalRankingBuilder"`
 			GoMembershipBuilder          bool `json:"goLexicalMembershipBuilder"`
@@ -170,8 +207,8 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 		t.Fatalf("decode phase 7 lexical contract fixture: %v", err)
 	}
 
-	expectedScenarios := []string{"SR-LEXICAL-FORMAT-001", "SR-LEXICAL-CATALOG-001", "SR-LEXICAL-CLIENTS-001", "SR-LEXICAL-ANALYZER-DOCUMENT-001"}
-	if fixture.Phase != 7 || fixture.Tranche != "native-lexical-contracts-7a-through-7c" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expectedScenarios) || len(fixture.Scenarios) != len(expectedScenarios) {
+	expectedScenarios := []string{"SR-LEXICAL-FORMAT-001", "SR-LEXICAL-CATALOG-001", "SR-LEXICAL-CLIENTS-001", "SR-LEXICAL-ANALYZER-DOCUMENT-001", "SR-LEXICAL-TARGET-SEGMENT-001", "SR-LEXICAL-EXACT-RANKING-001", "SR-LEXICAL-GENERATION-RECOVERY-001", "SR-LEXICAL-SHADOW-QUALIFICATION-001"}
+	if fixture.Phase != 7 || fixture.Tranche != "native-lexical-core-7a-through-7h" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expectedScenarios) || len(fixture.Scenarios) != len(expectedScenarios) {
 		t.Fatal("invalid phase 7 lexical fixture identity")
 	}
 	for index, scenario := range fixture.Scenarios {
@@ -181,7 +218,7 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 	}
 
 	boundary := fixture.Boundary
-	if boundary.Tranche != "7A-7C" || boundary.ConfigurationOnly || !boundary.PhysicalFormatFrozen || !boundary.AnalyzerRuntimeImplemented || !boundary.StableDocumentsImplemented || boundary.ImmutableSegmentsImplemented || boundary.RankingRuntimeImplemented || boundary.TargetGenerationBuildEnabled || boundary.ShadowComparisonEnabled || !boundary.LegacyLexicalServingAuthority || boundary.RetrievalExecutionIncluded || boundary.LegacySearchCutoverIncluded || boundary.ReplacementGQLSearchIncluded || boundary.SearchProfilesIncluded || boundary.HybridFusionIncluded || boundary.ANNWorkReopened || boundary.DestructiveAuthorized {
+	if boundary.Tranche != "7A-7H" || boundary.ConfigurationOnly || !boundary.PhysicalFormatFrozen || !boundary.AnalyzerRuntimeImplemented || !boundary.StableDocumentsImplemented || !boundary.ImmutableSegmentsImplemented || !boundary.RankingRuntimeImplemented || !boundary.TargetGenerationBuildEnabled || !boundary.ShadowComparisonEnabled || !boundary.LegacyLexicalServingAuthority || boundary.RetrievalExecutionIncluded || boundary.LegacySearchCutoverIncluded || boundary.ReplacementGQLSearchIncluded || boundary.SearchProfilesIncluded || boundary.HybridFusionIncluded || boundary.ANNWorkReopened || boundary.DestructiveAuthorized {
 		t.Fatal("phase 7A-7C boundary drifted")
 	}
 
@@ -203,6 +240,15 @@ func TestSemanticRefactoringPhase7LexicalConfigurationContractFixture(t *testing
 	analyzerDocument := fixture.AnalyzerDocument
 	if analyzerDocument.RuntimeContract != "mycel-lexical-analyzer-runtime-v1" || analyzerDocument.UnicodeVersion != "15.0.0" || analyzerDocument.Normalization != "NFC" || analyzerDocument.OffsetUnit != "UTF8_BYTES" || !reflect.DeepEqual(analyzerDocument.BuiltIns, []string{"standard", "keyword", "english", "french", "technical"}) || !analyzerDocument.VersionedCatalogPipelines || !analyzerDocument.UnsupportedParameters || !analyzerDocument.CompatibilityFingerprinted || analyzerDocument.MaximumSourceBytes != 16<<20 || analyzerDocument.MaximumMappedRunes != 1<<19 || analyzerDocument.MaximumMappingComparisons != 4<<20 || analyzerDocument.MaximumTermBytes != 32<<10 || analyzerDocument.MaximumTokens != 1<<20 || analyzerDocument.MaximumStopWordBytes != 1<<20 || !analyzerDocument.StableFieldIDs || !analyzerDocument.StableDocumentIDs || !analyzerDocument.RepeatedBoundaries || analyzerDocument.PhraseCrossesValues || analyzerDocument.PhraseCrossesFields || !analyzerDocument.CanonicalFieldsOnly || analyzerDocument.LegacyContentFallback || analyzerDocument.LegacyPropsFallback || analyzerDocument.DisplayPathFallback || !analyzerDocument.WildcardDeterministic || !analyzerDocument.WildcardExcludesMeta || !analyzerDocument.NodeAndEdgeDocuments || analyzerDocument.SourceTextStored {
 		t.Fatal("phase 7 analyzer/document contract drifted")
+	}
+
+	rankingGeneration := fixture.RankingGeneration
+	if !rankingGeneration.ExactBM25 || !rankingGeneration.ExactBM25F || !rankingGeneration.StructuredExpressions || !rankingGeneration.PositionsOnlyForPhrase || !rankingGeneration.StableUUIDTieBreak || !rankingGeneration.IncrementalEqualsFull || !rankingGeneration.MixedPopulationsRejected || !rankingGeneration.FlushMergeInvariant || rankingGeneration.ManifestVersion != 1 || !rankingGeneration.ConditionalPublication || !rankingGeneration.ReaderPinning || !rankingGeneration.ReclamationAfterLastPin || !rankingGeneration.DiscardsUnpublished || !rankingGeneration.SizeTieredMerge || !rankingGeneration.EncryptionEnvelope || !rankingGeneration.PlaintextChecksum || !rankingGeneration.SnapshotReplay || !rankingGeneration.SchedulerIntegrated || rankingGeneration.TargetReadyState != "TARGET_READY_NON_SERVING" {
+		t.Fatal("phase 7 ranking/generation contract drifted")
+	}
+	qualification := fixture.Qualification
+	if qualification.MaximumQueries != 100 || qualification.MaximumEligibleDocuments != 10000 || qualification.MaximumResults != 10000 || !qualification.StopsFirstMismatch || !qualification.ReportsExcludeQueries || !qualification.ReportsExcludePaths || !qualification.AnalyzerEvidence || !qualification.DeterministicDigest || !qualification.ColdRestart || !qualification.CrashBoundaries || !qualification.RaceCoverage || !qualification.FuzzCoverage || qualification.ServingCutoverPhase != 8 || qualification.ProductionPerformanceClaim {
+		t.Fatal("phase 7 qualification contract drifted")
 	}
 
 	clients := fixture.Clients

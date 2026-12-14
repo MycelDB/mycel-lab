@@ -65,10 +65,13 @@ mycel-lab phase6 list
 mycel-lab phase6 run SR-ANN-EXECUTION-001 --workspace-root .. --require-clean
 mycel-lab phase6 run-all --workspace-root .. --require-clean
 make phase6-contracts
-# Validate the non-destructive Phase 7A-7C target-format, catalog/client,
-# analyzer-runtime, and stable-document contracts. This does not build or serve
-# a target lexical generation.
-GOWORK=off go test ./internal/reliability/spec -run Phase7Lexical
+# Execute credential-free, non-destructive Phase 7A-7H target-segment, exact
+# ranking, generation/recovery, and shadow-qualification scenarios. Target
+# generations remain non-serving and legacy lexical authority is unchanged.
+mycel-lab phase7 list
+mycel-lab phase7 run SR-LEXICAL-EXACT-RANKING-001 --workspace-root .. --require-clean
+mycel-lab phase7 run-all --workspace-root .. --require-clean
+make phase7-contracts
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -240,17 +243,16 @@ Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
 
-The Phase 7 lexical contract fixture now pins Phases 7A-7C: the isolated
-`search/lexical-target` root, `MYCLLEX1` format identity, sections, checksums,
-limits, iterator/failure rules, additive typed expressions, BM25/BM25F,
-stable-field projections, immutable analyzer bindings, SDK builders, Console
-display, deterministic built-in analyzer runtime, and UUID-based node/edge
-logical documents. It also pins the negative boundary: no immutable target
-segment is built or published, no lexical ranking runtime or retrieval branch
-is enabled, and no legacy serving cutover, GQL `SEARCH`, Search Profile, hybrid
-fusion, destructive qualification, or reopened ANN work is claimed. Phase 7D
-target-segment implementation and later shadow-comparison runners remain
-deferred.
+The Phase 7 lexical contract and source-only runner pin Phases 7A-7H: the
+isolated `search/lexical-target` root, deterministic `MYCLLEX1` segments, exact
+BM25/BM25F and structured-expression evaluation, incremental statistics,
+replica-local encrypted generation manifests, pinning/reclamation/recovery,
+scheduler-bounded snapshot-plus-journal builds, and bounded redacted shadow
+comparison. Reports are written under `artifacts/phase7-contract/`. The negative
+boundary remains explicit: target generations are non-serving; there is no
+retrieval-service branch, legacy SearchService cutover, GQL `SEARCH`, Search
+Profile, hybrid fusion, destructive qualification, or reopened ANN work. Serving
+cutover remains Phase 8.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:
