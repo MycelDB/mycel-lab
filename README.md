@@ -72,6 +72,12 @@ mycel-lab phase7 list
 mycel-lab phase7 run SR-LEXICAL-EXACT-RANKING-001 --workspace-root .. --require-clean
 mycel-lab phase7 run-all --workspace-root .. --require-clean
 make phase7-contracts
+# Execute credential-free, non-destructive Phase 8 exact DAAT, typed retrieval,
+# controlled cutover, SDK, and Console source-contract scenarios.
+mycel-lab phase8 list
+mycel-lab phase8 run SR-LEXICAL-TYPED-RETRIEVAL-001 --workspace-root .. --require-clean
+mycel-lab phase8 run-all --workspace-root .. --require-clean
+make phase8-contracts
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -242,6 +248,13 @@ approved release artifact root and redaction-scanned before acceptance.
 Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
+
+The Phase 8 lexical-serving contract and source-only runner pin exact DAAT,
+typed Execute/Explain, continuation binding, legacy translation, CAS-bound
+cutover, legacy-write disablement, SDK helpers, and the qualified Console typed
+retrieval route. Reports are written under `artifacts/phase8-contract/`. Runtime
+registration, operator promotion tooling, distributed restart qualification,
+and destructive environments remain explicit exit blockers.
 
 The Phase 7 lexical contract and source-only runner pin Phases 7A-7H: the
 isolated `search/lexical-target` root, deterministic `MYCLLEX1` segments, exact
