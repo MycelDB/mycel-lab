@@ -78,6 +78,12 @@ mycel-lab phase8 list
 mycel-lab phase8 run SR-LEXICAL-TYPED-RETRIEVAL-001 --workspace-root .. --require-clean
 mycel-lab phase8 run-all --workspace-root .. --require-clean
 make phase8-contracts
+# Execute credential-free, non-destructive Phase 9 shared query/retrieval,
+# typed GQL SEARCH, cache/cursor, SDK, and Console source-contract scenarios.
+mycel-lab phase9 list
+mycel-lab phase9 run SR-GQL-SEARCH-001 --workspace-root .. --require-clean
+mycel-lab phase9 run-all --workspace-root .. --require-clean
+make phase9-contracts
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -248,6 +254,14 @@ approved release artifact root and redaction-scanned before acceptance.
 Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
+
+The Phase 9 shared-retrieval contract and source-only runner pin typed GQL
+`SEARCH`, one execution-wide resource tracker, immutable version binding,
+value-free bounded plan templates, principal/security/snapshot-bound cursors,
+provider-free continuation, and coordinated Go, Rust, and Console delivery.
+Reports are written under `artifacts/phase9-contract/`. Flat/exact remains the
+only production-vetted vector family; Search Profiles, graph assistance,
+replacement hybrid fusion, and destructive qualification remain deferred.
 
 The Phase 8 lexical-serving contract and source-only runner pin exact DAAT,
 typed Execute/Explain, continuation binding, legacy translation, CAS-bound

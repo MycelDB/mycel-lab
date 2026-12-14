@@ -72,6 +72,22 @@ func TestRunPhase8ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
 	}
 }
 
+func TestRunPhase9ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase9", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase9 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-SHARED-QUERY-CORE-001", "SR-GQL-SEARCH-001", "SR-QUERY-CLIENTS-001", "SR-SHARED-RETRIEVAL-QUALIFICATION-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase9 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 4 {
+		t.Fatalf("phase9 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
 func TestRunPhase6ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"phase6", "list"}, &stdout, &stderr)
