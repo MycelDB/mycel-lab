@@ -20,7 +20,7 @@
     "legacyHybridFailsClosedAfterPromotion": true,
     "productionRuntimeRegistrationsComplete": true,
     "operatorPromotionToolingComplete": true,
-    "distributedRestartQualificationComplete": false,
+    "distributedRestartQualificationComplete": true,
     "replacementHybridPlannerIncluded": false,
     "gqlSearchIncluded": false,
     "searchProfilesIncluded": false,
@@ -60,7 +60,13 @@
     "authorityStatePersistentAcrossRestart": true,
     "rollbackCatchupVerifiedUnderLocalQuiesce": true,
     "standaloneOperatorCommandsAvailable": true,
-    "multiNodeOperatorCommandsFailClosed": true,
+    "multiNodeCommandsUseSystemRaftAuthority": true,
+    "multiNodeWithoutReplicatedAuthorityFailsClosed": true,
+    "linearizableAuthorityReadsRequired": true,
+    "allConfiguredMembersRequired": true,
+    "unavailableMemberBlocksTransition": true,
+    "recoveredMemberCompletesExistingChallenge": true,
+    "replicaLocalRollbackCatchupRequired": true,
     "oldArtifactsRetainedThroughPhase8": true,
     "legacyHybridPolicyAfterPromotion": "FAIL_CLOSED_INDEX_NOT_READY"
   },
@@ -105,7 +111,7 @@
     },
     {
       "id": "SR-LEXICAL-CUTOVER-001",
-      "name": "cas-bound-promotion-legacy-write-gate-and-explicit-rollback",
+      "name": "persistent-and-system-raft-cutover-across-restart-leader-change-and-recovery",
       "nonDestructive": true,
       "checks": [
         "legacy-authority-default",
@@ -117,7 +123,12 @@
         "legacy-status-fails-closed-after-promotion",
         "rollback-catches-up-before-reenabling-legacy-writes",
         "standalone-operator-commands-ingest-bounded-equivalence-evidence",
-        "distributed-operator-command-fails-closed",
+        "multi-node-without-replicated-authority-fails-closed",
+        "distributed-system-raft-authority-is-linearizable",
+        "all-configured-members-must-acknowledge",
+        "unavailable-member-blocks-transition-until-recovery",
+        "daemon-restart-and-leader-change-preserve-native-authority",
+        "replica-local-rollback-catchup-precedes-cluster-cas",
         "restart-restores-native-authority-before-service-start"
       ]
     },

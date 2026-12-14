@@ -252,9 +252,11 @@ qualification.
 The Phase 8 lexical-serving contract and source-only runner pin exact DAAT,
 typed Execute/Explain, continuation binding, legacy translation, CAS-bound
 cutover, legacy-write disablement, SDK helpers, and the qualified Console typed
-retrieval route. Reports are written under `artifacts/phase8-contract/`. Runtime
-registration, operator promotion tooling, distributed restart qualification,
-and destructive environments remain explicit exit blockers.
+retrieval route. Reports are written under `artifacts/phase8-contract/`. The
+cutover scenario includes system-Raft all-member promotion/rollback, blocked
+transition and member recovery, leader change, and real-daemon restart evidence.
+Destructive Compose and k3d environments remain separately approval-bound and
+are not implied by these source-contract results.
 
 The Phase 7 lexical contract and source-only runner pin Phases 7A-7H: the
 isolated `search/lexical-target` root, deterministic `MYCLLEX1` segments, exact

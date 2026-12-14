@@ -62,12 +62,12 @@ func Definitions() []Definition {
 			}},
 		},
 		{
-			ID: "SR-LEXICAL-CUTOVER-001", Name: "cas-bound-promotion-legacy-write-gate-and-explicit-rollback",
+			ID: "SR-LEXICAL-CUTOVER-001", Name: "persistent-and-system-raft-cutover-across-restart-leader-change-and-recovery",
 			Steps: []Step{{
 				ID: "daemon-cutover-contract", Repository: "mycel", Command: "go",
-				Args:   []string{"test", "./internal/search/lexical/cutover", "./internal/search/lexical/service", "./internal/daemon/api/client", "./internal/daemon/app", "./internal/cli/cmd", "-run", "^(TestPromote|TestPromotion|TestPersistentController|TestOperatorMailbox|TestModuleLegacyWriteGate|TestModuleInitRestoresPersistentNativeAuthority|TestNativePromotion|TestNativeLexicalRuntime|TestLexicalCutoverOperator|TestAdminLexicalCutover|TestReadLexicalEquivalence)", "-count=1"},
+				Args:   []string{"test", "-p=1", "./internal/search/lexical/cutover", "./internal/search/lexical/service", "./internal/daemon/api/client", "./internal/daemon/app", "./internal/cli/cmd", "-run", "^(TestPromote|TestPromotion|TestPersistentController|TestOperatorMailbox|TestModuleLegacyWriteGate|TestModuleInitRestoresPersistentNativeAuthority|TestNativePromotion|TestNativeLexicalRuntime|TestLexicalCutoverOperator|TestAdminLexicalCutover|TestReadLexicalEquivalence|TestReplicatedCutover|TestNativeLexicalAuthoritySurvivesRealDaemonRestartAndRollback|TestThreeDaemonLexicalCutoverPromotesAcrossLeaderChangeAndRollsBack)", "-count=1"},
 				Env:    map[string]string{"GOWORK": "off"},
-				Checks: []string{"legacy-authority-default", "production-runtime-registers-only-active-ready-versions", "promotion-requires-complete-qualified-evidence", "promotion-and-rollback-use-persistent-revision-cas", "successful-promotion-disables-legacy-writes", "legacy-hybrid-fails-closed-after-promotion", "legacy-status-fails-closed-after-promotion", "rollback-catches-up-before-reenabling-legacy-writes", "standalone-operator-commands-ingest-bounded-equivalence-evidence", "distributed-operator-command-fails-closed", "restart-restores-native-authority-before-service-start"},
+				Checks: []string{"legacy-authority-default", "production-runtime-registers-only-active-ready-versions", "promotion-requires-complete-qualified-evidence", "promotion-and-rollback-use-persistent-revision-cas", "successful-promotion-disables-legacy-writes", "legacy-hybrid-fails-closed-after-promotion", "legacy-status-fails-closed-after-promotion", "rollback-catches-up-before-reenabling-legacy-writes", "standalone-operator-commands-ingest-bounded-equivalence-evidence", "multi-node-without-replicated-authority-fails-closed", "distributed-system-raft-authority-is-linearizable", "all-configured-members-must-acknowledge", "unavailable-member-blocks-transition-until-recovery", "daemon-restart-and-leader-change-preserve-native-authority", "replica-local-rollback-catchup-precedes-cluster-cas", "restart-restores-native-authority-before-service-start"},
 			}},
 		},
 		{
