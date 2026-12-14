@@ -65,9 +65,9 @@ func Definitions() []Definition {
 			ID: "SR-LEXICAL-CUTOVER-001", Name: "cas-bound-promotion-legacy-write-gate-and-explicit-rollback",
 			Steps: []Step{{
 				ID: "daemon-cutover-contract", Repository: "mycel", Command: "go",
-				Args:   []string{"test", "./internal/search/lexical/cutover", "./internal/search/lexical/service", "./internal/daemon/api/client", "-run", "^(TestPromote|TestPromotion|TestModuleLegacyWriteGate|TestNativePromotion)", "-count=1"},
+				Args:   []string{"test", "./internal/search/lexical/cutover", "./internal/search/lexical/service", "./internal/daemon/api/client", "./internal/daemon/app", "./internal/cli/cmd", "-run", "^(TestPromote|TestPromotion|TestPersistentController|TestOperatorMailbox|TestModuleLegacyWriteGate|TestModuleInitRestoresPersistentNativeAuthority|TestNativePromotion|TestNativeLexicalRuntime|TestLexicalCutoverOperator|TestAdminLexicalCutover|TestReadLexicalEquivalence)", "-count=1"},
 				Env:    map[string]string{"GOWORK": "off"},
-				Checks: []string{"legacy-authority-default", "promotion-requires-complete-qualified-evidence", "promotion-and-rollback-use-revision-cas", "successful-promotion-disables-legacy-writes", "legacy-hybrid-fails-closed-after-promotion", "legacy-status-fails-closed-after-promotion", "rollback-reenables-legacy-writes"},
+				Checks: []string{"legacy-authority-default", "production-runtime-registers-only-active-ready-versions", "promotion-requires-complete-qualified-evidence", "promotion-and-rollback-use-persistent-revision-cas", "successful-promotion-disables-legacy-writes", "legacy-hybrid-fails-closed-after-promotion", "legacy-status-fails-closed-after-promotion", "rollback-catches-up-before-reenabling-legacy-writes", "standalone-operator-commands-ingest-bounded-equivalence-evidence", "distributed-operator-command-fails-closed", "restart-restores-native-authority-before-service-start"},
 			}},
 		},
 		{

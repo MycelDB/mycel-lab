@@ -18,8 +18,8 @@
     "promotionRequiresExplicitEvidence": true,
     "legacyWritesDisabledOnlyAfterPromotion": true,
     "legacyHybridFailsClosedAfterPromotion": true,
-    "productionRuntimeRegistrationsComplete": false,
-    "operatorPromotionToolingComplete": false,
+    "productionRuntimeRegistrationsComplete": true,
+    "operatorPromotionToolingComplete": true,
     "distributedRestartQualificationComplete": false,
     "replacementHybridPlannerIncluded": false,
     "gqlSearchIncluded": false,
@@ -57,6 +57,10 @@
     "promotionEvidence": ["TARGET_READY", "EQUIVALENCE_QUALIFIED", "ROLLBACK_READY", "QUALIFICATION_DIGEST", "COMPLETE_INDEX_VERSIONS"],
     "promotionDisablesLegacyWrites": true,
     "rollbackReenablesLegacyWrites": true,
+    "authorityStatePersistentAcrossRestart": true,
+    "rollbackCatchupVerifiedUnderLocalQuiesce": true,
+    "standaloneOperatorCommandsAvailable": true,
+    "multiNodeOperatorCommandsFailClosed": true,
     "oldArtifactsRetainedThroughPhase8": true,
     "legacyHybridPolicyAfterPromotion": "FAIL_CLOSED_INDEX_NOT_READY"
   },
@@ -105,12 +109,16 @@
       "nonDestructive": true,
       "checks": [
         "legacy-authority-default",
+        "production-runtime-registers-only-active-ready-versions",
         "promotion-requires-complete-qualified-evidence",
-        "promotion-and-rollback-use-revision-cas",
+        "promotion-and-rollback-use-persistent-revision-cas",
         "successful-promotion-disables-legacy-writes",
         "legacy-hybrid-fails-closed-after-promotion",
         "legacy-status-fails-closed-after-promotion",
-        "rollback-reenables-legacy-writes"
+        "rollback-catches-up-before-reenabling-legacy-writes",
+        "standalone-operator-commands-ingest-bounded-equivalence-evidence",
+        "distributed-operator-command-fails-closed",
+        "restart-restores-native-authority-before-service-start"
       ]
     },
     {

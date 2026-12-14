@@ -62,13 +62,17 @@ func TestSemanticRefactoringPhase8LexicalServingContractFixture(t *testing.T) {
 			UnregisteredFails      bool     `json:"unregisteredVersionFailsIndexNotReady"`
 		} `json:"servingContracts"`
 		Cutover struct {
-			InitialAuthority     string   `json:"authorityInitial"`
-			RevisionCAS          bool     `json:"promotionAndRollbackRevisionCas"`
-			PromotionEvidence    []string `json:"promotionEvidence"`
-			DisablesLegacyWrites bool     `json:"promotionDisablesLegacyWrites"`
-			RollbackWrites       bool     `json:"rollbackReenablesLegacyWrites"`
-			RetainsArtifacts     bool     `json:"oldArtifactsRetainedThroughPhase8"`
-			HybridPolicy         string   `json:"legacyHybridPolicyAfterPromotion"`
+			InitialAuthority        string   `json:"authorityInitial"`
+			RevisionCAS             bool     `json:"promotionAndRollbackRevisionCas"`
+			PromotionEvidence       []string `json:"promotionEvidence"`
+			DisablesLegacyWrites    bool     `json:"promotionDisablesLegacyWrites"`
+			RollbackWrites          bool     `json:"rollbackReenablesLegacyWrites"`
+			PersistentRestart       bool     `json:"authorityStatePersistentAcrossRestart"`
+			VerifiedRollbackCatchup bool     `json:"rollbackCatchupVerifiedUnderLocalQuiesce"`
+			StandaloneCommands      bool     `json:"standaloneOperatorCommandsAvailable"`
+			MultiNodeFailsClosed    bool     `json:"multiNodeOperatorCommandsFailClosed"`
+			RetainsArtifacts        bool     `json:"oldArtifactsRetainedThroughPhase8"`
+			HybridPolicy            string   `json:"legacyHybridPolicyAfterPromotion"`
 		} `json:"cutoverContracts"`
 		Clients struct {
 			GoTyped         bool `json:"goTypedLexicalExecuteExplain"`
@@ -104,7 +108,7 @@ func TestSemanticRefactoringPhase8LexicalServingContractFixture(t *testing.T) {
 		}
 	}
 	boundary := fixture.Boundary
-	if !boundary.ExactDAAT || !boundary.TypedExecuteExplain || !boundary.LegacyTranslation || !boundary.LegacyAuthorityDefault || !boundary.ExplicitPromotionEvidence || !boundary.LegacyWritesAfterPromotion || !boundary.LegacyHybridFailsClosed || boundary.RuntimeRegistrationsComplete || boundary.OperatorToolingComplete || boundary.RestartQualificationComplete || boundary.ReplacementHybridPlanner || boundary.GQLSearch || boundary.SearchProfiles || boundary.ANNWorkReopened || boundary.DestructiveAuthorized {
+	if !boundary.ExactDAAT || !boundary.TypedExecuteExplain || !boundary.LegacyTranslation || !boundary.LegacyAuthorityDefault || !boundary.ExplicitPromotionEvidence || !boundary.LegacyWritesAfterPromotion || !boundary.LegacyHybridFailsClosed || !boundary.RuntimeRegistrationsComplete || !boundary.OperatorToolingComplete || boundary.RestartQualificationComplete || boundary.ReplacementHybridPlanner || boundary.GQLSearch || boundary.SearchProfiles || boundary.ANNWorkReopened || boundary.DestructiveAuthorized {
 		t.Fatal("phase 8 boundary drifted")
 	}
 	execution := fixture.Execution
@@ -116,7 +120,7 @@ func TestSemanticRefactoringPhase8LexicalServingContractFixture(t *testing.T) {
 		t.Fatal("phase 8 serving contract drifted")
 	}
 	cutover := fixture.Cutover
-	if cutover.InitialAuthority != "LEGACY" || !cutover.RevisionCAS || !reflect.DeepEqual(cutover.PromotionEvidence, []string{"TARGET_READY", "EQUIVALENCE_QUALIFIED", "ROLLBACK_READY", "QUALIFICATION_DIGEST", "COMPLETE_INDEX_VERSIONS"}) || !cutover.DisablesLegacyWrites || !cutover.RollbackWrites || !cutover.RetainsArtifacts || cutover.HybridPolicy != "FAIL_CLOSED_INDEX_NOT_READY" {
+	if cutover.InitialAuthority != "LEGACY" || !cutover.RevisionCAS || !reflect.DeepEqual(cutover.PromotionEvidence, []string{"TARGET_READY", "EQUIVALENCE_QUALIFIED", "ROLLBACK_READY", "QUALIFICATION_DIGEST", "COMPLETE_INDEX_VERSIONS"}) || !cutover.DisablesLegacyWrites || !cutover.RollbackWrites || !cutover.PersistentRestart || !cutover.VerifiedRollbackCatchup || !cutover.StandaloneCommands || !cutover.MultiNodeFailsClosed || !cutover.RetainsArtifacts || cutover.HybridPolicy != "FAIL_CLOSED_INDEX_NOT_READY" {
 		t.Fatal("phase 8 cutover contract drifted")
 	}
 	clients := fixture.Clients
