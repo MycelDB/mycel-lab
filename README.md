@@ -96,6 +96,12 @@ mycel-lab phase11 list
 mycel-lab phase11 run SR-STORAGE-GUARDS-001 --workspace-root .. --require-clean
 mycel-lab phase11 run-all --workspace-root .. --require-clean
 make phase11-contracts
+# Execute credential-free, non-destructive Phase 12 API/daemon/SDK/Console
+# removed-surface absence and fail-closed legacy archive contracts.
+mycel-lab phase12 list
+mycel-lab phase12 run SR-PHASE12-REMOVED-SURFACES-001 --workspace-root .. --require-clean
+mycel-lab phase12 run-all --workspace-root .. --require-clean
+make phase12-contracts
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -266,6 +272,15 @@ approved release artifact root and redaction-scanned before acceptance.
 Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
+
+The Phase 12 obsolete-surface-removal contract verifies API descriptor absence,
+daemon registration and CLI absence, direct Go and Rust replacement clients,
+Console route/Tauri-command/role-capability removal, and fail-closed restore of
+archives containing non-default legacy semantic modes. Reports are written
+under `artifacts/phase12-contract/`. The scenarios are credential-free and do
+not create an environment or authorize archive, reset, retained-volume,
+Compose, or k3d execution. Compatibility metadata remains on the last qualified
+release until coordinated Phase 12 exit review.
 
 The Phase 11 managed-generation and retrieval-storage contract pins authoritative
 `MYCEL_MANAGED`, `EXTERNAL`, and `EITHER` origin arbitration, provider attempt
