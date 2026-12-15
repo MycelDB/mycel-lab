@@ -77,6 +77,16 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			Performance   bool   `json:"performanceClaimsAuthorized"`
 			ANN           string `json:"annAdvancement"`
 		} `json:"referenceWorkloadContracts"`
+		SDKRaw struct {
+			Canonical     bool `json:"canonicalAPIFixtureRequired"`
+			GoIdentical   bool `json:"goFixtureByteIdentical"`
+			RustIdentical bool `json:"rustFixtureByteIdentical"`
+			Continuation  bool `json:"opaqueContinuationPreserved"`
+			Omission      bool `json:"sensitiveFirstPageInputsOmitted"`
+			Structured    bool `json:"typedStructuredErrorsDecoded"`
+			Uint64        bool `json:"largeUint64EvidenceStringSafe"`
+			Synthesized   bool `json:"daemonEvidenceSynthesizedBySDKs"`
+		} `json:"sdkInteroperabilityContracts"`
 		Console struct {
 			Playwright, Marker, Replacement, Removed, Live bool
 		} `json:"-"`
@@ -116,7 +126,7 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 	if err := json.Unmarshal(contents, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	expected := []string{"SR-PHASE13-EVIDENCE-CONTRACT-001", "SR-PHASE13-METRICS-001", "SR-PHASE13-REFERENCE-WORKLOAD-001", "SR-PHASE13-CONSOLE-DETERMINISTIC-001"}
+	expected := []string{"SR-PHASE13-EVIDENCE-CONTRACT-001", "SR-PHASE13-METRICS-001", "SR-PHASE13-REFERENCE-WORKLOAD-001", "SR-PHASE13-SDK-INTEROPERABILITY-001", "SR-PHASE13-CONSOLE-DETERMINISTIC-001"}
 	if fixture.Phase != 13 || fixture.Tranche != "distributed-hardening-release-evidence-infrastructure" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expected) || len(fixture.Scenarios) != len(expected) {
 		t.Fatal("invalid phase 13 identity")
 	}
@@ -140,6 +150,10 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 	r := fixture.ReferenceValues
 	if !r.Seeds || !r.Exact || !r.Lexical || !r.RRF || !r.Graph || !r.Mixed || !r.Mutations || !r.Continuations || !r.InvalidTokens || !r.SecurityChurn || !r.ColdWarm || r.Performance || r.ANN != "not_applicable" {
 		t.Fatal("reference workload contract drifted")
+	}
+	s := fixture.SDKRaw
+	if !s.Canonical || !s.GoIdentical || !s.RustIdentical || !s.Continuation || !s.Omission || !s.Structured || !s.Uint64 || s.Synthesized {
+		t.Fatal("SDK interoperability contract drifted")
 	}
 	c := fixture.ConsoleRaw
 	if !c.Playwright || !c.Marker || !c.Replacement || c.Removed || c.Live {

@@ -7,6 +7,7 @@
     "SR-PHASE13-EVIDENCE-CONTRACT-001",
     "SR-PHASE13-METRICS-001",
     "SR-PHASE13-REFERENCE-WORKLOAD-001",
+    "SR-PHASE13-SDK-INTEROPERABILITY-001",
     "SR-PHASE13-CONSOLE-DETERMINISTIC-001"
   ],
   "phaseBoundary": {
@@ -56,6 +57,16 @@
     "coldWarmDimensionsRequired": true,
     "performanceClaimsAuthorized": false,
     "annAdvancement": "not_applicable"
+  },
+  "sdkInteroperabilityContracts": {
+    "canonicalAPIFixtureRequired": true,
+    "goFixtureByteIdentical": true,
+    "rustFixtureByteIdentical": true,
+    "opaqueContinuationPreserved": true,
+    "sensitiveFirstPageInputsOmitted": true,
+    "typedStructuredErrorsDecoded": true,
+    "largeUint64EvidenceStringSafe": true,
+    "daemonEvidenceSynthesizedBySDKs": false
   },
   "consoleContracts": {
     "playwrightDeterministicProject": true,
@@ -133,6 +144,23 @@
         "cold-and-warm-cache-dimensions",
         "correctness-only-claims-and-ann-closure",
         "workload-reference-sha256-is-bound"
+      ]
+    },
+    {
+      "id": "SR-PHASE13-SDK-INTEROPERABILITY-001",
+      "name": "go-rust-continuation-and-structured-error-interoperability",
+      "nonDestructive": true,
+      "checks": [
+        "go-sdk-preserves-opaque-continuation-bytes",
+        "go-sdk-omits-sensitive-first-page-inputs",
+        "go-sdk-decodes-typed-structured-error-envelope",
+        "go-sdk-preserves-large-uint64-evidence-as-decimal-strings",
+        "rust-sdk-preserves-opaque-continuation-bytes",
+        "rust-sdk-omits-sensitive-first-page-inputs",
+        "rust-sdk-decodes-typed-structured-error-envelope",
+        "rust-sdk-preserves-large-uint64-evidence-as-decimal-strings",
+        "api-go-rust-fixture-bytes-are-identical",
+        "interoperability-fixture-sha256-is-pinned"
       ]
     },
     {
