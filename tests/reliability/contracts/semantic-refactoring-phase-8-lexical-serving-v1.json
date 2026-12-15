@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "phase": 8,
+  "tranche": "lexical-serving-read-views-execution-cutover-and-clients",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-LEXICAL-DAAT-EXECUTION-001",
+    "SR-LEXICAL-TYPED-RETRIEVAL-001",
+    "SR-LEXICAL-CUTOVER-001",
+    "SR-LEXICAL-CLIENTS-001"
+  ],
+  "phaseBoundary": {
+    "exactDaatImplemented": true,
+    "typedExecuteExplainImplemented": true,
+    "legacyTranslationImplemented": true,
+    "legacyAuthorityDefault": true,
+    "promotionRequiresExplicitEvidence": true,
+    "legacyWritesDisabledOnlyAfterPromotion": true,
+    "legacyHybridFailsClosedAfterPromotion": true,
+    "productionRuntimeRegistrationsComplete": true,
+    "operatorPromotionToolingComplete": true,
+    "distributedRestartQualificationComplete": true,
+    "replacementHybridPlannerIncluded": false,
+    "gqlSearchIncluded": false,
+    "searchProfilesIncluded": false,
+    "annWorkReopened": false,
+    "destructiveQualificationAuthorized": false
+  },
+  "executionContracts": {
+    "strategies": ["EXHAUSTIVE", "DAAT_AUTO", "DAAT_GRAPH_FIRST", "DAAT_LEXICAL_FIRST"],
+    "daatExhaustiveEquivalent": true,
+    "stableUuidTieBreak": true,
+    "notRequiresExplicitEligibleUniverse": true,
+    "phrasePositionGapsPreserved": true,
+    "phrasesCrossFields": false,
+    "phrasesCrossRepeatedValues": false,
+    "searchAnalyzerPinnedAfterReadView": true,
+    "analyzerCompatibilityFailsClosed": true,
+    "sharedStatisticsRequireHomogeneousPopulation": true,
+    "mixedPopulationAuthorizedFirstFallback": true,
+    "partialFallbackAllowed": false
+  },
+  "servingContracts": {
+    "coveragePolicies": ["INDEX_ONLY", "WAIT_FOR_INDEX", "SNAPSHOT_COMPLETE"],
+    "currentSecurityOverridesHistoricalSnapshots": true,
+    "ordinarySuppressionsFenceObsoleteContent": true,
+    "historicalExpiryDistinct": true,
+    "missingDerivedDataDistinct": true,
+    "continuationBindsRequestIndexPathRankingPlanSnapshotSecurity": true,
+    "explainSideEffectFree": true,
+    "unregisteredVersionFailsIndexNotReady": true
+  },
+  "cutoverContracts": {
+    "authorityInitial": "LEGACY",
+    "promotionAndRollbackRevisionCas": true,
+    "promotionEvidence": ["TARGET_READY", "EQUIVALENCE_QUALIFIED", "ROLLBACK_READY", "QUALIFICATION_DIGEST", "COMPLETE_INDEX_VERSIONS"],
+    "promotionDisablesLegacyWrites": true,
+    "rollbackReenablesLegacyWrites": true,
+    "authorityStatePersistentAcrossRestart": true,
+    "rollbackCatchupVerifiedUnderLocalQuiesce": true,
+    "standaloneOperatorCommandsAvailable": true,
+    "multiNodeCommandsUseSystemRaftAuthority": true,
+    "multiNodeWithoutReplicatedAuthorityFailsClosed": true,
+    "linearizableAuthorityReadsRequired": true,
+    "allConfiguredMembersRequired": true,
+    "unavailableMemberBlocksTransition": true,
+    "recoveredMemberCompletesExistingChallenge": true,
+    "replicaLocalRollbackCatchupRequired": true,
+    "oldArtifactsRetainedThroughPhase8": true,
+    "legacyHybridPolicyAfterPromotion": "FAIL_CLOSED_INDEX_NOT_READY"
+  },
+  "clientContracts": {
+    "goTypedLexicalExecuteExplain": true,
+    "goLexicalPaginationEvidenceErrors": true,
+    "rustTypedLexicalExecuteExplain": true,
+    "rustLexicalPaginationEvidenceErrors": true,
+    "consoleTypedLexicalQualifiedPath": true,
+    "consoleLegacySearchRouteRedirected": true,
+    "consoleDisplaysLexicalEvidence": true,
+    "rawQueryOrSourceInEvidence": false,
+    "localArtifactPathsExposed": false
+  },
+  "contractScenarios": [
+    {
+      "id": "SR-LEXICAL-DAAT-EXECUTION-001",
+      "name": "exact-daat-read-view-runtime-and-security-fences",
+      "nonDestructive": true,
+      "checks": [
+        "daat-exhaustive-equivalence",
+        "phrase-position-gaps-preserved",
+        "immutable-analyzer-binding-enforced",
+        "homogeneous-shared-statistics-certified",
+        "authorized-first-mixed-fallback",
+        "historical-expiry-and-security-recheck",
+        "bounded-coverage-evidence"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-TYPED-RETRIEVAL-001",
+      "name": "typed-execute-explain-continuation-and-legacy-translation",
+      "nonDestructive": true,
+      "checks": [
+        "typed-lexical-execute-and-explain",
+        "explain-is-non-serving-and-redacted",
+        "continuation-plan-binding-fails-closed",
+        "read-write-transaction-rejected-before-work",
+        "legacy-syntax-translates-to-typed-expression",
+        "final-authorization-recheck-before-publication"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-CUTOVER-001",
+      "name": "persistent-and-system-raft-cutover-across-restart-leader-change-and-recovery",
+      "nonDestructive": true,
+      "checks": [
+        "legacy-authority-default",
+        "production-runtime-registers-only-active-ready-versions",
+        "promotion-requires-complete-qualified-evidence",
+        "promotion-and-rollback-use-persistent-revision-cas",
+        "successful-promotion-disables-legacy-writes",
+        "legacy-hybrid-fails-closed-after-promotion",
+        "legacy-status-fails-closed-after-promotion",
+        "rollback-catches-up-before-reenabling-legacy-writes",
+        "standalone-operator-commands-ingest-bounded-equivalence-evidence",
+        "multi-node-without-replicated-authority-fails-closed",
+        "distributed-system-raft-authority-is-linearizable",
+        "all-configured-members-must-acknowledge",
+        "unavailable-member-blocks-transition-until-recovery",
+        "daemon-restart-and-leader-change-preserve-native-authority",
+        "replica-local-rollback-catchup-precedes-cluster-cas",
+        "restart-restores-native-authority-before-service-start"
+      ]
+    },
+    {
+      "id": "SR-LEXICAL-CLIENTS-001",
+      "name": "typed-lexical-sdk-and-console-delivery",
+      "nonDestructive": true,
+      "checks": [
+        "api-phase8-contract-synchronized",
+        "go-sdk-typed-execute-explain-pagination-evidence-errors",
+        "rust-sdk-typed-execute-explain-pagination-evidence-errors",
+        "console-qualified-path-uses-typed-retrieval",
+        "console-lexical-evidence-and-pagination",
+        "console-legacy-search-route-redirected",
+        "phase8-source-contract-is-nondestructive-and-redacted"
+      ]
+    }
+  ],
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "queryText",
+      "rawQuery",
+      "sourceValue",
+      "normalizedTerms",
+      "authorizationRevision",
+      "pageToken",
+      "retrievalSessionId",
+      "localPath",
+      "credential",
+      "secret",
+      "token"
+    ]
+  }
+}
