@@ -1,0 +1,1331 @@
+diff --git a/cmd/myceld/main.go b/cmd/myceld/main.go
+index 28159dbf..afba9d3f 100644
+--- a/cmd/myceld/main.go
++++ b/cmd/myceld/main.go
+@@ -2,11 +2,26 @@ package main
+ 
+ import (
+ 	"context"
++	"fmt"
+ 	"os"
++	"time"
+ 
++	"github.com/myceldb/mycel/internal/commitdiag"
+ 	"github.com/myceldb/mycel/internal/daemon/app"
+ )
+ 
+ func main() {
+-	os.Exit(app.Run(context.Background()))
++	recorder, err := commitdiag.OpenDaemonFromEnv()
++	if err != nil {
++		fmt.Fprintln(os.Stderr, "commit diagnostic capture setup failed")
++		os.Exit(2)
++	}
++	commitdiag.Install(recorder)
++	code := app.Run(context.Background())
++	if recorder != nil {
++		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
++		_ = recorder.Shutdown(ctx)
++		cancel()
++	}
++	os.Exit(code)
+ }
+diff --git a/internal/clustering/backend/client_forward_client.go b/internal/clustering/backend/client_forward_client.go
+index e6efa1ae..d106ce6c 100644
+--- a/internal/clustering/backend/client_forward_client.go
++++ b/internal/clustering/backend/client_forward_client.go
+@@ -6,6 +6,8 @@ import (
+ 
+ 	"github.com/myceldb/mycel/internal/clustering/consensus"
+ 	"github.com/myceldb/mycel/internal/clustering/routing"
++	"github.com/myceldb/mycel/internal/commitdiag"
++	clientv1 "github.com/myceldb/mycel/internal/gen/mycel/client/v1"
+ 	clusterpb "github.com/myceldb/mycel/internal/gen/mycel/cluster/v1"
+ )
+ 
+@@ -40,6 +42,10 @@ func (c Client) ForwardClientRequest(ctx context.Context, addr string, in Forwar
+ 	if err != nil {
+ 		return ForwardClientRequestResult{}, err
+ 	}
++	finish := func(error) {}
++	if in.Operation == clientv1.TransactionService_CommitTransaction_FullMethodName {
++		ctx, finish = commitdiag.BeginTransaction(ctx, commitdiag.PeerInvoke, in.TransactionID)
++	}
+ 	res, err := clusterpb.NewClusterBackendServiceClient(conn).ForwardClientRequest(ctx, &clusterpb.ForwardClientRequestRequest{
+ 		ProtocolVersion: clusterpb.ClusterProtocolVersion_CLUSTER_PROTOCOL_VERSION_V1,
+ 		ClusterId:       strings.TrimSpace(in.ClusterID),
+@@ -53,6 +59,7 @@ func (c Client) ForwardClientRequest(ctx context.Context, addr string, in Forwar
+ 		Payload:         append([]byte(nil), in.Payload...),
+ 		RequestId:       strings.TrimSpace(in.RequestID),
+ 	})
++	finish(err)
+ 	if err != nil {
+ 		return ForwardClientRequestResult{}, err
+ 	}
+diff --git a/internal/clustering/consensus/group.go b/internal/clustering/consensus/group.go
+index e9b674df..a00fdf82 100644
+--- a/internal/clustering/consensus/group.go
++++ b/internal/clustering/consensus/group.go
+@@ -8,6 +8,7 @@ import (
+ 	"sync"
+ 	"time"
+ 
++	"github.com/myceldb/mycel/internal/commitdiag"
+ 	"go.etcd.io/raft/v3"
+ 	raftpb "go.etcd.io/raft/v3/raftpb"
+ )
+@@ -737,18 +738,24 @@ func (g *Group) Propose(ctx context.Context, cmd RaftCommand) (ProposalResult, e
+ 	waiterRegister := time.Since(stepStart)
+ 	g.recordProposalTiming(cmd.CommandID, func(t *ProposalTiming) { t.WaiterRegister = waiterRegister })
+ 	stepStart = time.Now()
+-	if err := g.node.Propose(ctx, data); err != nil {
++	finishSubmit := commitdiag.BeginRaftStep(ctx, commitdiag.RaftSubmit, cmd.CommandID)
++	submitErr := g.node.Propose(ctx, data)
++	finishSubmit(submitErr)
++	if err := submitErr; err != nil {
+ 		g.forgetWaiter(cmd.CommandID, proposalOutcome{err: err})
+ 		return ProposalResult{}, err
+ 	}
+ 	nodePropose := time.Since(stepStart)
+ 	g.recordProposalTiming(cmd.CommandID, func(t *ProposalTiming) { t.NodePropose = nodePropose })
+ 	waitStart := time.Now()
++	finishWait := commitdiag.BeginRaftStep(ctx, commitdiag.RaftWait, cmd.CommandID)
+ 	select {
+ 	case out := <-ch:
+ 		out.result.Timing.WaitApply = time.Since(waitStart)
++		finishWait(out.err)
+ 		return out.result, out.err
+ 	case <-ctx.Done():
++		finishWait(ctx.Err())
+ 		g.forgetWaiter(cmd.CommandID, proposalOutcome{err: ctx.Err()})
+ 		return ProposalResult{}, ctx.Err()
+ 	}
+diff --git a/internal/commitdiag/capture.go b/internal/commitdiag/capture.go
+new file mode 100644
+index 00000000..15aba481
+--- /dev/null
++++ b/internal/commitdiag/capture.go
+@@ -0,0 +1,77 @@
++package commitdiag
++
++import (
++	"errors"
++	"io"
++	"os"
++	"path/filepath"
++	"regexp"
++)
++
++const TraceDirEnv = "MYCEL_COMMIT_DIAGNOSTIC_TRACE_DIR"
++const PodUIDEnv = "MYCEL_COMMIT_DIAGNOSTIC_POD_UID"
++const RequireCaptureEnv = "MYCEL_COMMIT_DIAGNOSTIC_REQUIRE_CAPTURE"
++const maxTraceFilesPerClaim = 4
++
++var uidPattern = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
++var traceName = regexp.MustCompile(`^[a-f0-9]{32}\.[a-f0-9]{32}\.trace$`)
++
++// OpenDaemonFromEnv requires a separate, pre-created private capture directory
++// whenever instrumentation is configured. The daemon does not create/mount a
++// claim or access the application data directory. Each process appends to a
++// new exclusive file and cannot truncate an older incarnation's evidence.
++func OpenDaemonFromEnv() (*Recorder, error) {
++	keyFile, dir, podUID := os.Getenv(KeyFileEnv), os.Getenv(TraceDirEnv), os.Getenv(PodUIDEnv)
++	strict := os.Getenv(RequireCaptureEnv)
++	if keyFile == "" && dir == "" && podUID == "" && strict == "" {
++		return nil, nil
++	}
++	if keyFile == "" || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || dir == "/" || !uidPattern.MatchString(podUID) || (strict != "" && strict != "1") {
++		return nil, errors.New("invalid diagnostic capture configuration")
++	}
++	var key [32]byte
++	defer clear(key[:])
++	if err := readKey(keyFile, &key); err != nil {
++		return nil, err
++	}
++	return openTraceClaim(key, dir, podUID)
++}
++
++func openTraceClaim(key [32]byte, dir string, podUID string) (*Recorder, error) {
++	before, err := os.Lstat(dir)
++	if err != nil || !before.IsDir() || before.Mode().Perm() != 0700 {
++		return nil, errors.New("diagnostic capture directory must be private")
++	}
++	root, err := os.OpenRoot(dir)
++	if err != nil {
++		return nil, errors.New("cannot open diagnostic capture directory")
++	}
++	defer root.Close()
++	opened, err := root.Stat(".")
++	if err != nil || !os.SameFile(before, opened) || opened.Mode().Perm() != 0700 {
++		return nil, errors.New("diagnostic capture directory changed at open")
++	}
++	d, err := root.Open(".")
++	if err != nil {
++		return nil, errors.New("cannot enumerate diagnostic capture directory")
++	}
++	existing, err := d.ReadDir(maxTraceFilesPerClaim)
++	d.Close()
++	if (err != nil && err != io.EOF) || len(existing) >= maxTraceFilesPerClaim {
++		return nil, errors.New("diagnostic capture directory limit reached or unreadable")
++	}
++	for _, entry := range existing {
++		info, err := entry.Info()
++		if err != nil || !traceName.MatchString(entry.Name()) || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
++			return nil, errors.New("unexpected diagnostic capture directory entry")
++		}
++	}
++	pod := keyedTag(&key, "pod", podUID)
++	return newRecorder(key, func(process string) (io.Writer, func(), error) {
++		f, err := root.OpenFile(pod+"."+process+".trace", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
++		if err != nil {
++			return nil, nil, errors.New("cannot create exclusive diagnostic capture file")
++		}
++		return f, func() { _ = f.Close() }, nil
++	})
++}
+diff --git a/internal/commitdiag/capture_test.go b/internal/commitdiag/capture_test.go
+new file mode 100644
+index 00000000..843046e3
+--- /dev/null
++++ b/internal/commitdiag/capture_test.go
+@@ -0,0 +1,219 @@
++package commitdiag
++
++import (
++	"bytes"
++	"encoding/json"
++	"fmt"
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"testing"
++	"time"
++
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++)
++
++func TestCaptureFixtureHelper(t *testing.T) {
++	if os.Getenv("MYCEL_DIAG_TEST_CHILD") != "yes" {
++		return
++	}
++	r, err := OpenDaemonFromEnv()
++	if err != nil || r == nil {
++		t.Fatal("fixture writer failed to start")
++	}
++	Install(r)
++	_, end := BeginTransaction(t.Context(), ClientIngress, "never-record-fixture-transaction")
++	end(status.Error(codes.Unavailable, "never-record-fixture-error"))
++	if os.Getenv("MYCEL_DIAG_TEST_ABRUPT") == "yes" {
++		// Parent observes three complete positive frames and kills this process;
++		// the evidence must be retained without a manufactured footer.
++		time.Sleep(time.Minute)
++		t.Fatal("fixture parent did not kill the process")
++	}
++	if err := r.Shutdown(t.Context()); err != nil {
++		t.Fatal("fixture writer failed to drain")
++	}
++}
++
++type captureReview struct {
++	CoverageComplete bool `json:"coverageComplete"`
++	Slots            []struct {
++		Generations []struct {
++			Complete   bool `json:"complete"`
++			FrameCount int  `json:"frameCount"`
++			Files      int  `json:"files"`
++		} `json:"generations"`
++	} `json:"slots"`
++}
++
++func TestCaptureSurvivesStatefulSetReplacementFixture(t *testing.T) {
++	for _, abrupt := range []bool{false, true} {
++		t.Run(fmt.Sprintf("abrupt=%t", abrupt), func(t *testing.T) {
++			root := t.TempDir()
++			claims := filepath.Join(root, "claims")
++			mustMkdir(t, claims)
++			var key [32]byte
++			key[0] = 145 // synthetic only
++			keyFile := filepath.Join(root, "fixture-key")
++			if err := os.WriteFile(keyFile, key[:], 0600); err != nil {
++				t.Fatal(err)
++			}
++			roster := map[string][]string{}
++			for slot := 0; slot < 3; slot++ {
++				label := fmt.Sprintf("slot-%d", slot)
++				claim := filepath.Join(claims, label)
++				mustMkdir(t, claim)
++				for generation := 0; generation < 2; generation++ {
++					uid := fmt.Sprintf("99999999-9999-9999-9999-%012d", 2*slot+generation)
++					tag := keyedTag(&key, "pod", uid)
++					roster[label] = append(roster[label], tag)
++					runCaptureChild(t, claim, keyFile, uid, tag, abrupt && slot == 0 && generation == 0)
++				}
++			}
++			payload, err := json.Marshal(roster)
++			if err != nil {
++				t.Fatal(err)
++			}
++			rosterPath := filepath.Join(root, "roster.json")
++			if err := os.WriteFile(rosterPath, payload, 0600); err != nil {
++				t.Fatal(err)
++			}
++			output := filepath.Join(root, "export")
++			collector := exec.CommandContext(t.Context(), "python3", "-B", "../../../tools/collect.py", "--claims", claims, "--roster", rosterPath, "--output", output)
++			collector.Stdout, collector.Stderr = io.Discard, io.Discard
++			if err := collector.Run(); abrupt {
++				if e, ok := err.(*exec.ExitError); !ok || e.ExitCode() != 3 {
++					t.Fatal("interrupted generation did not get an incomplete verdict")
++				}
++			} else if err != nil {
++				t.Fatal("all six fixture generations should validate")
++			}
++			var got captureReview
++			body, err := os.ReadFile(filepath.Join(output, "coverage.json"))
++			if err != nil || json.Unmarshal(body, &got) != nil {
++				t.Fatal("missing collection evidence")
++			}
++			if got.CoverageComplete == abrupt || len(got.Slots) != 3 {
++				t.Fatal("unexpected collection coverage")
++			}
++			for slot, review := range got.Slots {
++				if len(review.Generations) != 2 {
++					t.Fatal("expected two generations per claim")
++				}
++				for generation, r := range review.Generations {
++					partial := abrupt && slot == 0 && generation == 0
++					wantFrames := 4
++					if partial {
++						wantFrames = 3
++					}
++					if r.Complete == partial || r.Files != 1 || r.FrameCount != wantFrames {
++						t.Fatal("wrong coverage for process generation")
++					}
++					trace, err := os.ReadFile(filepath.Join(output, fmt.Sprintf("slot-%d-generation-%d.trace", slot, generation+1)))
++					if err != nil || bytes.Contains(trace, []byte("never-record")) || bytes.Contains(trace, []byte("99999999-")) {
++						t.Fatal("unsafe or missing exported trace")
++					}
++				}
++			}
++			t.Logf("six process generations exported; coverageComplete=%t", got.CoverageComplete)
++		})
++	}
++}
++
++func runCaptureChild(t *testing.T, claim, key, uid, tag string, abrupt bool) {
++	t.Helper()
++	bin, err := os.Executable()
++	if err != nil {
++		t.Fatal(err)
++	}
++	child := exec.CommandContext(t.Context(), bin, "-test.run=^TestCaptureFixtureHelper$")
++	child.Env = append(os.Environ(), "MYCEL_DIAG_TEST_CHILD=yes", "MYCEL_DIAG_TEST_ABRUPT=no", "GORACE=atexit_sleep_ms=0",
++		TraceDirEnv+"="+claim, KeyFileEnv+"="+key, PodUIDEnv+"="+uid, RequireCaptureEnv+"=1")
++	child.Stdout, child.Stderr = io.Discard, io.Discard
++	if !abrupt {
++		if err := child.Run(); err != nil {
++			t.Fatal("fixture writer did not exit gracefully")
++		}
++		return
++	}
++	child.Env = append(child.Env, "MYCEL_DIAG_TEST_ABRUPT=yes")
++	if err := child.Start(); err != nil {
++		t.Fatal(err)
++	}
++	defer func() { _ = child.Process.Kill(); _ = child.Wait() }()
++	until := time.Now().Add(5 * time.Second)
++	for time.Now().Before(until) {
++		matches, err := filepath.Glob(filepath.Join(claim, tag+".*.trace"))
++		if err != nil {
++			t.Fatal(err)
++		}
++		if len(matches) == 1 {
++			body, err := os.ReadFile(matches[0])
++			if err == nil && bytes.Count(body, []byte{'\n'}) == 3 {
++				return
++			}
++		}
++		time.Sleep(5 * time.Millisecond)
++	}
++	t.Fatal("fixture writer did not record its positive frames")
++}
++
++func mustMkdir(t *testing.T, path string) {
++	t.Helper()
++	if err := os.Mkdir(path, 0700); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestCaptureRequiresPrivateDirectoryAndStopsOnFifthIncarnation(t *testing.T) {
++	root := t.TempDir()
++	claim := filepath.Join(root, "claim")
++	mustMkdir(t, claim)
++	key := filepath.Join(root, "key")
++	if err := os.WriteFile(key, make([]byte, 32), 0600); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv(RequireCaptureEnv, "1")
++	t.Setenv(TraceDirEnv, claim)
++	t.Setenv(KeyFileEnv, "")
++	t.Setenv(PodUIDEnv, "12345678-1234-1234-1234-123456789abc")
++	if r, err := OpenDaemonFromEnv(); r != nil || err == nil {
++		t.Fatal("missing key accepted")
++	}
++	t.Setenv(KeyFileEnv, key)
++	if err := os.Chmod(claim, 0755); err != nil {
++		t.Fatal(err)
++	}
++	if r, err := OpenDaemonFromEnv(); r != nil || err == nil {
++		t.Fatal("public claim accepted")
++	}
++	if err := os.Chmod(claim, 0700); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Symlink(claim, claim+".link"); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv(TraceDirEnv, claim+".link")
++	if r, err := OpenDaemonFromEnv(); r != nil || err == nil {
++		t.Fatal("linked claim accepted")
++	}
++	t.Setenv(TraceDirEnv, claim)
++	for i := 0; i < maxTraceFilesPerClaim; i++ {
++		r, err := OpenDaemonFromEnv()
++		if err != nil || r == nil {
++			t.Fatal("valid fixture incarnation refused")
++		}
++		if err := r.Shutdown(t.Context()); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if r, err := OpenDaemonFromEnv(); r != nil || err == nil {
++		t.Fatal("fifth incarnation did not fail closed")
++	}
++	entries, err := os.ReadDir(claim)
++	if err != nil || len(entries) != maxTraceFilesPerClaim {
++		t.Fatal("old generation files were overwritten")
++	}
++}
+diff --git a/internal/commitdiag/ingress.go b/internal/commitdiag/ingress.go
+new file mode 100644
+index 00000000..5a5c2741
+--- /dev/null
++++ b/internal/commitdiag/ingress.go
+@@ -0,0 +1,29 @@
++package commitdiag
++
++import (
++	"context"
++
++	clientv1 "github.com/myceldb/mycel/internal/gen/mycel/client/v1"
++	clusterpb "github.com/myceldb/mycel/internal/gen/mycel/cluster/v1"
++	"google.golang.org/grpc"
++)
++
++// Placed before auth to distinguish receipt from later rejection; it never
++// reads metadata or bypasses the unchanged auth, quiesce, or handler chain.
++func UnaryIngress(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
++	stage, txID := Stage(""), ""
++	switch message := req.(type) {
++	case *clientv1.CommitTransactionRequest:
++		if info.FullMethod == clientv1.TransactionService_CommitTransaction_FullMethodName {
++			stage, txID = ClientIngress, message.GetTransactionId()
++		}
++	case *clusterpb.ForwardClientRequestRequest:
++		if info.FullMethod == clusterpb.ClusterBackendService_ForwardClientRequest_FullMethodName && message.GetOperation() == clientv1.TransactionService_CommitTransaction_FullMethodName {
++			stage, txID = PeerIngress, message.GetTransactionId()
++		}
++	}
++	ctx, finish := BeginTransaction(ctx, stage, txID)
++	res, err := handler(ctx, req)
++	finish(err)
++	return res, err
++}
+diff --git a/internal/commitdiag/trace.go b/internal/commitdiag/trace.go
+new file mode 100644
+index 00000000..eda8611b
+--- /dev/null
++++ b/internal/commitdiag/trace.go
+@@ -0,0 +1,322 @@
++// Package commitdiag is copied into disposable diagnostic checkouts only.
++package commitdiag
++
++import (
++	"context"
++	"crypto/hmac"
++	"crypto/rand"
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"os"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"google.golang.org/grpc/status"
++)
++
++const KeyFileEnv = "MYCEL_COMMIT_DIAGNOSTIC_KEY_FILE"
++const Prefix = "MYCEL_COMMIT_DIAG_V1 "
++const MaxRows = 32768
++const queueRows = 4096
++
++// Codes -3 and -2 distinguish bare local context errors from gRPC codes 4/1.
++// Code -1 is a non-gRPC error.
++type Stage string
++
++const (
++	ClientIngress Stage = "client-ingress"
++	PeerIngress   Stage = "peer-ingress"
++	PeerInvoke    Stage = "peer-invoke"
++	HomeCommit    Stage = "home-commit"
++	GraphPropose  Stage = "graph-propose"
++	RaftSubmit    Stage = "raft-submit"
++	RaftWait      Stage = "raft-wait"
++	GraphApply    Stage = "graph-apply"
++)
++
++type row struct {
++	Process   string  `json:"process"` // random per process, not node identity
++	Sequence  uint64  `json:"seq"`
++	OffsetUS  int64   `json:"offsetUs"`
++	UnixUS    int64   `json:"unixUs"` // cross-process context, not causal ordering
++	Event     string  `json:"event"`
++	Stage     Stage   `json:"stage,omitempty"`
++	Span      uint64  `json:"span,omitempty"`
++	Parent    uint64  `json:"parent,omitempty"` // only within this process
++	Tx        string  `json:"tx,omitempty"`
++	Command   string  `json:"command,omitempty"`
++	Remaining *int64  `json:"remainingUs,omitempty"`
++	Code      *int    `json:"code,omitempty"`
++	Replay    bool    `json:"replay,omitempty"`
++	Lost      *uint64 `json:"lost,omitempty"`
++}
++
++type Recorder struct {
++	key     [32]byte
++	process string
++	start   time.Time
++	queue   chan row
++	done    chan struct{}
++	mu      sync.Mutex // never held during I/O
++	seq     uint64
++	lost    uint64
++	closed  bool
++	footer  row
++}
++
++var current atomic.Pointer[Recorder]
++
++// Install is used at process startup, or by isolated fixtures.
++func Install(r *Recorder) *Recorder { return current.Swap(r) }
++
++func OpenFromEnv(w io.Writer) (*Recorder, error) {
++	path := os.Getenv(KeyFileEnv)
++	if path == "" {
++		return nil, nil
++	}
++	var key [32]byte
++	defer clear(key[:])
++	if err := readKey(path, &key); err != nil {
++		return nil, err
++	}
++	return New(key, w)
++}
++
++func readKey(path string, key *[32]byte) error {
++	info, err := os.Lstat(path)
++	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() != 32 {
++		return errors.New("diagnostic key must be a private regular file of exactly 32 bytes")
++	}
++	f, err := os.Open(path)
++	if err != nil {
++		return errors.New("cannot open diagnostic key")
++	}
++	defer f.Close()
++	opened, err := f.Stat()
++	if err != nil || !os.SameFile(info, opened) {
++		return errors.New("diagnostic key changed at open")
++	}
++	if _, err := io.ReadFull(f, key[:]); err != nil {
++		return errors.New("cannot read diagnostic key")
++	}
++	var extra [1]byte
++	if n, err := f.Read(extra[:]); n != 0 || err != io.EOF {
++		return errors.New("diagnostic key has unexpected length")
++	}
++	return nil
++}
++
++func New(key [32]byte, w io.Writer) (*Recorder, error) {
++	return newRecorder(key, func(string) (io.Writer, func(), error) { return w, nil, nil })
++}
++
++func newRecorder(key [32]byte, sink func(string) (io.Writer, func(), error)) (*Recorder, error) {
++	var nonce [16]byte
++	if _, err := rand.Read(nonce[:]); err != nil {
++		return nil, errors.New("cannot create diagnostic process label")
++	}
++	process := hex.EncodeToString(nonce[:])
++	w, cleanup, err := sink(process)
++	if err != nil {
++		return nil, err
++	}
++	r := &Recorder{key: key, process: process, start: time.Now(), queue: make(chan row, queueRows), done: make(chan struct{})}
++	r.publish(row{Event: "start"})
++	go r.drain(w, cleanup)
++	return r, nil
++}
++
++func (r *Recorder) drain(w io.Writer, cleanup func()) {
++	defer close(r.done)
++	if cleanup != nil {
++		defer cleanup()
++	}
++	var writeFailures uint64
++	write := func(v row) {
++		b, err := json.Marshal(v)
++		if err == nil {
++			var n int
++			line := append(append([]byte(Prefix), b...), '\n')
++			n, err = w.Write(line)
++			if err == nil && n != len(line) {
++				err = io.ErrShortWrite
++			}
++		}
++		if err != nil {
++			writeFailures++
++		}
++	}
++	for v := range r.queue {
++		write(v)
++	}
++	footer := r.footer // published before close(queue)
++	lost := *footer.Lost + writeFailures
++	footer.Lost = &lost
++	write(footer)
++}
++
++func (r *Recorder) stamp(v *row) {
++	r.seq++
++	now := time.Now()
++	v.Sequence, v.Process, v.OffsetUS, v.UnixUS = r.seq, r.process, now.Sub(r.start).Microseconds(), now.UnixMicro()
++}
++
++func (r *Recorder) publish(v row) uint64 {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	if r.closed {
++		return 0
++	}
++	r.stamp(&v)
++	if v.Event == "begin" {
++		v.Span = v.Sequence
++	}
++	if r.seq <= MaxRows {
++		select {
++		case r.queue <- v:
++			return v.Sequence
++		default:
++		}
++	}
++	r.lost++
++	return 0
++}
++
++// Shutdown drains only outside the request path. A killed process or failed
++// footer remains incomplete evidence. No caller waits for an RPC to finish.
++func (r *Recorder) Shutdown(ctx context.Context) error {
++	r.mu.Lock()
++	if !r.closed {
++		r.closed = true
++		lost := r.lost
++		r.footer = row{Event: "stop", Lost: &lost}
++		r.stamp(&r.footer)
++		close(r.queue)
++	}
++	r.mu.Unlock()
++	select {
++	case <-r.done:
++		return nil
++	case <-ctx.Done():
++		return ctx.Err()
++	}
++}
++
++func (r *Recorder) pseudonym(kind, id string) string {
++	return keyedTag(&r.key, kind, id)
++}
++
++func keyedTag(key *[32]byte, kind, id string) string {
++	// Skip empty or unreasonably large untrusted identifiers, never log them.
++	if id == "" || len(id) > 256 {
++		return ""
++	}
++	h := hmac.New(sha256.New, key[:])
++	fmt.Fprint(h, "mycel-commit-diag-v1\x00", kind, "\x00", id)
++	return hex.EncodeToString(h.Sum(nil)[:16])
++}
++
++// TransactionTag is the only persisted identity on the Lab side. The same
++// ephemeral key joins that tag to server observations without a metadata change.
++func TransactionTag(id string) string {
++	if r := current.Load(); r != nil {
++		return r.pseudonym("tx", id)
++	}
++	return ""
++}
++
++type spanKey struct{}
++type link struct {
++	recorder    *Recorder
++	id          uint64
++	tx, command string
++}
++
++func BeginTransaction(ctx context.Context, stage Stage, txID string) (context.Context, func(error)) {
++	if r := current.Load(); r != nil {
++		switch stage {
++		case ClientIngress, PeerIngress, PeerInvoke, HomeCommit:
++			if tx := r.pseudonym("tx", txID); tx != "" {
++				return r.begin(ctx, stage, tx, "", false)
++			}
++		}
++	}
++	return ctx, noop
++}
++
++func BeginProposal(ctx context.Context, txID, commandID string) (context.Context, func(error)) {
++	if r := current.Load(); r != nil {
++		tx, command := r.pseudonym("tx", txID), r.pseudonym("command", commandID)
++		if tx != "" && command != "" {
++			return r.begin(ctx, GraphPropose, tx, command, false)
++		}
++	}
++	return ctx, noop
++}
++
++func BeginRaftStep(ctx context.Context, stage Stage, commandID string) func(error) {
++	if parent, _ := ctx.Value(spanKey{}).(link); parent.command != "" && (stage == RaftSubmit || stage == RaftWait) {
++		if parent.command == parent.recorder.pseudonym("command", commandID) {
++			_, finish := parent.recorder.begin(ctx, stage, parent.tx, parent.command, false)
++			return finish
++		}
++	}
++	return noop
++}
++
++func BeginApply(ctx context.Context, commandID string, replay bool) func(error) {
++	if r := current.Load(); r != nil {
++		if command := r.pseudonym("command", commandID); command != "" {
++			_, finish := r.begin(ctx, GraphApply, "", command, replay)
++			return finish
++		}
++	}
++	return noop
++}
++
++func (r *Recorder) begin(ctx context.Context, stage Stage, tx, command string, replay bool) (context.Context, func(error)) {
++	parent := uint64(0)
++	if prev, _ := ctx.Value(spanKey{}).(link); prev.recorder == r && prev.tx == tx {
++		parent = prev.id
++	}
++	v := row{Event: "begin", Stage: stage, Parent: parent, Tx: tx, Command: command, Replay: replay, Remaining: remaining(ctx)}
++	v.Span = r.publish(v)
++	if v.Span == 0 {
++		return ctx, noop
++	}
++	return context.WithValue(ctx, spanKey{}, link{r, v.Span, tx, command}), func(err error) {
++		code := resultCode(err)
++		v.Event, v.Code, v.Remaining = "end", &code, remaining(ctx)
++		r.publish(v)
++	}
++}
++
++func noop(error) {}
++
++func remaining(ctx context.Context) *int64 {
++	value := int64(-1)
++	if until, ok := ctx.Deadline(); ok {
++		value = max(0, time.Until(until).Microseconds())
++	}
++	return &value
++}
++
++func resultCode(err error) int {
++	switch {
++	case err == nil:
++		return 0
++	case errors.Is(err, context.DeadlineExceeded):
++		return -3
++	case errors.Is(err, context.Canceled):
++		return -2
++	}
++	if s, ok := status.FromError(err); ok {
++		return int(s.Code())
++	}
++	return -1
++}
+diff --git a/internal/commitdiag/trace_test.go b/internal/commitdiag/trace_test.go
+new file mode 100644
+index 00000000..cbfcce8d
+--- /dev/null
++++ b/internal/commitdiag/trace_test.go
+@@ -0,0 +1,156 @@
++package commitdiag
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"io"
++	"os"
++	"path/filepath"
++	"testing"
++	"time"
++
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++)
++
++func TestCorrelatedKeyAndCausalSpans(t *testing.T) {
++	var key [32]byte
++	for i := range key {
++		key[i] = byte(i)
++	}
++	var output bytes.Buffer
++	r, err := New(key, &output)
++	if err != nil {
++		t.Fatal(err)
++	}
++	previous := Install(r)
++	t.Cleanup(func() { Install(previous) })
++	const tx = "synthetic-private-transaction"
++	const cmd = "prevent-this-command-from-leaking"
++	const want = "68f64c47fc31728917f7c5d4c22f6e5c"
++	if r.pseudonym("tx", tx) != want || TransactionTag(tx) != want || r.pseudonym("command", tx) == want {
++		t.Fatal("HMAC join contract changed")
++	}
++	otherKey := key
++	otherKey[0]++
++	other := Recorder{key: otherKey}
++	if other.pseudonym("tx", tx) == want || TransactionTag("") != "" || TransactionTag(string(make([]byte, 257))) != "" {
++		t.Fatal("key isolation or bounds changed")
++	}
++	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
++	defer cancel()
++	client, endClient := BeginTransaction(ctx, ClientIngress, tx)
++	home, endHome := BeginTransaction(client, HomeCommit, tx)
++	proposal, endProposal := BeginProposal(home, tx, cmd)
++	BeginRaftStep(proposal, RaftSubmit, cmd)(nil)
++	BeginRaftStep(proposal, RaftSubmit, "unrelated housekeeping command")(nil)
++	BeginApply(t.Context(), cmd, true)(nil)
++	endProposal(nil)
++	endHome(nil)
++	endClient(status.Error(codes.Unavailable, "prevent-this-error-from-leaking"))
++	if err := r.Shutdown(ctx); err != nil {
++		t.Fatal(err)
++	}
++	for _, forbidden := range []string{tx, cmd, "prevent-this-error-from-leaking"} {
++		if bytes.Contains(output.Bytes(), []byte(forbidden)) {
++			t.Fatal("non-allowlisted value escaped")
++		}
++	}
++	var rows []row
++	for _, b := range bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n")) {
++		var got row
++		payload, ok := bytes.CutPrefix(b, []byte(Prefix))
++		if !ok || json.Unmarshal(payload, &got) != nil {
++			t.Fatal("invalid event encoding")
++		}
++		rows = append(rows, got)
++	}
++	if len(rows) != 12 || rows[0].Event != "start" || rows[11].Event != "stop" || *rows[11].Lost != 0 || rows[10].Stage != ClientIngress || *rows[10].Code != int(codes.Unavailable) {
++		t.Fatal("incorrect bounded terminal evidence")
++	}
++	ingress, local, propose, submit, apply := rows[1], rows[2], rows[3], rows[4], rows[6]
++	if ingress.Tx != want || local.Parent != ingress.Span || propose.Parent != local.Span || submit.Parent != propose.Span ||
++		propose.Command == "" || apply.Command != propose.Command || !apply.Replay || apply.Tx != "" || apply.Parent != 0 {
++		t.Fatal("incorrect trace parent or command join")
++	}
++}
++
++type blockedWriter struct {
++	entered, release chan struct{}
++	buffer           bytes.Buffer
++}
++
++func (w *blockedWriter) Write(p []byte) (int, error) {
++	if w.buffer.Len() == 0 {
++		close(w.entered)
++		<-w.release
++	}
++	return w.buffer.Write(p)
++}
++
++func TestTraceCannotBlockWorkloadOnSlowSink(t *testing.T) {
++	w := &blockedWriter{entered: make(chan struct{}), release: make(chan struct{})}
++	r, err := New([32]byte{}, w)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer closeUnlessClosed(w.release)
++	<-w.entered
++	for i := 0; i < queueRows+7; i++ {
++		r.publish(row{Event: "test"})
++	}
++	if r.lost != 7 {
++		t.Fatal("slow sink did not retain the exact lost count")
++	}
++	close(w.release)
++	if err := r.Shutdown(t.Context()); err != nil {
++		t.Fatal(err)
++	}
++	if !bytes.Contains(w.buffer.Bytes(), []byte(`"lost":7`)) {
++		t.Fatal("slow sink did not disclose evidence loss")
++	}
++}
++
++func closeUnlessClosed(c chan struct{}) {
++	select {
++	case <-c:
++	default:
++		close(c)
++	}
++}
++
++func TestDiagnosticKeyRequiresPrivateRegularFile(t *testing.T) {
++	path := filepath.Join(t.TempDir(), "fixture.key")
++	t.Setenv(KeyFileEnv, "")
++	if r, err := OpenFromEnv(io.Discard); r != nil || err != nil {
++		t.Fatal("diagnostic is not disabled by default")
++	}
++	t.Setenv(KeyFileEnv, path)
++	if err := os.WriteFile(path, make([]byte, 32), 0600); err != nil {
++		t.Fatal(err)
++	}
++	r, err := OpenFromEnv(io.Discard)
++	if err != nil || r == nil {
++		t.Fatal("private fixture key rejected")
++	}
++	if err := r.Shutdown(t.Context()); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Chmod(path, 0644); err != nil {
++		t.Fatal(err)
++	}
++	if r, err = OpenFromEnv(io.Discard); r != nil || err == nil {
++		t.Fatal("public key accepted")
++	}
++	if err := os.Chmod(path, 0600); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Symlink(path, path+".link"); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv(KeyFileEnv, path+".link")
++	if r, err = OpenFromEnv(io.Discard); r != nil || err == nil {
++		t.Fatal("symlink key accepted")
++	}
++}
+diff --git a/internal/daemon/api/client/commit_diagnostic_forwarding_test.go b/internal/daemon/api/client/commit_diagnostic_forwarding_test.go
+new file mode 100644
+index 00000000..11b9d4ea
+--- /dev/null
++++ b/internal/daemon/api/client/commit_diagnostic_forwarding_test.go
+@@ -0,0 +1,153 @@
++package client
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"net"
++	"testing"
++	"time"
++
++	"github.com/google/uuid"
++	clusterbackend "github.com/myceldb/mycel/internal/clustering/backend"
++	"github.com/myceldb/mycel/internal/commitdiag"
++	clientv1 "github.com/myceldb/mycel/internal/gen/mycel/client/v1"
++	clusterpb "github.com/myceldb/mycel/internal/gen/mycel/cluster/v1"
++	"google.golang.org/grpc"
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++)
++
++// Exercise the actual forwarding path and graph storage using bufconn and two
++// in-process service nodes. This is not a cluster restart or a Raft experiment.
++func TestIssue145ForwardedCommitOutcomeNeedsReadOnlyProof(t *testing.T) {
++	for _, dropAfterDelivery := range []bool{false, true} {
++		name := "before-backend-dispatch"
++		if dropAfterDelivery {
++			name = "after-home-success-before-ingress-ack"
++		}
++		t.Run(name, func(t *testing.T) {
++			home := newPhaseERoutingNode(t, 1)
++			ingress := newPhaseERoutingNode(t, 2)
++			listener, stop := startPhaseEBackend(t, home, "fixture-backend-token")
++			defer stop()
++			ingress.installRouterWithDialer(func(ctx context.Context, _ string) (net.Conn, error) {
++				return listener.DialContext(ctx)
++			}, "fixture-backend-token")
++			commitCalls, homeReplies := 0, 0
++			ingress.router.Client.DialOptions = append(ingress.router.Client.DialOptions, grpc.WithUnaryInterceptor(func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
++				forwarded, ok := req.(*clusterpb.ForwardClientRequestRequest)
++				if !ok || method != clusterpb.ClusterBackendService_ForwardClientRequest_FullMethodName || forwarded.GetOperation() != clientv1.TransactionService_CommitTransaction_FullMethodName {
++					return invoke(ctx, method, req, reply, cc, opts...)
++				}
++				commitCalls++
++				if dropAfterDelivery {
++					if err := invoke(ctx, method, req, reply, cc, opts...); err != nil {
++						return err
++					}
++					homeReplies++
++				}
++				// Return the same observable error at both boundaries.
++				return status.Error(codes.Unavailable, "synthetic commit response unavailable")
++			}))
++			pool := clusterbackend.NewForwardingConnPool(ingress.router.Client, ingress.router.NodeAddrs)
++			defer pool.Close()
++			ingress.router.Client = ingress.router.Client.WithForwardingConnPool(pool)
++
++			ctx, cancel := context.WithTimeout(phaseEUserContext(home.userID), 5*time.Second)
++			defer cancel()
++			opened, err := home.sessionsAPI.OpenSession(ctx, &clientv1.OpenSessionRequest{SpaceId: home.spaceID, DomainId: home.domainID})
++			if err != nil {
++				t.Fatal(err)
++			}
++			operationID := uuid.NewString()
++			started, err := ingress.transactionsAPI.BeginTransaction(ctx, &clientv1.BeginTransactionRequest{
++				SessionId: opened.GetSession().GetSessionId(), Mode: clientv1.TransactionMode_TRANSACTION_MODE_READ_WRITE, OperationId: operationID,
++			})
++			if err != nil {
++				t.Fatal(err)
++			}
++			txID := started.GetTransaction().GetTransactionId()
++			if _, err := ingress.graphsAPI.CreateNode(ctx, &clientv1.CreateNodeRequest{TransactionId: txID, Node: &clientv1.NodeCreate{Labels: []string{"Note"}}}); err != nil {
++				t.Fatal(err)
++			}
++			const key = "issue-145-test-key"
++			var trace bytes.Buffer
++			diagnostic, err := commitdiag.New([32]byte{145}, &trace)
++			if err != nil {
++				t.Fatal(err)
++			}
++			previous := commitdiag.Install(diagnostic)
++			defer commitdiag.Install(previous)
++			defer diagnostic.Shutdown(ctx)
++			request := &clientv1.CommitTransactionRequest{TransactionId: txID, IdempotencyKey: key, SpaceId: home.spaceID, DomainId: home.domainID}
++			tag := commitdiag.TransactionTag(txID)
++			raw, err := commitdiag.UnaryIngress(ctx, request, &grpc.UnaryServerInfo{FullMethod: clientv1.TransactionService_CommitTransaction_FullMethodName}, func(rctx context.Context, msg any) (any, error) {
++				return ingress.transactionsAPI.CommitTransaction(rctx, msg.(*clientv1.CommitTransactionRequest))
++			})
++			res, _ := raw.(*clientv1.CommitTransactionResponse)
++			if res.GetCommit() != nil || res.GetIdempotentReplay() || status.Code(err) != codes.Unavailable || commitCalls != 1 {
++				t.Fatalf("expected one commit with no acknowledgement, got attempts=%d code=%s", commitCalls, status.Code(err))
++			}
++			if err := diagnostic.Shutdown(ctx); err != nil {
++				t.Fatal(err)
++			}
++			checkDiagnosticForwardingMilestones(t, trace.Bytes(), tag, dropAfterDelivery)
++
++			// No second commit: inspect the home service's persisted idempotency
++			// record and graph revision using reads only.
++			record, found, err := home.graphs.LookupIdempotentCommit(ctx, home.userID, home.spaceID, home.domainID, key)
++			if err != nil {
++				t.Fatal(err)
++			}
++			revision, err := home.graphs.CurrentDomainRevision(ctx, home.spaceID, home.domainID)
++			if err != nil {
++				t.Fatal(err)
++			}
++			if dropAfterDelivery {
++				if homeReplies != 1 || !found || revision != 1 || record.CommittedRevision != 1 || record.TransactionID != txID || record.OperationID != operationID || record.IdempotencyKey != key || record.CommitID == "" {
++					t.Fatal("expected exactly the same committed operation at the home after acknowledgement loss")
++				}
++			} else if homeReplies != 0 || found || revision != 0 {
++				t.Fatal("commit left effects despite the controlled pre-dispatch failure")
++			}
++		})
++	}
++}
++
++func checkDiagnosticForwardingMilestones(t *testing.T, log []byte, tag string, delivered bool) {
++	t.Helper()
++	outcomes := map[string]int{}
++	for _, line := range bytes.Split(bytes.TrimSpace(log), []byte("\n")) {
++		var r struct {
++			Event, Stage, Tx string
++			Code             *int
++		}
++		body, ok := bytes.CutPrefix(line, []byte(commitdiag.Prefix))
++		if !ok || json.Unmarshal(body, &r) != nil {
++			t.Fatal("malformed diagnostic frame")
++		}
++		if r.Event == "end" {
++			if tag == "" || r.Tx != tag || r.Code == nil {
++				t.Fatal("forwarding boundary lost its correlation or terminal status")
++			}
++			if _, duplicate := outcomes[r.Stage]; duplicate {
++				t.Fatal("duplicate terminal boundary")
++			}
++			outcomes[r.Stage] = *r.Code
++		}
++	}
++	if outcomes["client-ingress"] != int(codes.Unavailable) || outcomes["peer-invoke"] != int(codes.Unavailable) {
++		t.Fatal("missing public or forwarding terminal failure")
++	}
++	if delivered {
++		if peer, ok := outcomes["peer-ingress"]; !ok || peer != 0 || len(outcomes) != 4 {
++			t.Fatal("lost acknowledgement was not correlated with successful peer receipt")
++		}
++		if home, ok := outcomes["home-commit"]; !ok || home != 0 {
++			t.Fatal("missing successful home commit")
++		}
++	} else if len(outcomes) != 2 {
++		t.Fatal("pre-dispatch failure incorrectly recorded peer receipt or home commit")
++	}
++}
+diff --git a/internal/daemon/api/client/phase_e_routing_integration_test.go b/internal/daemon/api/client/phase_e_routing_integration_test.go
+index 7b51feb7..ddb1926d 100644
+--- a/internal/daemon/api/client/phase_e_routing_integration_test.go
++++ b/internal/daemon/api/client/phase_e_routing_integration_test.go
+@@ -14,6 +14,7 @@ import (
+ 	clusterbackend "github.com/myceldb/mycel/internal/clustering/backend"
+ 	"github.com/myceldb/mycel/internal/clustering/consensus"
+ 	"github.com/myceldb/mycel/internal/clustering/model"
++	"github.com/myceldb/mycel/internal/commitdiag"
+ 	"github.com/myceldb/mycel/internal/daemon/auth"
+ 	"github.com/myceldb/mycel/internal/daemon/config"
+ 	daemonruntime "github.com/myceldb/mycel/internal/daemon/runtime"
+@@ -326,7 +327,7 @@ func startPhaseEBackend(t *testing.T, node *phaseERoutingNode, requiredToken str
+ 	listener := bufconn.Listen(1024 * 1024)
+ 	opts := []grpc.ServerOption{}
+ 	if strings.TrimSpace(requiredToken) != "" {
+-		opts = append(opts, grpc.UnaryInterceptor(phaseEBackendAuthInterceptor(requiredToken)))
++		opts = append(opts, grpc.ChainUnaryInterceptor(commitdiag.UnaryIngress, phaseEBackendAuthInterceptor(requiredToken)))
+ 	}
+ 	server := grpc.NewServer(opts...)
+ 	clusterpb.RegisterClusterBackendServiceServer(server, backend)
+diff --git a/internal/daemon/api/client/session_service.go b/internal/daemon/api/client/session_service.go
+index 5a4d7485..583af37a 100644
+--- a/internal/daemon/api/client/session_service.go
++++ b/internal/daemon/api/client/session_service.go
+@@ -8,6 +8,7 @@ import (
+ 	"unicode/utf8"
+ 
+ 	"github.com/myceldb/mycel/internal/clustering/consensus"
++	"github.com/myceldb/mycel/internal/commitdiag"
+ 	clientv1 "github.com/myceldb/mycel/internal/gen/mycel/client/v1"
+ 	graphchange "github.com/myceldb/mycel/internal/graph/change"
+ 	daemongraph "github.com/myceldb/mycel/internal/graph/service"
+@@ -268,7 +269,7 @@ func (s *TransactionService) GetTransaction(ctx context.Context, req *clientv1.G
+ 	return &clientv1.GetTransactionResponse{Transaction: mapGraphTransaction(tx)}, nil
+ }
+ 
+-func (s *TransactionService) CommitTransaction(ctx context.Context, req *clientv1.CommitTransactionRequest) (*clientv1.CommitTransactionResponse, error) {
++func (s *TransactionService) CommitTransaction(ctx context.Context, req *clientv1.CommitTransactionRequest) (_ *clientv1.CommitTransactionResponse, retErr error) {
+ 	if err := validateCommitIdempotencyRequest(req); err != nil {
+ 		return nil, err
+ 	}
+@@ -283,6 +284,8 @@ func (s *TransactionService) CommitTransaction(ctx context.Context, req *clientv
+ 			return res, err
+ 		}
+ 	}
++	ctx, finish := commitdiag.BeginTransaction(ctx, commitdiag.HomeCommit, req.GetTransactionId())
++	defer func() { finish(retErr) }()
+ 	if req.GetIdempotencyKey() != "" && s.graphs != nil {
+ 		if reader, ok := s.graphs.(TransactionGraphIdempotencyReader); ok {
+ 			commit, found, lookupErr := reader.LookupIdempotentCommit(ctx, principal.PrincipalID, req.GetSpaceId(), req.GetDomainId(), req.GetIdempotencyKey())
+diff --git a/internal/daemon/server/server.go b/internal/daemon/server/server.go
+index 80105cc1..a97fef17 100644
+--- a/internal/daemon/server/server.go
++++ b/internal/daemon/server/server.go
+@@ -19,6 +19,7 @@ import (
+ 	"github.com/myceldb/mycel/internal/clustering"
+ 	"github.com/myceldb/mycel/internal/clustering/backend"
+ 	"github.com/myceldb/mycel/internal/clustering/consensus"
++	"github.com/myceldb/mycel/internal/commitdiag"
+ 	adminapi "github.com/myceldb/mycel/internal/daemon/api/admin"
+ 	clientapi "github.com/myceldb/mycel/internal/daemon/api/client"
+ 	daemonauth "github.com/myceldb/mycel/internal/daemon/auth"
+@@ -140,7 +141,7 @@ func New(cfg Config, opts ...grpc.ServerOption) (*Server, error) {
+ 		}
+ 	}
+ 	baseOptions := []grpc.ServerOption{
+-		grpc.ChainUnaryInterceptor(clusterBackendUnaryAuthInterceptor(cfg.ClusterBackendAuthToken), cfg.TokenManager.UnaryInterceptor(publicMethods), authSessionUnaryInterceptor(cfg.PrincipalManager, publicMethods), quiesceUnaryInterceptor(cfg.IngressGate, quiesceExempt, quiesceReadOnly)),
++		grpc.ChainUnaryInterceptor(commitdiag.UnaryIngress, clusterBackendUnaryAuthInterceptor(cfg.ClusterBackendAuthToken), cfg.TokenManager.UnaryInterceptor(publicMethods), authSessionUnaryInterceptor(cfg.PrincipalManager, publicMethods), quiesceUnaryInterceptor(cfg.IngressGate, quiesceExempt, quiesceReadOnly)),
+ 		grpc.ChainStreamInterceptor(clusterBackendStreamAuthInterceptor(cfg.ClusterBackendAuthToken), cfg.TokenManager.StreamInterceptor(publicMethods), authSessionStreamInterceptor(cfg.PrincipalManager, publicMethods), quiesceStreamInterceptor(cfg.IngressGate, quiesceExempt, quiesceReadOnly)),
+ 	}
+ 	if cfg.TLSConfig != nil {
+diff --git a/internal/graph/service/commit_diagnostic_raft_test.go b/internal/graph/service/commit_diagnostic_raft_test.go
+new file mode 100644
+index 00000000..d4623768
+--- /dev/null
++++ b/internal/graph/service/commit_diagnostic_raft_test.go
+@@ -0,0 +1,67 @@
++package service
++
++import (
++	"bytes"
++	"encoding/json"
++	"testing"
++
++	"github.com/myceldb/mycel/internal/commitdiag"
++)
++
++func checkDiagnosticRaftMilestones(t *testing.T, output []byte, txTag string) {
++	t.Helper()
++	type frame struct {
++		Event, Stage, Tx, Command string
++		Span, Parent, Sequence    uint64
++		Code                      *int
++		Lost                      *uint64
++		Replay                    bool
++	}
++	starts := map[string]frame{}
++	ends := map[string]frame{}
++	frames := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
++	if len(frames) != 10 || txTag == "" {
++		t.Fatalf("expected eight milestone frames plus bookends; got %d", len(frames))
++	}
++	for i, line := range frames {
++		var r frame
++		body, ok := bytes.CutPrefix(line, []byte(commitdiag.Prefix))
++		if !ok || json.Unmarshal(body, &r) != nil {
++			t.Fatal("invalid diagnostic frame")
++		}
++		switch r.Event {
++		case "start":
++			if i != 0 {
++				t.Fatal("missing first frame")
++			}
++		case "stop":
++			if i != len(frames)-1 || r.Lost == nil || *r.Lost != 0 {
++				t.Fatal("missing complete footer")
++			}
++		case "begin":
++			starts[r.Stage] = r
++		case "end":
++			if r.Code == nil || *r.Code != 0 {
++				t.Fatal("unexpected result in successful Raft fixture")
++			}
++			ends[r.Stage] = r
++		default:
++			t.Fatal("unknown event")
++		}
++	}
++	p := starts["graph-propose"]
++	if p.Tx != txTag || p.Command == "" {
++		t.Fatal("graph proposal did not join transaction to command")
++	}
++	for _, stage := range []string{"graph-propose", "raft-submit", "raft-wait", "graph-apply"} {
++		s, e := starts[stage], ends[stage]
++		if s.Command != p.Command || e.Command != p.Command || s.Span != e.Span || s.Replay || e.Replay {
++			t.Fatal("real Raft boundaries did not join to the exact proposal")
++		}
++		if stage == "raft-submit" || stage == "raft-wait" {
++			if s.Parent != p.Span || s.Tx != txTag {
++				t.Fatal("local Raft step lost its parent")
++			}
++		}
++	}
++}
+diff --git a/internal/graph/service/module.go b/internal/graph/service/module.go
+index 62040943..d56bde8a 100644
+--- a/internal/graph/service/module.go
++++ b/internal/graph/service/module.go
+@@ -29,6 +29,7 @@ import (
+ 	"github.com/myceldb/mycel/internal/clustering/backend"
+ 	"github.com/myceldb/mycel/internal/clustering/consensus"
+ 	"github.com/myceldb/mycel/internal/clustering/partitioning"
++	"github.com/myceldb/mycel/internal/commitdiag"
+ 	"github.com/myceldb/mycel/internal/encryption"
+ 	graphchange "github.com/myceldb/mycel/internal/graph/change"
+ 	graphjournal "github.com/myceldb/mycel/internal/graph/journal"
+@@ -1972,7 +1973,9 @@ func (m *Module) CommitTransactionGraphWithRevisionFences(ctx context.Context, t
+ 			return graphchange.CommitResult{}, err
+ 		}
+ 		stepStart = time.Now()
+-		proposal, err := m.proposeGraphRaftCommand(ctx, cmd)
++		proposalCtx, finishProposal := commitdiag.BeginProposal(ctx, tx.ID, cmd.CommandID)
++		proposal, err := m.proposeGraphRaftCommand(proposalCtx, cmd)
++		finishProposal(err)
+ 		if err != nil {
+ 			return graphchange.CommitResult{}, m.observeIdempotencyError(record.Idempotency, err)
+ 		}
+diff --git a/internal/graph/service/raft.go b/internal/graph/service/raft.go
+index 244d3c9c..542b2347 100644
+--- a/internal/graph/service/raft.go
++++ b/internal/graph/service/raft.go
+@@ -14,6 +14,7 @@ import (
+ 	"github.com/google/uuid"
+ 	"github.com/myceldb/mycel/internal/clustering/consensus"
+ 	"github.com/myceldb/mycel/internal/clustering/partitioning"
++	"github.com/myceldb/mycel/internal/commitdiag"
+ 	graphchange "github.com/myceldb/mycel/internal/graph/change"
+ 	domaingraph "github.com/myceldb/mycel/internal/graph/model"
+ 	graphstorage "github.com/myceldb/mycel/internal/graph/storage"
+@@ -41,7 +42,12 @@ func (s RaftStateMachine) ApplyCommand(ctx context.Context, apply consensus.Appl
+ 	if s.Module == nil {
+ 		return nil
+ 	}
++	finish := func(error) {}
++	if cmd.RecordType == recordTypeGraphCommit {
++		finish = commitdiag.BeginApply(ctx, cmd.CommandID, apply.Replay)
++	}
+ 	err := s.Module.applyGraphRaftCommand(ctx, apply, cmd, s.PartitionCount)
++	finish(err)
+ 	if err == nil || consensus.IsFatalApplyError(err) {
+ 		return err
+ 	}
+diff --git a/internal/graph/service/raft_test.go b/internal/graph/service/raft_test.go
+index 1cd8711d..0fc9e219 100644
+--- a/internal/graph/service/raft_test.go
++++ b/internal/graph/service/raft_test.go
+@@ -1,6 +1,7 @@
+ package service
+ 
+ import (
++	"bytes"
+ 	"context"
+ 	"encoding/json"
+ 	"errors"
+@@ -13,6 +14,7 @@ import (
+ 
+ 	"github.com/google/uuid"
+ 	"github.com/myceldb/mycel/internal/clustering/consensus"
++	"github.com/myceldb/mycel/internal/commitdiag"
+ 	graphchange "github.com/myceldb/mycel/internal/graph/change"
+ 	domaingraph "github.com/myceldb/mycel/internal/graph/model"
+ 	config "github.com/myceldb/mycel/internal/runtime/runtimetest"
+@@ -188,10 +190,23 @@ func TestCommitTransactionGraphUsesRaftWhenEnabled(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatalf("CreateNode() error = %v", err)
+ 	}
++	var trace bytes.Buffer
++	diagnostic, err := commitdiag.New([32]byte{145}, &trace)
++	if err != nil {
++		t.Fatal(err)
++	}
++	previous := commitdiag.Install(diagnostic)
++	defer commitdiag.Install(previous)
++	defer diagnostic.Shutdown(ctx)
++	tag := commitdiag.TransactionTag(tx.ID)
+ 	commit, err := m.CommitTransactionGraph(ctx, tx)
+ 	if err != nil {
+ 		t.Fatalf("CommitTransactionGraph() error = %v", err)
+ 	}
++	if err := diagnostic.Shutdown(ctx); err != nil {
++		t.Fatal(err)
++	}
++	checkDiagnosticRaftMilestones(t, trace.Bytes(), tag)
+ 	if commit.OperationCount != 1 || commit.CommittedRevision != 1 {
+ 		t.Fatalf("commit=%#v", commit)
+ 	}

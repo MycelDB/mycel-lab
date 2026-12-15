@@ -1,0 +1,118 @@
+name: Protected AMD64 graph commit diagnostic
+
+on:
+  workflow_dispatch:
+    inputs:
+      workflow_revision:
+        description: Reviewed main commit containing this diagnostic plan
+        required: true
+        type: string
+      plan_sha256:
+        description: Reviewed live diagnostic input manifest SHA-256
+        required: true
+        type: string
+      dry_receipt_sha256:
+        description: SHA-256 of the independently verified native dry-run receipt
+        required: true
+        type: string
+      dispatch_intent_sha256:
+        description: SHA-256 of the separately approved one-shot dispatch intent
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# A separate group cannot displace a queued protected release job.
+concurrency:
+  group: mycel-amd64-commit-diagnostic-live
+  cancel-in-progress: false
+
+jobs:
+  live-diagnostic:
+    if: ${{ github.repository == 'MycelDB/mycel-lab' && github.ref == 'refs/heads/main' && github.run_attempt == 1 }}
+    environment: amd64-commit-diagnostic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Require the enabled protected plan and matching native runner build
+        env:
+          ENABLED_ENVIRONMENT_PLAN: ${{ vars.MYCEL_AMD64_DIAGNOSTIC_LIVE_PLAN_SHA256 }}
+          ENABLED_ENVIRONMENT_INTENT: ${{ vars.MYCEL_AMD64_DIAGNOSTIC_LIVE_INTENT_SHA256 }}
+          ENABLED_ENVIRONMENT_RUN_ID: ${{ vars.MYCEL_AMD64_DIAGNOSTIC_LIVE_RUN_ID }}
+          APPROVED_PLAN_SHA256: ${{ inputs.plan_sha256 }}
+          APPROVED_WORKFLOW_REVISION: ${{ inputs.workflow_revision }}
+          APPROVED_DISPATCH_INTENT_SHA256: ${{ inputs.dispatch_intent_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$ENABLED_ENVIRONMENT_PLAN" =~ ^[0-9a-f]{64}$ && "$APPROVED_PLAN_SHA256" == "$ENABLED_ENVIRONMENT_PLAN" ]]
+          [[ "$ENABLED_ENVIRONMENT_INTENT" =~ ^[0-9a-f]{64}$ && "$APPROVED_DISPATCH_INTENT_SHA256" == "$ENABLED_ENVIRONMENT_INTENT" ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$ENABLED_ENVIRONMENT_RUN_ID" == "$GITHUB_RUN_ID" ]]
+          [[ "$APPROVED_WORKFLOW_REVISION" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS/$RUNNER_ARCH" = Linux/X64
+          test "$(uname -m)" = x86_64
+          test "$ImageOS/$ImageVersion" = ubuntu24/20261122.23.1
+          test -S /var/run/docker.sock
+      - name: Check out the reviewed diagnostic plan
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: diagnostic-plan
+      - name: Verify the exact plan and verified dry-run receipt
+        working-directory: diagnostic-plan
+        env:
+          APPROVED_PLAN_SHA256: ${{ inputs.plan_sha256 }}
+          APPROVED_DRY_RECEIPT_SHA256: ${{ inputs.dry_receipt_sha256 }}
+          APPROVED_DISPATCH_INTENT_SHA256: ${{ inputs.dispatch_intent_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          [[ "$APPROVED_DISPATCH_INTENT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          /bin/bash .github/amd64-commit-diagnostic-live/verify-plan.sh
+      - name: Check out the immutable protected workload source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 08af7f19f89980b791f659ab9e0c17d41c63a38f
+          persist-credentials: false
+          path: lab-base
+      - name: Set up the exact Go toolchain without shared caches
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: '1.25.5'
+          cache: false
+      - name: Install the pinned protected k3d binary
+        run: |
+          set -euo pipefail
+          install -d "$RUNNER_TEMP/amd64-commit-diagnostic-bin"
+          cd "$RUNNER_TEMP/amd64-commit-diagnostic-bin"
+          curl --fail --silent --show-error --location --max-time 90 \
+            https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 --output k3d
+          echo '06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  k3d' | sha256sum --check --strict -
+          chmod 0755 k3d
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Execute one bounded live diagnostic after independent preflight
+        id: diagnostic
+        working-directory: diagnostic-plan
+        env:
+          ENABLED_ENVIRONMENT_PLAN: ${{ vars.MYCEL_AMD64_DIAGNOSTIC_LIVE_PLAN_SHA256 }}
+          ENABLED_ENVIRONMENT_INTENT: ${{ vars.MYCEL_AMD64_DIAGNOSTIC_LIVE_INTENT_SHA256 }}
+          ENABLED_ENVIRONMENT_RUN_ID: ${{ vars.MYCEL_AMD64_DIAGNOSTIC_LIVE_RUN_ID }}
+          APPROVED_PLAN_SHA256: ${{ inputs.plan_sha256 }}
+          APPROVED_DRY_RECEIPT_SHA256: ${{ inputs.dry_receipt_sha256 }}
+          APPROVED_WORKFLOW_REVISION: ${{ inputs.workflow_revision }}
+          APPROVED_DISPATCH_INTENT_SHA256: ${{ inputs.dispatch_intent_sha256 }}
+        run: |
+          /bin/bash .github/amd64-commit-diagnostic-live/run-hosted-live.sh
+      - name: Upload verified bounded diagnostic evidence only
+        if: ${{ always() && steps.diagnostic.outputs.evidence_safe == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: amd64-commit-diagnostic-live-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/amd64-commit-live-evidence/receipt.json
+            ${{ runner.temp }}/amd64-commit-live-evidence/trace.json
+          if-no-files-found: error
+          retention-days: 14

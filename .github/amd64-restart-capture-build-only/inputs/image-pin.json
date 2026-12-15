@@ -1,0 +1,23 @@
+{
+  "archiveSha256": "0647a9b23d7360c2bf84f27741aba23908f2649ce12e6513f75b61686e6eb781",
+  "base": {
+    "archiveSha256": "1bd5fa792027731f5caa0d775eb88d0ac14fb7586d433567fd87a1f793ac7b54",
+    "configDigest": "sha256:69fa2ed4f5ceda6f900aadf17bddf1d9907d5fa5949fc124c9bb55cff4fa247e",
+    "indexDigest": "sha256:870cf59f3fefd461b26d4af682ee364a496f8612ddee9756c1e9adef2bb0b1e8",
+    "layersUnchanged": 5,
+    "manifestDigest": "sha256:132ec91bb7fecf4e95f82e8a29d361acf102d1d547aca74e8a0a6f82405eaba6"
+  },
+  "binarySha256": "5233a2082fcea8101c936e6f55cc400f83416f58ba0fc6d20d4b8d2405a5f731",
+  "configDigest": "sha256:09ec6e4548bc3a26267f756e4583b98d89ea1a7801329e313718e62b9204f43f",
+  "diagnosticOnly": true,
+  "indexDigest": "sha256:652f70a74ded51152871f8c9657f8307663561a6b734afa117c4a1ec3a37f13d",
+  "localImportAlias": "diag.invalid/mycel/commit-capture:lab-145-amd64",
+  "manifestDigest": "sha256:6b011f45733011cc974a4fbd3be11ef3c92fde9fb2b8513f7358c10e00735b35",
+  "newLayerDiffID": "sha256:78d28edf23e3ffe876e1deb038c4aa52aabcd987a759c9feb50ea9440db37f38",
+  "newLayerDigest": "sha256:dc5e3c0bbb1579e32e2b0220782939998ef5779451e841216925369a7953eecc",
+  "overlayInventorySha256": "cd7fbe242c9a5fd8e5e33fbdebf9accde4bb23f4fdf26873e14b754e53d96e19",
+  "platform": "linux/amd64",
+  "releaseAcceptance": false,
+  "runtimeLoaded": false,
+  "schemaVersion": 1
+}
