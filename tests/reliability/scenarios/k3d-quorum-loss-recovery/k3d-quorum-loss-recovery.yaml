@@ -70,6 +70,15 @@ phases:
       availability: expected-degradation
   - name: prove-rejoin-and-convergence
     duration: 5s
+    actorGroupOverrides:
+      graph-writers:
+        rate:
+          mode: group-total
+          commitsPerSecond: 0.0001
+      readers:
+        rate:
+          mode: group-total
+          queriesPerSecond: 0.0001
     events:
       - type: cluster-recovery-wait
         target:

@@ -26,7 +26,7 @@ flowchart LR
 
 ## Scenario phases
 
-The scenario warms the workload, scales to one replica without waiting for readiness, holds the quorum-loss interval, scales back to three replicas, recovers direct endpoint forwards, and requires stable zero-lag convergence before final reconciliation.
+The scenario warms the workload, scales to one replica without waiting for readiness, holds the quorum-loss interval, scales back to three replicas, recovers direct endpoint forwards, reduces actor rates to a quiescent qualification floor, and requires stable zero-lag convergence before final reconciliation.
 
 ## Actors
 
