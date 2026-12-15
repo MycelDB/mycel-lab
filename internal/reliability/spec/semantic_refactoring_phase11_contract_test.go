@@ -86,16 +86,19 @@ func TestSemanticRefactoringPhase11ManagedGenerationStorageContractFixture(t *te
 			Confirmation string `json:"destructiveConfirmationFlag"`
 		} `json:"executionContract"`
 		Clients struct {
-			Go, Rust, Console, Synthesize, LeavesTauri, Ack, Errors bool
+			Go, Rust, Console, ConsoleGeneration, ConsoleReconnect, Durable, Synthesize, LeavesTauri, Ack, Errors bool
 		} `json:"-"`
 		ClientsRaw struct {
-			Go          bool `json:"goRetrievalStorageSupport"`
-			Rust        bool `json:"rustRetrievalStorageSupport"`
-			Console     bool `json:"consoleRetrievalStorageSupport"`
-			Synthesize  bool `json:"opaquePlanEvidenceSynthesizedByClients"`
-			LeavesTauri bool `json:"consolePlanEvidenceLeavesTauri"`
-			Ack         bool `json:"explicitBackupAndExternalDataAcknowledgements"`
-			Errors      bool `json:"typedStorageCompatibilityErrors"`
+			Go                bool `json:"goRetrievalStorageSupport"`
+			Rust              bool `json:"rustRetrievalStorageSupport"`
+			Console           bool `json:"consoleRetrievalStorageSupport"`
+			ConsoleGeneration bool `json:"consoleManagedGenerationOperationsSupport"`
+			ConsoleReconnect  bool `json:"consoleMaintenanceReconnectCancelSupport"`
+			Durable           bool `json:"maintenanceOperationStateRestartDurable"`
+			Synthesize        bool `json:"opaquePlanEvidenceSynthesizedByClients"`
+			LeavesTauri       bool `json:"consolePlanEvidenceLeavesTauri"`
+			Ack               bool `json:"explicitBackupAndExternalDataAcknowledgements"`
+			Errors            bool `json:"typedStorageCompatibilityErrors"`
 		} `json:"clientContracts"`
 		Approval []struct {
 			ID                         string `json:"id"`
@@ -141,7 +144,7 @@ func TestSemanticRefactoringPhase11ManagedGenerationStorageContractFixture(t *te
 		t.Fatal("execution contract drifted")
 	}
 	clients := fixture.ClientsRaw
-	if !clients.Go || !clients.Rust || !clients.Console || clients.Synthesize || clients.LeavesTauri || !clients.Ack || !clients.Errors {
+	if !clients.Go || !clients.Rust || !clients.Console || !clients.ConsoleGeneration || !clients.ConsoleReconnect || !clients.Durable || clients.Synthesize || clients.LeavesTauri || !clients.Ack || !clients.Errors {
 		t.Fatal("client contract drifted")
 	}
 	if len(fixture.Approval) != 4 || len(fixture.Redaction.Forbidden) < 16 {
