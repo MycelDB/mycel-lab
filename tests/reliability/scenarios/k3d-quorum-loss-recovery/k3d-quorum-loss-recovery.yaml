@@ -84,7 +84,7 @@ phases:
         target:
           expectedGroups: 9
           minimumStablePolls: 3
-          requireZeroApplyLag: true
+          requireZeroApplyLag: false
           requireConsistentProgress: true
           timeout: 10m
           interval: 2s

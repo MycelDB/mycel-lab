@@ -6,7 +6,7 @@ Qualify bounded quorum loss and same-volume recovery on a newly created disposab
 
 ## What this test proves
 
-A passing run shows that scaling the disposable voter StatefulSet from three replicas to one removes quorum, scaling back to three rejoins the original retained disposable PVCs, all expected Raft groups converge with zero apply lag, shared cluster identity is preserved, and no acknowledged graph transaction is lost.
+A passing run shows that scaling the disposable voter StatefulSet from three replicas to one removes quorum, scaling back to three rejoins the original retained disposable PVCs, all expected Raft groups return to healthy stable leadership, shared cluster identity is preserved, graph state converges, and no acknowledged graph transaction is lost.
 
 It does not establish production availability, latency, throughput, capacity, or recovery-time objectives.
 
@@ -26,7 +26,7 @@ flowchart LR
 
 ## Scenario phases
 
-The scenario warms the workload, scales to one replica without waiting for readiness, holds the quorum-loss interval, scales back to three replicas, recovers direct endpoint forwards, reduces actor rates to a quiescent qualification floor, and requires stable zero-lag convergence before final reconciliation.
+The scenario warms the workload, scales to one replica without waiting for readiness, holds the quorum-loss interval, scales back to three replicas, recovers direct endpoint forwards, reduces actor rates to a quiescent qualification floor, and requires stable exact-group health and non-rollback progress before final graph reconciliation.
 
 ## Actors
 
