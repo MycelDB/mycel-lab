@@ -296,7 +296,8 @@ Phase 13 release evidence uses
 `internal/reliability/releaseevidence`. A valid manifest binds all six clean Git
 sources, exact API pins, coordinated daemon/SDK/Console package lines,
 immutable images where required, checksummed datasets, fresh Phase 13
-replacement scenarios, verified report/artifact file hashes, redaction-clean
+replacement scenarios, verified report/artifact file hashes, report-internal
+scenario/source/tree/clean/stability/redaction evidence, redaction-clean
 artifacts, one evidence profile
 and only claims authorized by that profile. Correctness CI cannot establish
 latency or throughput, dedicated performance profiles require the accepted

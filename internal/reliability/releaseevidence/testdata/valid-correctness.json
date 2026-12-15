@@ -41,7 +41,7 @@
     {
       "id": "SR-PHASE13-CORRECTNESS-001",
       "reportPath": "artifacts/phase13/correctness/report.json",
-      "reportSHA256": "6a45455b80a00c44a1be91dee76a6ffc71cd6011309bacc3442d481eb1a9fac0",
+      "reportSHA256": "d8d91ad5e666f4bbb43bcac35c7ac16fc5b9e8f6d96d1a388b466719fbc0921b",
       "freshRun": true,
       "replacementContract": true,
       "sourceRevisions": {
@@ -58,7 +58,7 @@
     {
       "name": "correctness-report",
       "path": "artifacts/phase13/correctness/report.json",
-      "sha256": "6a45455b80a00c44a1be91dee76a6ffc71cd6011309bacc3442d481eb1a9fac0",
+      "sha256": "d8d91ad5e666f4bbb43bcac35c7ac16fc5b9e8f6d96d1a388b466719fbc0921b",
       "redactionPassed": true
     }
   ],

@@ -31,6 +31,21 @@ func TestLoadAndVerifyChecksReferencedArtifactDigests(t *testing.T) {
 	}
 }
 
+func TestVerifyScenarioReportRejectsMixedSourceIdentity(t *testing.T) {
+	manifest := loadFixture(t)
+	sources := map[string]Source{}
+	for _, source := range manifest.Sources {
+		sources[source.Repository] = source
+	}
+	changed := sources["mycel"]
+	changed.Revision = strings.Repeat("f", 40)
+	sources["mycel"] = changed
+	err := verifyScenarioReport("testdata", manifest.Scenarios[0], sources, manifest.Approval)
+	if err == nil || !strings.Contains(err.Error(), "report source mycel does not match") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestVerifyRelativeFileRejectsDigestMismatch(t *testing.T) {
 	err := verifyRelativeFile("testdata", "artifacts/phase13/correctness/report.json", strings.Repeat("0", 64))
 	if err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {

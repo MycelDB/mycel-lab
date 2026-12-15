@@ -171,8 +171,15 @@ func LoadAndVerify(path string) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
+	sources := make(map[string]Source, len(manifest.Sources))
+	for _, source := range manifest.Sources {
+		sources[source.Repository] = source
+	}
 	for _, scenario := range manifest.Scenarios {
 		if err := verifyRelativeFile(base, scenario.ReportPath, scenario.ReportSHA256); err != nil {
+			return Manifest{}, fmt.Errorf("scenario %s report: %w", scenario.ID, err)
+		}
+		if err := verifyScenarioReport(base, scenario, sources, manifest.Approval); err != nil {
 			return Manifest{}, fmt.Errorf("scenario %s report: %w", scenario.ID, err)
 		}
 	}
@@ -386,6 +393,65 @@ func validateClaim(profile Profile, claim Claim) []error {
 		findings = append(findings, fmt.Errorf("claim %q requires an explicit comparator and threshold", claim.Name))
 	}
 	return findings
+}
+
+type scenarioReportEnvelope struct {
+	SchemaVersion   string `json:"schemaVersion"`
+	ScenarioID      string `json:"scenarioId"`
+	NonDestructive  bool   `json:"nonDestructive"`
+	Status          string `json:"status"`
+	RequireClean    bool   `json:"requireClean"`
+	SourceStable    bool   `json:"sourceStable"`
+	RedactionPassed bool   `json:"redactionPassed"`
+	Sources         []struct {
+		Repository string `json:"repository"`
+		Revision   string `json:"revision"`
+		Tree       string `json:"tree"`
+		Dirty      bool   `json:"dirty"`
+	} `json:"sources"`
+}
+
+func verifyScenarioReport(base string, scenario Scenario, sources map[string]Source, approval Approval) error {
+	path := filepath.Join(base, filepath.FromSlash(scenario.ReportPath))
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if info.Size() > 1<<20 {
+		return errors.New("report exceeds the 1 MiB release-evidence limit")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var report scenarioReportEnvelope
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return fmt.Errorf("decode scenario report: %w", err)
+	}
+	if !strings.HasPrefix(report.SchemaVersion, "reliability.mycel.io/semantic-refactoring-phase13-scenario/") || report.ScenarioID != scenario.ID {
+		return errors.New("report is not the declared Phase 13 scenario identity")
+	}
+	if report.Status != "passed" || !report.RequireClean || !report.SourceStable || !report.RedactionPassed {
+		return errors.New("report must be passed, clean-source, source-stable and redaction-clean")
+	}
+	if !report.NonDestructive && (!approval.DestructiveExecutionAuthorized || strings.TrimSpace(approval.DestructiveApprovalID) == "") {
+		return errors.New("destructive report has no authorization evidence")
+	}
+	if len(report.Sources) != len(sources) {
+		return errors.New("report does not bind all coordinated sources")
+	}
+	seen := map[string]struct{}{}
+	for _, actual := range report.Sources {
+		expected, ok := sources[actual.Repository]
+		if !ok || actual.Revision != expected.Revision || actual.Tree != expected.Tree || actual.Dirty {
+			return fmt.Errorf("report source %s does not match the manifest", actual.Repository)
+		}
+		if _, duplicate := seen[actual.Repository]; duplicate {
+			return fmt.Errorf("report source %s is duplicated", actual.Repository)
+		}
+		seen[actual.Repository] = struct{}{}
+	}
+	return nil
 }
 
 func verifyRelativeFile(base, relative, expectedSHA256 string) error {
