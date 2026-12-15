@@ -722,6 +722,9 @@ type recordingDriver struct {
 	restarted       []int
 	rollingRestarts int
 	imageUpdate     env.StatefulSetImageUpdateRequest
+	scaledSet       string
+	scaledReplicas  int
+	scaleWaitReady  bool
 	execCommands    []string
 	execResult      func(command string) (env.ExecResult, error)
 	execWithContext func(context.Context, string) (env.ExecResult, error)
@@ -766,6 +769,36 @@ func (d *recordingDriver) UpdateStatefulSetImage(_ context.Context, _ env.Enviro
 	d.imageUpdate = req
 	return env.ExecResult{Stdout: "updated\n"}, nil
 }
+func (d *recordingDriver) ScaleStatefulSetForDisruption(_ context.Context, _ env.Environment, statefulSet string, replicas int, waitReady bool) error {
+	d.scaledSet = statefulSet
+	d.scaledReplicas = replicas
+	d.scaleWaitReady = waitReady
+	return nil
+}
+func TestStatefulSetScaleDispatchesBoundedK3DDisruption(t *testing.T) {
+	driver := &recordingDriver{}
+	runtime := &DriverRuntime{Driver: driver, Environment: env.Environment{Driver: "k3d"}}
+	payload, err := runtime.applyEvent(context.Background(), spec.EventSpec{Type: "statefulset-scale", Target: map[string]any{"replicas": 1, "waitReady": false, "recoverEndpoints": false}})
+	if err != nil {
+		t.Fatalf("applyEvent() error = %v", err)
+	}
+	if driver.scaledSet != "myceld" || driver.scaledReplicas != 1 || driver.scaleWaitReady {
+		t.Fatalf("scale call = %q replicas=%d waitReady=%t", driver.scaledSet, driver.scaledReplicas, driver.scaleWaitReady)
+	}
+	if payload["statefulSetScale"] == nil {
+		t.Fatalf("payload = %#v", payload)
+	}
+}
+
+func TestStatefulSetScaleValidationFailsClosed(t *testing.T) {
+	for _, replicas := range []int{-1, 65} {
+		err := validateEvent(spec.EventSpec{Type: "statefulset-scale", Target: map[string]any{"replicas": replicas}})
+		if err == nil {
+			t.Fatalf("replicas=%d unexpectedly validated", replicas)
+		}
+	}
+}
+
 func (d *recordingDriver) CaptureState(context.Context, env.Environment, *artifacts.Sink) error {
 	return nil
 }
