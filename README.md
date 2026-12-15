@@ -90,6 +90,12 @@ mycel-lab phase10 list
 mycel-lab phase10 run SR-PROFILE-EXECUTION-001 --workspace-root .. --require-clean
 mycel-lab phase10 run-all --workspace-root .. --require-clean
 make phase10-contracts
+# Execute credential-free, non-destructive Phase 11 managed/external generation,
+# replacement maintenance, guarded retrieval-storage, SDK, and Console contracts.
+mycel-lab phase11 list
+mycel-lab phase11 run SR-STORAGE-GUARDS-001 --workspace-root .. --require-clean
+mycel-lab phase11 run-all --workspace-root .. --require-clean
+make phase11-contracts
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -260,6 +266,16 @@ approved release artifact root and redaction-scanned before acceptance.
 Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
+
+The Phase 11 managed-generation and retrieval-storage contract pins authoritative
+`MYCEL_MANAGED`, `EXTERNAL`, and `EITHER` origin arbitration, provider attempt
+and budget fencing, replacement maintenance operations, redacted read-only
+storage inspection, digest-bound planning, exact confirmation, and the first
+qualified subsystem-owned derived rebuild executor. Reports are written under
+`artifacts/phase11-contract/`. Ambiguous archive, authoritative embedding reset,
+three-node leader-change, retained-volume restart, and destructive Compose/k3d
+cutover remain explicitly approval-bound, unauthorized by source-contract
+results, and require `--confirm-destructive` in their operational harnesses.
 
 The Phase 10 Search Profile contract and source-only runner pin immutable
 profile versions and dependency fingerprints, bounded validation evidence,

@@ -15,6 +15,7 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/catalog"
 	"github.com/MycelDB/mycel-lab/internal/reliability/metrics"
 	"github.com/MycelDB/mycel-lab/internal/reliability/phase10"
+	"github.com/MycelDB/mycel-lab/internal/reliability/phase11"
 	"github.com/MycelDB/mycel-lab/internal/reliability/phase3"
 	"github.com/MycelDB/mycel-lab/internal/reliability/phase4"
 	"github.com/MycelDB/mycel-lab/internal/reliability/phase5"
@@ -79,6 +80,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runPhase9(args[1:], stdout, stderr)
 	case "phase10":
 		return runPhase10(args[1:], stdout, stderr)
+	case "phase11":
+		return runPhase11(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, "mycel-lab development")
 		return 0
@@ -876,6 +879,65 @@ func runPhase10(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func runPhase11(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || isHelp(args[0]) {
+		fmt.Fprintln(stdout, "Usage: mycel-lab phase11 <list|run <scenario-id>|run-all> [--workspace-root <path>] [--artifact-root <path>] [--timeout <duration>] [--require-clean]")
+		return 0
+	}
+	if args[0] == "list" {
+		for _, definition := range phase11.Definitions() {
+			fmt.Fprintf(stdout, "%s\t%s\tnon-destructive\n", definition.ID, definition.Name)
+		}
+		return 0
+	}
+	if args[0] != "run" && args[0] != "run-all" {
+		fmt.Fprintf(stderr, "unknown phase11 command %q\n", args[0])
+		return 2
+	}
+	workspaceRoot := strings.TrimSpace(flagValue(args, "--workspace-root"))
+	if workspaceRoot == "" {
+		workspaceRoot = "."
+	}
+	timeout := 30 * time.Minute
+	if raw := strings.TrimSpace(flagValue(args, "--timeout")); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil || parsed <= 0 {
+			fmt.Fprintf(stderr, "invalid --timeout %q: must be a positive duration\n", raw)
+			return 2
+		}
+		timeout = parsed
+	}
+	ids := phase11.DefinitionIDs()
+	if args[0] == "run" {
+		positional := nonFlagArgs(args)
+		if len(positional) != 2 {
+			fmt.Fprintln(stderr, "phase11 run requires one scenario id")
+			return 2
+		}
+		ids = []string{positional[1]}
+	}
+	failed := false
+	for _, id := range ids {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		report, err := phase11.Run(ctx, id, phase11.Options{WorkspaceRoot: workspaceRoot, ArtifactRoot: strings.TrimSpace(flagValue(args, "--artifact-root")), RequireClean: hasFlag(args, "--require-clean")})
+		cancel()
+		if err != nil {
+			failed = true
+			if report.ArtifactRoot != "" {
+				fmt.Fprintf(stderr, "phase11 scenario %s failed: %v\nartifacts: %s\n", id, err, report.ArtifactRoot)
+			} else {
+				fmt.Fprintf(stderr, "phase11 scenario %s failed: %v\n", id, err)
+			}
+			continue
+		}
+		fmt.Fprintf(stdout, "phase11 scenario %s: %s\nartifacts: %s\n", id, report.Status, report.ArtifactRoot)
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
 func applyCandidateAllocations(bundle *releasebundle.Bundle, candidateID string) error {
 	for index := range bundle.Scenarios {
 		binding := &bundle.Scenarios[index]
@@ -1272,6 +1334,7 @@ Commands:
   phase8   Run non-destructive lexical-serving Phase 8 scenarios
   phase9   Run non-destructive shared-retrieval Phase 9 scenarios
   phase10  Run non-destructive Search Profile Phase 10 scenarios
+  phase11  Run non-destructive managed-generation and retrieval-storage Phase 11 scenarios
   version  Print version information
 
 Use "mycel-lab <command> --help" for command-specific help.
