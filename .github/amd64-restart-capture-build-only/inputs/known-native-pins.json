@@ -1,0 +1,28 @@
+{
+  "dockerVersion": "28.0.4",
+  "helpers": [
+    {
+      "alias": "rancher/k3s:v1.35.5-k3s1",
+      "config": "sha256:e4a3cb95dae8024251355f4738189209f715f72aa9b54169909df02b6123258e",
+      "index": "sha256:2074403abe1bded11ef3dde09d457e13be8e0b64c218b1c4f8269b4565cfbc65",
+      "manifest": "sha256:8bb3c7925bd3eb99b5916e0c5b63af3de4067aaa1f7e3140908f14946c29618c"
+    },
+    {
+      "alias": "ghcr.io/k3d-io/k3d-tools:5.9.0",
+      "config": "sha256:1931b29061730f9c55dca0b88407d914e8794535a11ac0cc492b79b6d2bd9710",
+      "index": "sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d",
+      "manifest": "sha256:f18c1e21aba123fe6ff315c514a0feffc005f587aa3db773e89489c2118842dd"
+    },
+    {
+      "alias": "ghcr.io/k3d-io/k3d-proxy:5.9.0",
+      "config": "sha256:403bc5ae35461509e3e08ee334645f37df3fdc9b391ee924fe533fc6b911ced1",
+      "index": "sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177",
+      "manifest": "sha256:9181bb55f3c04c86510af3526dda86baa9abc389ef988a3c4bb4879b32d8c21c"
+    }
+  ],
+  "platform": "linux/amd64",
+  "tools": {
+    "k3d": "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0",
+    "kubectl": "760dcb665f5c1790ee4c0885151f1fadbf3964410a1e6b6801b9d842d8e82585"
+  }
+}
