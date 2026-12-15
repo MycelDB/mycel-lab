@@ -77,6 +77,15 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			Performance   bool   `json:"performanceClaimsAuthorized"`
 			ANN           string `json:"annAdvancement"`
 		} `json:"referenceWorkloadContracts"`
+		MaintenanceState struct {
+			UnknownFields  bool   `json:"strictUnknownFields"`
+			Digest         bool   `json:"digestRebinding"`
+			Target         bool   `json:"targetRebinding"`
+			Duplicates     bool   `json:"duplicateOperationRejection"`
+			Lifecycle      bool   `json:"lifecycleValidation"`
+			RestartFailure bool   `json:"activeOperationsFailOnRestart"`
+			RestartReason  string `json:"restartReason"`
+		} `json:"maintenanceStateContracts"`
 		SDKRaw struct {
 			Canonical     bool `json:"canonicalAPIFixtureRequired"`
 			GoIdentical   bool `json:"goFixtureByteIdentical"`
@@ -150,6 +159,10 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 	r := fixture.ReferenceValues
 	if !r.Seeds || !r.Exact || !r.Lexical || !r.RRF || !r.Graph || !r.Mixed || !r.Mutations || !r.Continuations || !r.InvalidTokens || !r.SecurityChurn || !r.ColdWarm || r.Performance || r.ANN != "not_applicable" {
 		t.Fatal("reference workload contract drifted")
+	}
+	ms := fixture.MaintenanceState
+	if !ms.UnknownFields || !ms.Digest || !ms.Target || !ms.Duplicates || !ms.Lifecycle || !ms.RestartFailure || ms.RestartReason != "DAEMON_RESTARTED" {
+		t.Fatal("maintenance state contract drifted")
 	}
 	s := fixture.SDKRaw
 	if !s.Canonical || !s.GoIdentical || !s.RustIdentical || !s.Continuation || !s.Omission || !s.Structured || !s.Uint64 || s.Synthesized {

@@ -58,6 +58,15 @@
     "performanceClaimsAuthorized": false,
     "annAdvancement": "not_applicable"
   },
+  "maintenanceStateContracts": {
+    "strictUnknownFields": true,
+    "digestRebinding": true,
+    "targetRebinding": true,
+    "duplicateOperationRejection": true,
+    "lifecycleValidation": true,
+    "activeOperationsFailOnRestart": true,
+    "restartReason": "DAEMON_RESTARTED"
+  },
   "sdkInteroperabilityContracts": {
     "canonicalAPIFixtureRequired": true,
     "goFixtureByteIdentical": true,
@@ -120,6 +129,7 @@
         "readiness-and-grpc-outcomes-are-instrumented",
         "retrieval-coverage-failures-are-structured-and-bounded",
         "maintenance-terminal-outcomes-are-instrumented",
+        "maintenance-state-corruption-fails-closed",
         "inference-attempt-terminal-outcomes-are-instrumented",
         "provider-request-outcomes-are-instrumented",
         "loopback-probe-exposes-no-identifiers-or-sensitive-values",
