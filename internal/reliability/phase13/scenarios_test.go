@@ -26,6 +26,21 @@ func TestDefinitionsAreDeterministicAndValid(t *testing.T) {
 	}
 }
 
+func TestEveryScenarioBindsAllSixCoordinatedRepositories(t *testing.T) {
+	for _, definition := range Definitions() {
+		repositories := scenarioRepositories(definition)
+		if len(repositories) != 6 {
+			t.Fatalf("scenario %s repositories = %v", definition.ID, repositories)
+		}
+		for repository := range repositoryDirectories {
+			index := sort.SearchStrings(repositories, repository)
+			if index == len(repositories) || repositories[index] != repository {
+				t.Fatalf("scenario %s does not bind %s: %v", definition.ID, repository, repositories)
+			}
+		}
+	}
+}
+
 func TestDefinitionsRemainNonDestructiveAndMakeNoPerformanceOrReleaseClaim(t *testing.T) {
 	forbidden := []string{
 		"--confirm-destructive", "docker", "compose", "k3d", "kubectl", "helm",

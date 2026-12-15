@@ -51,6 +51,8 @@
     "createsClusterEnvironment": false,
     "usesHostedProviderCredentials": false,
     "recordsSourceRevisions": true,
+    "recordsSourceTrees": true,
+    "eachScenarioBindsAllSixSources": true,
     "recordsOutputDigests": true,
     "boundedOutputBytes": 262144,
     "redactionFailsClosed": true,

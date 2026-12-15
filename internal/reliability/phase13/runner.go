@@ -469,7 +469,10 @@ func loadAndValidateContract(workspaceRoot string, definition Definition) (contr
 }
 
 func scenarioRepositories(definition Definition) []string {
-	seen := map[string]struct{}{"mycel-lab": {}}
+	seen := make(map[string]struct{}, len(repositoryDirectories))
+	for repository := range repositoryDirectories {
+		seen[repository] = struct{}{}
+	}
 	for _, step := range definition.Steps {
 		seen[step.Repository] = struct{}{}
 	}

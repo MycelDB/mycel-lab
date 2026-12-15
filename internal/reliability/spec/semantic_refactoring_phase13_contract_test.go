@@ -75,6 +75,8 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			Creates      bool   `json:"createsClusterEnvironment"`
 			Hosted       bool   `json:"usesHostedProviderCredentials"`
 			Sources      bool   `json:"recordsSourceRevisions"`
+			Trees        bool   `json:"recordsSourceTrees"`
+			AllSources   bool   `json:"eachScenarioBindsAllSixSources"`
 			Digests      bool   `json:"recordsOutputDigests"`
 			Bounded      int    `json:"boundedOutputBytes"`
 			Redaction    bool   `json:"redactionFailsClosed"`
@@ -121,7 +123,7 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 		t.Fatal("console contract drifted")
 	}
 	x := fixture.Execution
-	if x.Driver != "mycel-lab phase13" || !x.Allowlist || !x.Clean || x.Creates || x.Hosted || !x.Sources || !x.Digests || x.Bounded != 256*1024 || !x.Redaction || !x.Paths || !x.Separate || x.Confirmation != "--confirm-destructive" {
+	if x.Driver != "mycel-lab phase13" || !x.Allowlist || !x.Clean || x.Creates || x.Hosted || !x.Sources || !x.Trees || !x.AllSources || !x.Digests || x.Bounded != 256*1024 || !x.Redaction || !x.Paths || !x.Separate || x.Confirmation != "--confirm-destructive" {
 		t.Fatal("execution contract drifted")
 	}
 	if len(fixture.Redaction.Forbidden) < 16 {

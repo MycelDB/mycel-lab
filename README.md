@@ -286,8 +286,9 @@ The Phase 13 source contract is
 `tests/reliability/contracts/semantic-refactoring-phase-13-hardening-evidence-v1.json`.
 It defines three credential-free, non-destructive scenarios for release-evidence
 binding, bounded daemon metrics, and deterministic Console browser replacement
-surfaces. These scenarios create no Compose/k3d environment, run no dedicated
-performance benchmark, make no ANN claim, and do not qualify live Tauri/daemon
+surfaces. Every scenario records and rechecks all six coordinated source
+revisions and trees. These scenarios create no Compose/k3d environment, run no
+dedicated performance benchmark, make no ANN claim, and do not qualify live Tauri/daemon
 mappings or release publication.
 
 Phase 13 release evidence uses
