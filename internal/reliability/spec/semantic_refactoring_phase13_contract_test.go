@@ -56,6 +56,11 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			Readiness            bool `json:"readinessInstrumented"`
 			GRPC                 bool `json:"grpcOutcomesInstrumented"`
 			RetrievalCoverage    bool `json:"retrievalCoverageFailuresInstrumented"`
+			RetrievalSuccess     bool `json:"retrievalCoverageSuccessInstrumented"`
+			RetrievalBudgets     bool `json:"retrievalBudgetOutcomesInstrumented"`
+			RevisionLag          bool `json:"revisionAndSecurityLagInstrumented"`
+			GenerationBacklog    bool `json:"managedGenerationBacklogInstrumented"`
+			GenerationRetries    bool `json:"managedGenerationRetriesInstrumented"`
 			MaintenanceTerminals bool `json:"maintenanceTerminalsInstrumented"`
 			InferenceTerminals   bool `json:"inferenceAttemptTerminalsInstrumented"`
 			ProviderOutcomes     bool `json:"providerOutcomesInstrumented"`
@@ -153,7 +158,7 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 		t.Fatal("release-evidence contract drifted")
 	}
 	m := fixture.MetricValues
-	if !m.Loopback || !m.Bounded || m.MaximumSeries != 4096 || !m.Deterministic || !m.Readiness || !m.GRPC || !m.RetrievalCoverage || !m.MaintenanceTerminals || !m.InferenceTerminals || !m.ProviderOutcomes || m.Identifiers || m.Sensitive {
+	if !m.Loopback || !m.Bounded || m.MaximumSeries != 4096 || !m.Deterministic || !m.Readiness || !m.GRPC || !m.RetrievalCoverage || !m.RetrievalSuccess || !m.RetrievalBudgets || !m.RevisionLag || !m.GenerationBacklog || !m.GenerationRetries || !m.MaintenanceTerminals || !m.InferenceTerminals || !m.ProviderOutcomes || m.Identifiers || m.Sensitive {
 		t.Fatal("metric contract drifted")
 	}
 	r := fixture.ReferenceValues
