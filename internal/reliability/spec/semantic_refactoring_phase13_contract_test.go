@@ -1,0 +1,130 @@
+package spec
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T) {
+	contents, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "reliability", "contracts", "semantic-refactoring-phase-13-hardening-evidence-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Phase         int      `json:"phase"`
+		Tranche       string   `json:"tranche"`
+		Destructive   bool     `json:"destructive"`
+		APIContractID string   `json:"apiContractId"`
+		ScenarioIDs   []string `json:"scenarioIds"`
+		Boundary      struct {
+			Phase12, FlatExact, ANN, Destructive, Performance, Publish, Metadata bool
+		} `json:"-"`
+		BoundaryRaw struct {
+			Phase12     bool `json:"phase12RemovalRemainsAuthoritative"`
+			FlatExact   bool `json:"flatExactRemainsOnlyProductionVettedVectorFamily"`
+			ANN         bool `json:"annProductionClaimsAuthorized"`
+			Destructive bool `json:"destructiveExecutionAuthorized"`
+			Performance bool `json:"dedicatedHostPerformanceAuthorized"`
+			Publish     bool `json:"releasePublicationAuthorized"`
+			Metadata    bool `json:"compatibilityMetadataAdvanced"`
+		} `json:"phaseBoundary"`
+		Evidence struct {
+			Sources, Pins, Packages, Images, Fresh, Files, Profiles, Approvals bool
+		} `json:"-"`
+		EvidenceRaw struct {
+			Sources   bool `json:"allSixSourcesRequired"`
+			Pins      bool `json:"apiPinsRequired"`
+			Packages  bool `json:"coordinatedPackageLineRequired"`
+			Images    bool `json:"immutableImageIdentityRequiredByEnvironmentProfiles"`
+			Fresh     bool `json:"freshPhase13ScenarioIdentityRequired"`
+			Files     bool `json:"artifactFileHashesVerified"`
+			Profiles  bool `json:"profileClaimsAreIsolated"`
+			Approvals bool `json:"approvalEvidenceRequiredForRestrictedProfiles"`
+		} `json:"evidenceContracts"`
+		MetricsRaw struct {
+			Loopback, Bounded, Deterministic, Readiness, GRPC, Identifiers, Sensitive bool
+			MaximumSeries                                                             int `json:"maximumSeriesPerMetric"`
+		} `json:"-"`
+		MetricValues struct {
+			Loopback      bool `json:"loopbackOnlyEndpoint"`
+			Bounded       bool `json:"boundedLabels"`
+			MaximumSeries int  `json:"maximumSeriesPerMetric"`
+			Deterministic bool `json:"deterministicPrometheusText"`
+			Readiness     bool `json:"readinessInstrumented"`
+			GRPC          bool `json:"grpcOutcomesInstrumented"`
+			Identifiers   bool `json:"identifierLabelsAllowed"`
+			Sensitive     bool `json:"sensitiveValuesAllowed"`
+		} `json:"metricContracts"`
+		Console struct {
+			Playwright, Marker, Replacement, Removed, Live bool
+		} `json:"-"`
+		ConsoleRaw struct {
+			Playwright  bool `json:"playwrightDeterministicProject"`
+			Marker      bool `json:"explicitLoopbackFixtureMarker"`
+			Replacement bool `json:"replacementNavigationRequired"`
+			Removed     bool `json:"removedSemanticNavigationAllowed"`
+			Live        bool `json:"liveTauriDaemonQualificationClaimed"`
+		} `json:"consoleContracts"`
+		Execution struct {
+			Driver       string `json:"driver"`
+			Allowlist    bool   `json:"allowlistedCommandsOnly"`
+			Clean        bool   `json:"requireCleanSupported"`
+			Creates      bool   `json:"createsClusterEnvironment"`
+			Hosted       bool   `json:"usesHostedProviderCredentials"`
+			Sources      bool   `json:"recordsSourceRevisions"`
+			Digests      bool   `json:"recordsOutputDigests"`
+			Bounded      int    `json:"boundedOutputBytes"`
+			Redaction    bool   `json:"redactionFailsClosed"`
+			Paths        bool   `json:"redactsWorkspacePaths"`
+			Separate     bool   `json:"destructiveSeparateApproval"`
+			Confirmation string `json:"destructiveConfirmationFlag"`
+		} `json:"executionContract"`
+		Scenarios []struct {
+			ID             string   `json:"id"`
+			Name           string   `json:"name"`
+			NonDestructive bool     `json:"nonDestructive"`
+			Checks         []string `json:"checks"`
+		} `json:"contractScenarios"`
+		Redaction struct {
+			Forbidden []string `json:"forbiddenArtifactKeys"`
+		} `json:"redaction"`
+	}
+	if err := json.Unmarshal(contents, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	expected := []string{"SR-PHASE13-EVIDENCE-CONTRACT-001", "SR-PHASE13-METRICS-001", "SR-PHASE13-CONSOLE-DETERMINISTIC-001"}
+	if fixture.Phase != 13 || fixture.Tranche != "distributed-hardening-release-evidence-infrastructure" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expected) || len(fixture.Scenarios) != len(expected) {
+		t.Fatal("invalid phase 13 identity")
+	}
+	for index, scenario := range fixture.Scenarios {
+		if scenario.ID != expected[index] || scenario.Name == "" || !scenario.NonDestructive || len(scenario.Checks) < 8 {
+			t.Fatalf("invalid scenario: %+v", scenario)
+		}
+	}
+	b := fixture.BoundaryRaw
+	if !b.Phase12 || !b.FlatExact || b.ANN || b.Destructive || b.Performance || b.Publish || b.Metadata {
+		t.Fatal("phase 13 boundary drifted")
+	}
+	e := fixture.EvidenceRaw
+	if !e.Sources || !e.Pins || !e.Packages || !e.Images || !e.Fresh || !e.Files || !e.Profiles || !e.Approvals {
+		t.Fatal("release-evidence contract drifted")
+	}
+	m := fixture.MetricValues
+	if !m.Loopback || !m.Bounded || m.MaximumSeries != 4096 || !m.Deterministic || !m.Readiness || !m.GRPC || m.Identifiers || m.Sensitive {
+		t.Fatal("metric contract drifted")
+	}
+	c := fixture.ConsoleRaw
+	if !c.Playwright || !c.Marker || !c.Replacement || c.Removed || c.Live {
+		t.Fatal("console contract drifted")
+	}
+	x := fixture.Execution
+	if x.Driver != "mycel-lab phase13" || !x.Allowlist || !x.Clean || x.Creates || x.Hosted || !x.Sources || !x.Digests || x.Bounded != 256*1024 || !x.Redaction || !x.Paths || !x.Separate || x.Confirmation != "--confirm-destructive" {
+		t.Fatal("execution contract drifted")
+	}
+	if len(fixture.Redaction.Forbidden) < 16 {
+		t.Fatal("redaction contract drifted")
+	}
+}

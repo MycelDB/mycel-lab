@@ -1,0 +1,133 @@
+{
+  "phase": 13,
+  "tranche": "distributed-hardening-release-evidence-infrastructure",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-PHASE13-EVIDENCE-CONTRACT-001",
+    "SR-PHASE13-METRICS-001",
+    "SR-PHASE13-CONSOLE-DETERMINISTIC-001"
+  ],
+  "phaseBoundary": {
+    "phase12RemovalRemainsAuthoritative": true,
+    "flatExactRemainsOnlyProductionVettedVectorFamily": true,
+    "annProductionClaimsAuthorized": false,
+    "destructiveExecutionAuthorized": false,
+    "dedicatedHostPerformanceAuthorized": false,
+    "releasePublicationAuthorized": false,
+    "compatibilityMetadataAdvanced": false
+  },
+  "evidenceContracts": {
+    "allSixSourcesRequired": true,
+    "apiPinsRequired": true,
+    "coordinatedPackageLineRequired": true,
+    "immutableImageIdentityRequiredByEnvironmentProfiles": true,
+    "freshPhase13ScenarioIdentityRequired": true,
+    "artifactFileHashesVerified": true,
+    "profileClaimsAreIsolated": true,
+    "approvalEvidenceRequiredForRestrictedProfiles": true
+  },
+  "metricContracts": {
+    "loopbackOnlyEndpoint": true,
+    "boundedLabels": true,
+    "maximumSeriesPerMetric": 4096,
+    "deterministicPrometheusText": true,
+    "readinessInstrumented": true,
+    "grpcOutcomesInstrumented": true,
+    "identifierLabelsAllowed": false,
+    "sensitiveValuesAllowed": false
+  },
+  "consoleContracts": {
+    "playwrightDeterministicProject": true,
+    "explicitLoopbackFixtureMarker": true,
+    "replacementNavigationRequired": true,
+    "removedSemanticNavigationAllowed": false,
+    "liveTauriDaemonQualificationClaimed": false
+  },
+  "executionContract": {
+    "driver": "mycel-lab phase13",
+    "allowlistedCommandsOnly": true,
+    "requireCleanSupported": true,
+    "createsClusterEnvironment": false,
+    "usesHostedProviderCredentials": false,
+    "recordsSourceRevisions": true,
+    "recordsOutputDigests": true,
+    "boundedOutputBytes": 262144,
+    "redactionFailsClosed": true,
+    "redactsWorkspacePaths": true,
+    "destructiveSeparateApproval": true,
+    "destructiveConfirmationFlag": "--confirm-destructive"
+  },
+  "contractScenarios": [
+    {
+      "id": "SR-PHASE13-EVIDENCE-CONTRACT-001",
+      "name": "coordinated-release-evidence-schema-semantic-and-file-binding",
+      "nonDestructive": true,
+      "checks": [
+        "all-six-source-identities-required",
+        "api-pins-match-coordinated-api-source",
+        "package-lines-are-coordinated",
+        "fresh-phase13-scenarios-bind-all-sources",
+        "artifact-files-and-hashes-are-verified",
+        "performance-and-destructive-profiles-require-approval-evidence",
+        "phase6-closed-ann-claims-fail-closed",
+        "canonical-correctness-manifest-validates",
+        "referenced-report-digest-is-verified",
+        "correctness-profile-makes-no-performance-claim"
+      ]
+    },
+    {
+      "id": "SR-PHASE13-METRICS-001",
+      "name": "bounded-prometheus-registry-readiness-and-grpc-outcomes",
+      "nonDestructive": true,
+      "checks": [
+        "metric-names-types-units-and-labels-match-registry",
+        "labels-and-values-are-bounded",
+        "prometheus-output-is-deterministic-and-bounded",
+        "readiness-and-grpc-outcomes-are-instrumented",
+        "loopback-probe-exposes-no-identifiers-or-sensitive-values",
+        "metric-registry-is-versioned",
+        "metric-compatibility-policy-is-documented",
+        "loopback-only-endpoint-is-documented"
+      ]
+    },
+    {
+      "id": "SR-PHASE13-CONSOLE-DETERMINISTIC-001",
+      "name": "console-playwright-replacement-surface-browser-contract",
+      "nonDestructive": true,
+      "checks": [
+        "playwright-renders-replacement-navigation",
+        "removed-semantic-navigation-is-absent",
+        "fixture-transport-persists-across-router-navigation",
+        "fixture-transport-is-loopback-and-explicit-marker-gated",
+        "tauri-transport-remains-default",
+        "phase13-fixture-transport-is-explicit",
+        "fixture-responses-contain-no-sensitive-provider-or-vector-data",
+        "phase12-removal-audit-still-passes",
+        "typescript-production-build-passes",
+        "playwright-support-does-not-recreate-removed-adapters"
+      ]
+    }
+  ],
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "queryText",
+      "sourceText",
+      "rawQuery",
+      "vectorFloat32Le",
+      "rawVector",
+      "password",
+      "accessToken",
+      "refreshToken",
+      "authorization",
+      "credentialValue",
+      "providerResponse",
+      "providerBody",
+      "confirmationToken",
+      "planDigest",
+      "inventoryDigest",
+      "apiKey",
+      "absolutePath"
+    ]
+  }
+}

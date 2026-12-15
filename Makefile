@@ -1,4 +1,4 @@
-.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts phase7-contracts phase8-contracts phase9-contracts phase10-contracts phase11-contracts phase12-contracts validate-semantic-refactor-evidence phase6h1-tuning phase6h4-storage phase6h5-execution phase6h6-matrix phase6h7-recovery phase6h8a-global-matrix phase6h8a-global-topology phase6h8a-global-dense phase6h8b-vamana phase6h8b-vamana-dense phase6h8b-ivf phase6h8b-ivf-pq phase6h8b-ivf-pq-scale phase6h8b-ivf-pq-spherical phase6h8b-ivf-pq-format phase6h8-corrective-diagnostic phase6-release-finalist
+.PHONY: test build build-mycel-lab build-provider-emulator fmt check-docs check-workflows check-semantic-refactoring-manifests phase3-contracts phase4-contracts phase5-contracts phase6-contracts phase7-contracts phase8-contracts phase9-contracts phase10-contracts phase11-contracts phase12-contracts phase13-contracts validate-semantic-refactor-evidence phase6h1-tuning phase6h4-storage phase6h5-execution phase6h6-matrix phase6h7-recovery phase6h8a-global-matrix phase6h8a-global-topology phase6h8a-global-dense phase6h8b-vamana phase6h8b-vamana-dense phase6h8b-ivf phase6h8b-ivf-pq phase6h8b-ivf-pq-scale phase6h8b-ivf-pq-spherical phase6h8b-ivf-pq-format phase6h8-corrective-diagnostic phase6-release-finalist
 
 PROVIDER_EMULATOR_IMAGE ?= local/mycel-provider-emulator:dev
 MYCEL_ANN_RELEASE_DATASET ?= ann-stress-random-ip-1m-768-v1
@@ -47,6 +47,9 @@ phase11-contracts:
 
 phase12-contracts:
 	GOWORK=off go run ./cmd/mycel-lab phase12 run-all --workspace-root .. --require-clean --timeout 30m
+
+phase13-contracts:
+	GOWORK=off go run ./cmd/mycel-lab phase13 run-all --workspace-root .. --require-clean --timeout 30m
 
 validate-semantic-refactor-evidence:
 	@test -n "$(EVIDENCE)" || (echo "set EVIDENCE=<phase13-release-evidence.json>"; exit 1)
