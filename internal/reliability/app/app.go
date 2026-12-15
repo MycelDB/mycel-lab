@@ -1087,7 +1087,7 @@ func runReleaseEvidence(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "release-evidence requires validate <manifest.json>")
 		return 2
 	}
-	manifest, err := releaseevidence.Load(positional[1])
+	manifest, err := releaseevidence.LoadAndVerify(positional[1])
 	if err != nil {
 		fmt.Fprintf(stderr, "release-evidence validate: %v\n", err)
 		return 1

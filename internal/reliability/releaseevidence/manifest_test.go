@@ -21,12 +21,42 @@ func TestLoadValidCorrectnessEvidence(t *testing.T) {
 	}
 }
 
+func TestLoadAndVerifyChecksReferencedArtifactDigests(t *testing.T) {
+	manifest, err := LoadAndVerify(filepath.Join("testdata", "valid-correctness.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Scenarios[0].ReportSHA256 != manifest.Artifacts[0].SHA256 {
+		t.Fatalf("scenario and artifact digests differ: %+v", manifest)
+	}
+}
+
+func TestVerifyRelativeFileRejectsDigestMismatch(t *testing.T) {
+	err := verifyRelativeFile("testdata", "artifacts/phase13/correctness/report.json", strings.Repeat("0", 64))
+	if err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestValidationRejectsDirtyOrMismatchedSources(t *testing.T) {
 	manifest := loadFixture(t)
 	manifest.Sources[1].Dirty = true
 	manifest.APIPins.RustAPIRevision = strings.Repeat("f", 40)
 	err := manifest.Validate()
 	for _, want := range []string{"source mycel is dirty", "daemon and Rust API pins"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %v does not contain %q", err, want)
+		}
+	}
+}
+
+func TestValidationRejectsMixedPackageLinesAndArchivedScenarioIDs(t *testing.T) {
+	manifest := loadFixture(t)
+	manifest.Packages.Console = "0.27.0"
+	manifest.Scenarios[0].ID = "SR-PHASE12-REMOVED-SURFACES-001"
+	manifest.Scenarios[0].SourceRevisions = map[string]string{"mycel": manifest.Sources[1].Revision}
+	err := manifest.Validate()
+	for _, want := range []string{"one coordinated major/minor line", "incomplete report identity", "bind all six coordinated source revisions"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %v does not contain %q", err, want)
 		}

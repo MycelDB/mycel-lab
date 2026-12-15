@@ -281,8 +281,10 @@ qualification.
 Phase 13 release evidence uses
 `tests/reliability/release-evidence/v1.schema.json` plus the semantic validator in
 `internal/reliability/releaseevidence`. A valid manifest binds all six clean Git
-sources, exact API pins, immutable images where required, checksummed datasets,
-fresh replacement scenarios, redaction-clean artifacts, one evidence profile
+sources, exact API pins, coordinated daemon/SDK/Console package lines,
+immutable images where required, checksummed datasets, fresh Phase 13
+replacement scenarios, verified report/artifact file hashes, redaction-clean
+artifacts, one evidence profile
 and only claims authorized by that profile. Correctness CI cannot establish
 latency or throughput, dedicated performance profiles require the accepted
 isolated five-run protocol and explicit authorization, destructive profiles

@@ -28,17 +28,28 @@
     "daemonApiRevision": "1111111111111111111111111111111111111111",
     "rustApiRevision": "1111111111111111111111111111111111111111"
   },
+  "packages": {
+    "daemon": "0.26.0",
+    "goSdk": "0.26.0",
+    "rustSdk": "0.26.0",
+    "console": "0.26.0",
+    "compatibilityLine": "v0.26"
+  },
   "images": [],
   "datasets": [],
   "scenarios": [
     {
       "id": "SR-PHASE13-CORRECTNESS-001",
       "reportPath": "artifacts/phase13/correctness/report.json",
-      "reportSHA256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "reportSHA256": "6a45455b80a00c44a1be91dee76a6ffc71cd6011309bacc3442d481eb1a9fac0",
       "freshRun": true,
       "replacementContract": true,
       "sourceRevisions": {
+        "mycel-api": "1111111111111111111111111111111111111111",
         "mycel": "1222222222222222222222222222222222222222",
+        "mycel-go-sdk": "1333333333333333333333333333333333333333",
+        "mycel-rust-sdk": "1444444444444444444444444444444444444444",
+        "mycel-console": "1555555555555555555555555555555555555555",
         "mycel-lab": "1666666666666666666666666666666666666666"
       }
     }
@@ -47,7 +58,7 @@
     {
       "name": "correctness-report",
       "path": "artifacts/phase13/correctness/report.json",
-      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "sha256": "6a45455b80a00c44a1be91dee76a6ffc71cd6011309bacc3442d481eb1a9fac0",
       "redactionPassed": true
     }
   ],

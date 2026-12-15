@@ -2,6 +2,7 @@ package releaseevidence
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,8 @@ var (
 	sha256Pattern      = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	digestPattern      = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	candidatePattern   = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	semverPattern      = regexp.MustCompile(`^([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[0-9A-Za-z.-]+)?$`)
+	scenarioIDPattern  = regexp.MustCompile(`^SR-PHASE13-[A-Z0-9-]+$`)
 	windowsPathPattern = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 )
 
@@ -32,18 +35,19 @@ var requiredRepositories = []string{
 }
 
 type Manifest struct {
-	APIVersion string     `json:"apiVersion"`
-	Kind       string     `json:"kind"`
-	Metadata   Metadata   `json:"metadata"`
-	Profile    Profile    `json:"profile"`
-	Sources    []Source   `json:"sources"`
-	APIPins    APIPins    `json:"apiPins"`
-	Images     []Image    `json:"images"`
-	Datasets   []Dataset  `json:"datasets"`
-	Scenarios  []Scenario `json:"scenarios"`
-	Artifacts  []Artifact `json:"artifacts"`
-	Claims     []Claim    `json:"claims"`
-	Approval   Approval   `json:"approval"`
+	APIVersion string       `json:"apiVersion"`
+	Kind       string       `json:"kind"`
+	Metadata   Metadata     `json:"metadata"`
+	Profile    Profile      `json:"profile"`
+	Sources    []Source     `json:"sources"`
+	APIPins    APIPins      `json:"apiPins"`
+	Packages   PackageLines `json:"packages"`
+	Images     []Image      `json:"images"`
+	Datasets   []Dataset    `json:"datasets"`
+	Scenarios  []Scenario   `json:"scenarios"`
+	Artifacts  []Artifact   `json:"artifacts"`
+	Claims     []Claim      `json:"claims"`
+	Approval   Approval     `json:"approval"`
 }
 
 type Metadata struct {
@@ -74,6 +78,14 @@ type Source struct {
 type APIPins struct {
 	DaemonAPIRevision string `json:"daemonApiRevision"`
 	RustAPIRevision   string `json:"rustApiRevision"`
+}
+
+type PackageLines struct {
+	Daemon            string `json:"daemon"`
+	GoSDK             string `json:"goSdk"`
+	RustSDK           string `json:"rustSdk"`
+	Console           string `json:"console"`
+	CompatibilityLine string `json:"compatibilityLine"`
 }
 
 type Image struct {
@@ -150,6 +162,28 @@ func Load(path string) (Manifest, error) {
 	return manifest, nil
 }
 
+func LoadAndVerify(path string) (Manifest, error) {
+	manifest, err := Load(path)
+	if err != nil {
+		return Manifest{}, err
+	}
+	base, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return Manifest{}, err
+	}
+	for _, scenario := range manifest.Scenarios {
+		if err := verifyRelativeFile(base, scenario.ReportPath, scenario.ReportSHA256); err != nil {
+			return Manifest{}, fmt.Errorf("scenario %s report: %w", scenario.ID, err)
+		}
+	}
+	for _, artifact := range manifest.Artifacts {
+		if err := verifyRelativeFile(base, artifact.Path, artifact.SHA256); err != nil {
+			return Manifest{}, fmt.Errorf("artifact %s: %w", artifact.Name, err)
+		}
+	}
+	return manifest, nil
+}
+
 func (m Manifest) Validate() error {
 	var findings []error
 	if m.APIVersion != APIVersion {
@@ -198,6 +232,7 @@ func (m Manifest) Validate() error {
 	if m.APIPins.DaemonAPIRevision != apiSource || m.APIPins.RustAPIRevision != apiSource {
 		findings = append(findings, errors.New("daemon and Rust API pins must equal the coordinated mycel-api revision"))
 	}
+	findings = append(findings, validatePackageLines(m.Packages)...)
 
 	for _, image := range m.Images {
 		if strings.TrimSpace(image.Name) == "" || !digestPattern.MatchString(image.Digest) || !gitObjectPattern.MatchString(image.SourceRevision) {
@@ -234,14 +269,14 @@ func (m Manifest) Validate() error {
 	}
 
 	for _, scenario := range m.Scenarios {
-		if strings.TrimSpace(scenario.ID) == "" || !sha256Pattern.MatchString(scenario.ReportSHA256) || !safeRelativePath(scenario.ReportPath) {
+		if !scenarioIDPattern.MatchString(scenario.ID) || !sha256Pattern.MatchString(scenario.ReportSHA256) || !safeRelativePath(scenario.ReportPath) {
 			findings = append(findings, fmt.Errorf("scenario %q has incomplete report identity", scenario.ID))
 		}
 		if !scenario.FreshRun || !scenario.ReplacementContract {
 			findings = append(findings, fmt.Errorf("scenario %q must be a fresh replacement-contract run", scenario.ID))
 		}
-		if len(scenario.SourceRevisions) == 0 {
-			findings = append(findings, fmt.Errorf("scenario %q has no source revisions", scenario.ID))
+		if len(scenario.SourceRevisions) != len(requiredRepositories) {
+			findings = append(findings, fmt.Errorf("scenario %q must bind all six coordinated source revisions", scenario.ID))
 		}
 		for repository, revision := range scenario.SourceRevisions {
 			source, ok := sources[repository]
@@ -276,6 +311,33 @@ func (m Manifest) Validate() error {
 		findings = append(findings, fmt.Errorf("profile %s requires destructive execution authorization evidence", m.Profile.Name))
 	}
 	return errors.Join(findings...)
+}
+
+func validatePackageLines(packages PackageLines) []error {
+	versions := []struct{ component, version string }{
+		{"daemon", packages.Daemon}, {"goSdk", packages.GoSDK},
+		{"rustSdk", packages.RustSDK}, {"console", packages.Console},
+	}
+	var findings []error
+	line := ""
+	for _, item := range versions {
+		component, version := item.component, item.version
+		matches := semverPattern.FindStringSubmatch(version)
+		if matches == nil {
+			findings = append(findings, fmt.Errorf("packages.%s must be a semantic version", component))
+			continue
+		}
+		componentLine := "v" + matches[1] + "." + matches[2]
+		if line == "" {
+			line = componentLine
+		} else if componentLine != line {
+			findings = append(findings, errors.New("daemon, SDK and Console packages must use one coordinated major/minor line"))
+		}
+	}
+	if line == "" || packages.CompatibilityLine != line {
+		findings = append(findings, errors.New("packages.compatibilityLine must match the coordinated package major/minor line"))
+	}
+	return findings
 }
 
 func validateProfile(profile Profile) []error {
@@ -324,6 +386,40 @@ func validateClaim(profile Profile, claim Claim) []error {
 		findings = append(findings, fmt.Errorf("claim %q requires an explicit comparator and threshold", claim.Name))
 	}
 	return findings
+}
+
+func verifyRelativeFile(base, relative, expectedSHA256 string) error {
+	base, err := filepath.Abs(base)
+	if err != nil {
+		return err
+	}
+	candidate := filepath.Join(base, filepath.FromSlash(relative))
+	resolved, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		return err
+	}
+	resolved, err = filepath.Abs(resolved)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(base, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return errors.New("path resolves outside the evidence directory")
+	}
+	file, err := os.Open(resolved)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	digest := sha256.New()
+	if _, err := io.Copy(digest, file); err != nil {
+		return err
+	}
+	actual := fmt.Sprintf("%x", digest.Sum(nil))
+	if actual != expectedSHA256 {
+		return fmt.Errorf("SHA-256 mismatch: got %s", actual)
+	}
+	return nil
 }
 
 func safeRelativePath(value string) bool {
