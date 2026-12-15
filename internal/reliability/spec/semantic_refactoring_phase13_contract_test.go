@@ -83,14 +83,27 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			ANN           string `json:"annAdvancement"`
 		} `json:"referenceWorkloadContracts"`
 		MaintenanceState struct {
-			UnknownFields  bool   `json:"strictUnknownFields"`
-			Digest         bool   `json:"digestRebinding"`
-			Target         bool   `json:"targetRebinding"`
-			Duplicates     bool   `json:"duplicateOperationRejection"`
-			Lifecycle      bool   `json:"lifecycleValidation"`
-			RestartFailure bool   `json:"activeOperationsFailOnRestart"`
-			RestartReason  string `json:"restartReason"`
+			UnknownFields   bool   `json:"strictUnknownFields"`
+			Digest          bool   `json:"digestRebinding"`
+			Target          bool   `json:"targetRebinding"`
+			Duplicates      bool   `json:"duplicateOperationRejection"`
+			Lifecycle       bool   `json:"lifecycleValidation"`
+			RestartFailure  bool   `json:"activeOperationsFailOnRestart"`
+			AllKinds        bool   `json:"allExecutableKindsCovered"`
+			VectorIntegrity bool   `json:"authoritativeVectorMappingsValidated"`
+			LeaderFencing   bool   `json:"leaderChangeOwnershipFenced"`
+			Quarantine      bool   `json:"corruptDerivedGenerationQuarantined"`
+			Rebuild         bool   `json:"quarantinedGenerationRebuilt"`
+			RepairsData     bool   `json:"integrityValidationRepairsData"`
+			RestartReason   string `json:"restartReason"`
 		} `json:"maintenanceStateContracts"`
+		BackupIntegrity struct {
+			UnknownManifest  bool `json:"unknownManifestFieldsRejected"`
+			TrailingManifest bool `json:"trailingManifestContentRejected"`
+			UnknownMarker    bool `json:"unknownCompleteMarkerFieldsRejected"`
+			TrailingMarker   bool `json:"trailingCompleteMarkerContentRejected"`
+			Destructive      bool `json:"destructiveRestoreExecuted"`
+		} `json:"backupIntegrityContracts"`
 		SDKRaw struct {
 			Canonical     bool `json:"canonicalAPIFixtureRequired"`
 			GoIdentical   bool `json:"goFixtureByteIdentical"`
@@ -99,6 +112,8 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			Omission      bool `json:"sensitiveFirstPageInputsOmitted"`
 			Structured    bool `json:"typedStructuredErrorsDecoded"`
 			Uint64        bool `json:"largeUint64EvidenceStringSafe"`
+			Maintenance   bool `json:"opaqueMaintenanceCursorPreserved"`
+			Storage       bool `json:"storageInventoryAndPlanEvidencePreserved"`
 			Synthesized   bool `json:"daemonEvidenceSynthesizedBySDKs"`
 		} `json:"sdkInteroperabilityContracts"`
 		Console struct {
@@ -166,11 +181,15 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 		t.Fatal("reference workload contract drifted")
 	}
 	ms := fixture.MaintenanceState
-	if !ms.UnknownFields || !ms.Digest || !ms.Target || !ms.Duplicates || !ms.Lifecycle || !ms.RestartFailure || ms.RestartReason != "DAEMON_RESTARTED" {
+	if !ms.UnknownFields || !ms.Digest || !ms.Target || !ms.Duplicates || !ms.Lifecycle || !ms.RestartFailure || !ms.AllKinds || !ms.VectorIntegrity || !ms.LeaderFencing || !ms.Quarantine || !ms.Rebuild || ms.RepairsData || ms.RestartReason != "DAEMON_RESTARTED" {
 		t.Fatal("maintenance state contract drifted")
 	}
+	bi := fixture.BackupIntegrity
+	if !bi.UnknownManifest || !bi.TrailingManifest || !bi.UnknownMarker || !bi.TrailingMarker || bi.Destructive {
+		t.Fatal("backup integrity contract drifted")
+	}
 	s := fixture.SDKRaw
-	if !s.Canonical || !s.GoIdentical || !s.RustIdentical || !s.Continuation || !s.Omission || !s.Structured || !s.Uint64 || s.Synthesized {
+	if !s.Canonical || !s.GoIdentical || !s.RustIdentical || !s.Continuation || !s.Omission || !s.Structured || !s.Uint64 || !s.Maintenance || !s.Storage || s.Synthesized {
 		t.Fatal("SDK interoperability contract drifted")
 	}
 	c := fixture.ConsoleRaw

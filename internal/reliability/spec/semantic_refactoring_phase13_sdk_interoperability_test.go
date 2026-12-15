@@ -39,7 +39,7 @@ func TestSemanticRefactoringPhase13SDKInteroperabilityFixtureCopies(t *testing.T
 		}
 	}
 	digest := sha256.Sum256(fixtures[0])
-	if got := hex.EncodeToString(digest[:]); got != "143e8d0955198891f0c357d2d58b734215cdc771ea958d8b4c9bf15f8d92c77a" {
+	if got := hex.EncodeToString(digest[:]); got != "a61c87e19af289aff5c041d222bf3f0de7bc85ab3cd4cdb1925d48a2ded58c5d" {
 		t.Fatalf("SDK interoperability fixture sha256=%s", got)
 	}
 	var fixture struct {
@@ -47,6 +47,15 @@ func TestSemanticRefactoringPhase13SDKInteroperabilityFixtureCopies(t *testing.T
 		Continuation struct {
 			Token []int `json:"tokenBytes"`
 		} `json:"continuation"`
+		MaintenanceStorage struct {
+			WatchCursor       []int `json:"watchCursorBytes"`
+			InventoryDigest   []int `json:"inventoryDigestBytes"`
+			PlanDigest        []int `json:"planDigestBytes"`
+			ConfirmationToken []int `json:"confirmationTokenBytes"`
+			Expected          struct {
+				Synthesized bool `json:"evidenceSynthesizedBySdk"`
+			} `json:"expected"`
+		} `json:"maintenanceStorageEvidence"`
 		StructuredError struct {
 			GRPCCode int `json:"grpcCode"`
 			Expected struct {
@@ -59,7 +68,7 @@ func TestSemanticRefactoringPhase13SDKInteroperabilityFixtureCopies(t *testing.T
 	if err := json.Unmarshal(fixtures[0], &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if fixture.Contract != "semantic-refactoring-phase13-sdk-interoperability-v1" || len(fixture.Continuation.Token) < 16 || fixture.StructuredError.GRPCCode != 8 || fixture.StructuredError.Expected.Reason != "COVERAGE_MEMORY_LIMIT_EXCEEDED" || fixture.StructuredError.Expected.Revision != "9007199254740993" || fixture.StructuredError.Expected.SearchableRevision != "9007199254740992" {
+	if fixture.Contract != "semantic-refactoring-phase13-sdk-interoperability-v1" || len(fixture.Continuation.Token) < 16 || len(fixture.MaintenanceStorage.WatchCursor) < 8 || len(fixture.MaintenanceStorage.InventoryDigest) != 32 || len(fixture.MaintenanceStorage.PlanDigest) != 32 || len(fixture.MaintenanceStorage.ConfirmationToken) < 8 || fixture.MaintenanceStorage.Expected.Synthesized || fixture.StructuredError.GRPCCode != 8 || fixture.StructuredError.Expected.Reason != "COVERAGE_MEMORY_LIMIT_EXCEEDED" || fixture.StructuredError.Expected.Revision != "9007199254740993" || fixture.StructuredError.Expected.SearchableRevision != "9007199254740992" {
 		t.Fatal("SDK interoperability fixture contract drifted")
 	}
 }

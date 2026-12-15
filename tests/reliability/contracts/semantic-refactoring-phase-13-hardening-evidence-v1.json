@@ -70,7 +70,20 @@
     "duplicateOperationRejection": true,
     "lifecycleValidation": true,
     "activeOperationsFailOnRestart": true,
+    "allExecutableKindsCovered": true,
+    "authoritativeVectorMappingsValidated": true,
+    "leaderChangeOwnershipFenced": true,
+    "corruptDerivedGenerationQuarantined": true,
+    "quarantinedGenerationRebuilt": true,
+    "integrityValidationRepairsData": false,
     "restartReason": "DAEMON_RESTARTED"
+  },
+  "backupIntegrityContracts": {
+    "unknownManifestFieldsRejected": true,
+    "trailingManifestContentRejected": true,
+    "unknownCompleteMarkerFieldsRejected": true,
+    "trailingCompleteMarkerContentRejected": true,
+    "destructiveRestoreExecuted": false
   },
   "sdkInteroperabilityContracts": {
     "canonicalAPIFixtureRequired": true,
@@ -80,6 +93,8 @@
     "sensitiveFirstPageInputsOmitted": true,
     "typedStructuredErrorsDecoded": true,
     "largeUint64EvidenceStringSafe": true,
+    "opaqueMaintenanceCursorPreserved": true,
+    "storageInventoryAndPlanEvidencePreserved": true,
     "daemonEvidenceSynthesizedBySDKs": false
   },
   "consoleContracts": {
@@ -138,6 +153,11 @@
         "managed-generation-backlog-and-retries-are-instrumented",
         "maintenance-terminal-outcomes-are-instrumented",
         "maintenance-state-corruption-fails-closed",
+        "all-maintenance-kinds-fail-closed-after-restart",
+        "authoritative-vector-integrity-is-read-only-and-fail-closed",
+        "leader-change-fences-index-and-semantic-publication",
+        "corrupt-derived-generation-is-quarantined-and-rebuilt",
+        "backup-manifests-reject-unknown-and-trailing-content",
         "inference-attempt-terminal-outcomes-are-instrumented",
         "provider-request-outcomes-are-instrumented",
         "loopback-probe-exposes-no-identifiers-or-sensitive-values",
@@ -177,6 +197,8 @@
         "rust-sdk-omits-sensitive-first-page-inputs",
         "rust-sdk-decodes-typed-structured-error-envelope",
         "rust-sdk-preserves-large-uint64-evidence-as-decimal-strings",
+        "go-rust-preserve-opaque-maintenance-cursor-bytes",
+        "go-rust-preserve-storage-inventory-plan-and-confirmation-evidence",
         "api-go-rust-fixture-bytes-are-identical",
         "interoperability-fixture-sha256-is-pinned"
       ]
