@@ -393,6 +393,10 @@ func verifyRelativeFile(base, relative, expectedSHA256 string) error {
 	if err != nil {
 		return err
 	}
+	base, err = filepath.EvalSymlinks(base)
+	if err != nil {
+		return err
+	}
 	candidate := filepath.Join(base, filepath.FromSlash(relative))
 	resolved, err := filepath.EvalSymlinks(candidate)
 	if err != nil {

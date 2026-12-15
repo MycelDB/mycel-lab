@@ -38,6 +38,23 @@ func TestVerifyRelativeFileRejectsDigestMismatch(t *testing.T) {
 	}
 }
 
+func TestVerifyRelativeFileAcceptsSymlinkedEvidenceDirectoryWithoutAllowingEscape(t *testing.T) {
+	target := t.TempDir()
+	contents := []byte("phase13 evidence\n")
+	if err := os.WriteFile(filepath.Join(target, "report.json"), contents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkParent := t.TempDir()
+	link := filepath.Join(linkParent, "evidence")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	digest := "d97ebe60bc9b70e1d5f840636efce5d921e8a510930b64f31a60d1fcfdc0ddff"
+	if err := verifyRelativeFile(link, "report.json", digest); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestValidationRejectsDirtyOrMismatchedSources(t *testing.T) {
 	manifest := loadFixture(t)
 	manifest.Sources[1].Dirty = true
