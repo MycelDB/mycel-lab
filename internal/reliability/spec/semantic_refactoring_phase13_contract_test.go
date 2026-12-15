@@ -79,6 +79,14 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			InvalidTokens bool   `json:"invalidTokenCasesRequired"`
 			SecurityChurn bool   `json:"securityRevisionChurnRequired"`
 			ColdWarm      bool   `json:"coldWarmDimensionsRequired"`
+			Disposable    bool   `json:"disposableDaemonExecuted"`
+			CrossProtocol bool   `json:"retrievalAndGQLCompared"`
+			ExecutedWarm  bool   `json:"coldWarmExecuted"`
+			Continuation  bool   `json:"opaqueContinuationExecuted"`
+			Tampered      bool   `json:"tamperedContinuationRejected"`
+			InvalidMatrix bool   `json:"invalidTokenMatrixExecuted"`
+			SecurityRun   bool   `json:"securityRevisionChurnExecuted"`
+			MutationRun   bool   `json:"mutationPhasesExecuted"`
 			Performance   bool   `json:"performanceClaimsAuthorized"`
 			ANN           string `json:"annAdvancement"`
 		} `json:"referenceWorkloadContracts"`
@@ -102,6 +110,10 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			TrailingManifest bool `json:"trailingManifestContentRejected"`
 			UnknownMarker    bool `json:"unknownCompleteMarkerFieldsRejected"`
 			TrailingMarker   bool `json:"trailingCompleteMarkerContentRejected"`
+			VectorPool       bool `json:"authoritativeVectorPoolIdentityBound"`
+			SetPublication   bool `json:"embeddingSetPublicationEvidenceBound"`
+			Generation       bool `json:"rebuildableGenerationProvenanceBound"`
+			RestoreFencing   bool `json:"restoreFencingEvidenceBound"`
 			Destructive      bool `json:"destructiveRestoreExecuted"`
 		} `json:"backupIntegrityContracts"`
 		SDKRaw struct {
@@ -177,7 +189,7 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 		t.Fatal("metric contract drifted")
 	}
 	r := fixture.ReferenceValues
-	if !r.Seeds || !r.Exact || !r.Lexical || !r.RRF || !r.Graph || !r.Mixed || !r.Mutations || !r.Continuations || !r.InvalidTokens || !r.SecurityChurn || !r.ColdWarm || r.Performance || r.ANN != "not_applicable" {
+	if !r.Seeds || !r.Exact || !r.Lexical || !r.RRF || !r.Graph || !r.Mixed || !r.Mutations || !r.Continuations || !r.InvalidTokens || !r.SecurityChurn || !r.ColdWarm || !r.Disposable || !r.CrossProtocol || !r.ExecutedWarm || !r.Continuation || !r.Tampered || !r.InvalidMatrix || !r.SecurityRun || !r.MutationRun || r.Performance || r.ANN != "not_applicable" {
 		t.Fatal("reference workload contract drifted")
 	}
 	ms := fixture.MaintenanceState
@@ -185,7 +197,7 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 		t.Fatal("maintenance state contract drifted")
 	}
 	bi := fixture.BackupIntegrity
-	if !bi.UnknownManifest || !bi.TrailingManifest || !bi.UnknownMarker || !bi.TrailingMarker || bi.Destructive {
+	if !bi.UnknownManifest || !bi.TrailingManifest || !bi.UnknownMarker || !bi.TrailingMarker || !bi.VectorPool || !bi.SetPublication || !bi.Generation || !bi.RestoreFencing || bi.Destructive {
 		t.Fatal("backup integrity contract drifted")
 	}
 	s := fixture.SDKRaw
