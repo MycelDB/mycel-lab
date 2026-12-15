@@ -84,6 +84,12 @@ mycel-lab phase9 list
 mycel-lab phase9 run SR-GQL-SEARCH-001 --workspace-root .. --require-clean
 mycel-lab phase9 run-all --workspace-root .. --require-clean
 make phase9-contracts
+# Execute credential-free, non-destructive Phase 10 Search Profile catalog,
+# profile/composed/GQL equivalence, resilience, SDK, and Console scenarios.
+mycel-lab phase10 list
+mycel-lab phase10 run SR-PROFILE-EXECUTION-001 --workspace-root .. --require-clean
+mycel-lab phase10 run-all --workspace-root .. --require-clean
+make phase10-contracts
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -254,6 +260,16 @@ approved release artifact root and redaction-scanned before acceptance.
 Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
+
+The Phase 10 Search Profile contract and source-only runner pin immutable
+profile versions and dependency fingerprints, bounded validation evidence,
+explicit lifecycle transitions, graph-assisted lexical/vector execution,
+weighted reciprocal-rank fusion, profile/composed/GQL plan equivalence,
+security-rechecked daemon-local continuations, and coordinated Go, Rust, and
+Console delivery. Reports are written under `artifacts/phase10-contract/`.
+Flat/exact remains the only production-vetted vector family. ANN advancement,
+managed-inference replacement, and destructive Compose/k3d qualification remain
+closed without separate architecture review and approval.
 
 The Phase 9 shared-retrieval contract and source-only runner pin typed GQL
 `SEARCH`, one execution-wide resource tracker, immutable version binding,
