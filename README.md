@@ -102,8 +102,8 @@ mycel-lab phase12 list
 mycel-lab phase12 run SR-PHASE12-REMOVED-SURFACES-001 --workspace-root .. --require-clean
 mycel-lab phase12 run-all --workspace-root .. --require-clean
 make phase12-contracts
-# Run the non-destructive Phase 13 release-evidence, bounded-metrics, and
-# deterministic Console Playwright replacement contracts. Chromium must already
+# Run the non-destructive Phase 13 release-evidence, bounded-metrics,
+# deterministic retrieval workload, and Console Playwright replacement contracts. Chromium must already
 # be installed in mycel-console with `npx playwright install chromium`.
 make phase13-contracts
 # Validate a strict Phase 13 coordinated release-evidence manifest. The
@@ -284,9 +284,11 @@ qualification.
 
 The Phase 13 source contract is
 `tests/reliability/contracts/semantic-refactoring-phase-13-hardening-evidence-v1.json`.
-It defines three credential-free, non-destructive scenarios for release-evidence
-binding, bounded daemon metrics, and deterministic Console browser replacement
-surfaces. Every scenario records and rechecks all six coordinated source
+It defines four credential-free, non-destructive scenarios for release-evidence
+binding, bounded daemon metrics, deterministic retrieval reference/workload
+contracts, and deterministic Console browser replacement surfaces. The workload
+schema is `tests/reliability/workloads/semantic-refactoring-phase13-retrieval-workload-v1.schema.json`
+and binds the daemon reference fixture by SHA-256. Every scenario records and rechecks all six coordinated source
 revisions and trees. These scenarios create no Compose/k3d environment, run no
 dedicated performance benchmark, make no ANN claim, and do not qualify live Tauri/daemon
 mappings or release publication.

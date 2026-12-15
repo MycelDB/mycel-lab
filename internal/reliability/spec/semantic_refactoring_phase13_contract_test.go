@@ -62,6 +62,21 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			Identifiers          bool `json:"identifierLabelsAllowed"`
 			Sensitive            bool `json:"sensitiveValuesAllowed"`
 		} `json:"metricContracts"`
+		ReferenceValues struct {
+			Seeds         bool   `json:"deterministicSeedsRequired"`
+			Exact         bool   `json:"exactVectorRequired"`
+			Lexical       bool   `json:"lexicalRequired"`
+			RRF           bool   `json:"weightedRRFRequired"`
+			Graph         bool   `json:"graphAssistedRequired"`
+			Mixed         bool   `json:"mixedRequired"`
+			Mutations     bool   `json:"mutationPhasesRequired"`
+			Continuations bool   `json:"continuationChainsRequired"`
+			InvalidTokens bool   `json:"invalidTokenCasesRequired"`
+			SecurityChurn bool   `json:"securityRevisionChurnRequired"`
+			ColdWarm      bool   `json:"coldWarmDimensionsRequired"`
+			Performance   bool   `json:"performanceClaimsAuthorized"`
+			ANN           string `json:"annAdvancement"`
+		} `json:"referenceWorkloadContracts"`
 		Console struct {
 			Playwright, Marker, Replacement, Removed, Live bool
 		} `json:"-"`
@@ -101,7 +116,7 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 	if err := json.Unmarshal(contents, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	expected := []string{"SR-PHASE13-EVIDENCE-CONTRACT-001", "SR-PHASE13-METRICS-001", "SR-PHASE13-CONSOLE-DETERMINISTIC-001"}
+	expected := []string{"SR-PHASE13-EVIDENCE-CONTRACT-001", "SR-PHASE13-METRICS-001", "SR-PHASE13-REFERENCE-WORKLOAD-001", "SR-PHASE13-CONSOLE-DETERMINISTIC-001"}
 	if fixture.Phase != 13 || fixture.Tranche != "distributed-hardening-release-evidence-infrastructure" || fixture.Destructive || fixture.APIContractID != "myceldb-semantic-refactoring-2.0" || !reflect.DeepEqual(fixture.ScenarioIDs, expected) || len(fixture.Scenarios) != len(expected) {
 		t.Fatal("invalid phase 13 identity")
 	}
@@ -121,6 +136,10 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 	m := fixture.MetricValues
 	if !m.Loopback || !m.Bounded || m.MaximumSeries != 4096 || !m.Deterministic || !m.Readiness || !m.GRPC || !m.RetrievalCoverage || !m.MaintenanceTerminals || !m.InferenceTerminals || !m.ProviderOutcomes || m.Identifiers || m.Sensitive {
 		t.Fatal("metric contract drifted")
+	}
+	r := fixture.ReferenceValues
+	if !r.Seeds || !r.Exact || !r.Lexical || !r.RRF || !r.Graph || !r.Mixed || !r.Mutations || !r.Continuations || !r.InvalidTokens || !r.SecurityChurn || !r.ColdWarm || r.Performance || r.ANN != "not_applicable" {
+		t.Fatal("reference workload contract drifted")
 	}
 	c := fixture.ConsoleRaw
 	if !c.Playwright || !c.Marker || !c.Replacement || c.Removed || c.Live {

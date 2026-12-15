@@ -6,6 +6,7 @@
   "scenarioIds": [
     "SR-PHASE13-EVIDENCE-CONTRACT-001",
     "SR-PHASE13-METRICS-001",
+    "SR-PHASE13-REFERENCE-WORKLOAD-001",
     "SR-PHASE13-CONSOLE-DETERMINISTIC-001"
   ],
   "phaseBoundary": {
@@ -40,6 +41,21 @@
     "providerOutcomesInstrumented": true,
     "identifierLabelsAllowed": false,
     "sensitiveValuesAllowed": false
+  },
+  "referenceWorkloadContracts": {
+    "deterministicSeedsRequired": true,
+    "exactVectorRequired": true,
+    "lexicalRequired": true,
+    "weightedRRFRequired": true,
+    "graphAssistedRequired": true,
+    "mixedRequired": true,
+    "mutationPhasesRequired": true,
+    "continuationChainsRequired": true,
+    "invalidTokenCasesRequired": true,
+    "securityRevisionChurnRequired": true,
+    "coldWarmDimensionsRequired": true,
+    "performanceClaimsAuthorized": false,
+    "annAdvancement": "not_applicable"
   },
   "consoleContracts": {
     "playwrightDeterministicProject": true,
@@ -99,6 +115,24 @@
         "metric-registry-is-versioned",
         "metric-compatibility-policy-is-documented",
         "loopback-only-endpoint-is-documented"
+      ]
+    },
+    {
+      "id": "SR-PHASE13-REFERENCE-WORKLOAD-001",
+      "name": "deterministic-retrieval-reference-and-workload-contract",
+      "nonDestructive": true,
+      "checks": [
+        "exact-vector-order-and-score-contract",
+        "lexical-order-and-score-contract",
+        "weighted-rrf-order-and-score-contract",
+        "graph-assisted-filter-contract",
+        "mixed-graph-filtered-fusion-contract",
+        "deterministic-dataset-seeds-and-mutation-phases",
+        "continuation-chains-and-invalid-token-cases",
+        "security-revision-churn-fails-closed",
+        "cold-and-warm-cache-dimensions",
+        "correctness-only-claims-and-ann-closure",
+        "workload-reference-sha256-is-bound"
       ]
     },
     {

@@ -9,7 +9,7 @@ import (
 
 func TestDefinitionsAreDeterministicAndValid(t *testing.T) {
 	definitions := Definitions()
-	if len(definitions) != 3 {
+	if len(definitions) != 4 {
 		t.Fatalf("definition count = %d", len(definitions))
 	}
 	ids := make([]string, 0, len(definitions))
