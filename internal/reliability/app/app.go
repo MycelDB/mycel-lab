@@ -25,6 +25,7 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/phase8"
 	"github.com/MycelDB/mycel-lab/internal/reliability/phase9"
 	"github.com/MycelDB/mycel-lab/internal/reliability/releasebundle"
+	"github.com/MycelDB/mycel-lab/internal/reliability/releaseevidence"
 	"github.com/MycelDB/mycel-lab/internal/reliability/runner"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 	"github.com/MycelDB/mycel-lab/internal/reliability/store"
@@ -65,6 +66,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runBenchmark(args[1:], stdout, stderr)
 	case "release-bundle":
 		return runReleaseBundle(args[1:], stdout, stderr)
+	case "release-evidence":
+		return runReleaseEvidence(args[1:], stdout, stderr)
 	case "phase3":
 		return runPhase3(args[1:], stdout, stderr)
 	case "phase4":
@@ -1074,6 +1077,25 @@ func applyReleaseLifecycleOptions(bundle *releasebundle.Bundle, args []string) e
 	return nil
 }
 
+func runReleaseEvidence(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || isHelp(args[0]) {
+		fmt.Fprintln(stdout, "Usage: mycel-lab release-evidence validate <manifest.json>")
+		return 0
+	}
+	positional := nonFlagArgs(args)
+	if args[0] != "validate" || len(positional) != 2 {
+		fmt.Fprintln(stderr, "release-evidence requires validate <manifest.json>")
+		return 2
+	}
+	manifest, err := releaseevidence.Load(positional[1])
+	if err != nil {
+		fmt.Fprintf(stderr, "release-evidence validate: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "release evidence %s is valid for profile %s\n", manifest.Metadata.CandidateID, manifest.Profile.Name)
+	return 0
+}
+
 func runReleaseBundle(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || isHelp(args[0]) {
 		fmt.Fprintln(stdout, "Usage: mycel-lab release-bundle <build <draft.yaml> <output.yaml> [--daemon-image <ref>] [--candidate-id <id>] [--lifecycle-phase <phase>] [--approval-scope <scope>]|validate <bundle.yaml>>")
@@ -1388,6 +1410,7 @@ Commands:
   runs     List, show, and compare persisted runs
   benchmark  Compare report-only benchmark repetitions
   release-bundle  Validate a hermetic release execution bundle
+  release-evidence  Validate a Phase 13 coordinated release evidence manifest
   phase3   Run non-destructive semantic-refactoring Phase 3 contract scenarios
   phase4   Run non-destructive authoritative embedding-set Phase 4 scenarios
   phase5   Run non-destructive exact-retrieval and unified-index Phase 5 scenarios

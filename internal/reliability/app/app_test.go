@@ -120,6 +120,17 @@ func TestRunPhase11ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
 	}
 }
 
+func TestRunReleaseEvidenceValidate(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"release-evidence", "validate", "../releaseevidence/testdata/valid-correctness.json"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(release-evidence validate) code=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "phase13-ci-1 is valid for profile correctness-ci") {
+		t.Fatalf("stdout = %q", stdout.String())
+	}
+}
+
 func TestRunPhase12ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"phase12", "list"}, &stdout, &stderr)

@@ -102,6 +102,11 @@ mycel-lab phase12 list
 mycel-lab phase12 run SR-PHASE12-REMOVED-SURFACES-001 --workspace-root .. --require-clean
 mycel-lab phase12 run-all --workspace-root .. --require-clean
 make phase12-contracts
+# Validate a strict Phase 13 coordinated release-evidence manifest. The
+# validator rejects dirty/mixed source identities, floating images, archived
+# legacy scenarios, unredacted artifacts, unauthorized destructive/performance
+# profiles, correctness-CI latency claims, and closed ANN claims.
+make validate-semantic-refactor-evidence EVIDENCE=<phase13-release-evidence.json>
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -272,6 +277,17 @@ approved release artifact root and redaction-scanned before acceptance.
 Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
+
+Phase 13 release evidence uses
+`tests/reliability/release-evidence/v1.schema.json` plus the semantic validator in
+`internal/reliability/releaseevidence`. A valid manifest binds all six clean Git
+sources, exact API pins, immutable images where required, checksummed datasets,
+fresh replacement scenarios, redaction-clean artifacts, one evidence profile
+and only claims authorized by that profile. Correctness CI cannot establish
+latency or throughput, dedicated performance profiles require the accepted
+isolated five-run protocol and explicit authorization, destructive profiles
+require separate authorization, and Phase 6-closed ANN claims fail unless marked
+`not_applicable`.
 
 The Phase 12 obsolete-surface-removal contract verifies API descriptor absence,
 daemon registration and CLI absence, direct Go and Rust replacement clients,
