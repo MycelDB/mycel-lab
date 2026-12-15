@@ -48,13 +48,13 @@ func Definitions() []Definition {
 			{ID: "console-search-profile-contract", Repository: "mycel-console", Command: "npm", Args: []string{"test", "--", "--runInBand", "src/features/retrieval/pages/SearchProfileRetrievalPage/SearchProfileRetrievalPage.test.tsx", "src/features/intelligence/search-profiles/pages/SearchProfilesPage/SearchProfilesPage.test.tsx"}, Checks: []string{"console-profile-execute-explain-evidence", "console-lifecycle-validation-review", "console-explicit-confirmations", "console-continuation-values-remain-local"}},
 		}},
 		{ID: "SR-PROFILE-RESILIENCE-001", Name: "profile-security-degradation-continuation-and-dependency-change", Steps: []Step{{
-			ID: "daemon-profile-resilience", Repository: "mycel", Command: "go", Env: map[string]string{"GOWORK": "off"}, Args: []string{"test", "./internal/daemon/api/client", "./internal/search/profile/service", "./internal/query/engine", "-run", "^(TestSearchProfile.*(Continuation|Security|Degradation)|TestProfile.*(Stale|Dependency|Cache)|TestPlanTemplateKeyPinsProfile|TestSearchProfileLifecycle)", "-count=1"},
+			ID: "daemon-profile-resilience", Repository: "mycel", Command: "go", Env: map[string]string{"GOWORK": "off"}, Args: []string{"test", "./internal/daemon/api/client", "./internal/search/profile/model", "./internal/search/profile/service", "./internal/query/engine", "-run", "^(TestSearchProfile.*(Continuation|Security|Degradation)|TestProfile.*(Stale|Dependency|Cache)|TestPlanTemplateKeyPinsProfile|TestSearchProfileLifecycle)", "-count=1"},
 			Checks: []string{"continuation-security-rechecked-without-rerun", "authorization-change-fails-before-publication", "optional-degradation-double-opt-in", "required-path-failure-fails-execution", "dependency-change-invalidates-validation", "profile-cache-identity-pins-version-and-dependencies", "approximate-production-execution-rejected"},
 		}}},
-		{ID: "SR-PROFILE-QUALIFICATION-001", Name: "phase10-source-contract-redaction-and-production-boundary", Steps: []Step{{
-			ID: "lab-phase10-contract-fixture", Repository: "mycel-lab", Command: "go", Env: map[string]string{"GOWORK": "off"}, Args: []string{"test", "./internal/reliability/spec", "./internal/reliability/phase10", "-run", "^TestSemanticRefactoringPhase10|^TestDefinitions", "-count=1"},
-			Checks: []string{"phase10-contract-is-nondestructive", "flat-exact-remains-authoritative", "ann-production-advancement-remains-closed", "query-vector-provider-and-credential-values-redacted", "profile-continuations-are-bounded-and-local", "phase8-and-phase9-invariants-remain-authoritative"},
-		}}},
+		{ID: "SR-PROFILE-QUALIFICATION-001", Name: "phase10-source-contract-redaction-and-production-boundary", Steps: []Step{
+			{ID: "daemon-reference-fixtures", Repository: "mycel", Command: "go", Env: map[string]string{"GOWORK": "off"}, Args: []string{"test", "./internal/search/reference", "-run", "^TestRetrievalReferenceFixture$", "-count=1"}, Checks: []string{"deterministic-rare-multilingual-temporal-cross-topic-fixtures"}},
+			{ID: "lab-phase10-contract-fixture", Repository: "mycel-lab", Command: "go", Env: map[string]string{"GOWORK": "off"}, Args: []string{"test", "./internal/reliability/spec", "./internal/reliability/phase10", "-run", "^TestSemanticRefactoringPhase10|^TestDefinitions", "-count=1"}, Checks: []string{"phase10-contract-is-nondestructive", "flat-exact-remains-authoritative", "ann-production-advancement-remains-closed", "query-vector-provider-and-credential-values-redacted", "profile-continuations-are-bounded-and-local", "phase8-and-phase9-invariants-remain-authoritative"}},
+		}},
 	}
 }
 
