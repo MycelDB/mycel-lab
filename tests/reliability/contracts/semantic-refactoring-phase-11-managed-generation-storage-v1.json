@@ -1,0 +1,213 @@
+{
+  "phase": 11,
+  "tranche": "managed-generation-replacement-maintenance-and-guarded-retrieval-storage",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-GENERATION-AUTHORITY-001",
+    "SR-STORAGE-GUARDS-001",
+    "SR-MAINTENANCE-OPS-001",
+    "SR-PHASE11-CLIENTS-001",
+    "SR-PHASE11-QUALIFICATION-001"
+  ],
+  "phaseBoundary": {
+    "managedGenerationReplacementIncluded": true,
+    "externalGenerationIncluded": true,
+    "retrievalMaintenanceReplacementIncluded": true,
+    "retrievalStorageInspectionAndPlanningIncluded": true,
+    "qualifiedDerivedRebuildOwnerIncluded": true,
+    "authoritativeResetProductionQualified": false,
+    "destructiveQualificationAuthorized": false,
+    "annProductionWorkReopened": false,
+    "phase8Through10InvariantsAuthoritative": true
+  },
+  "generationContracts": {
+    "generationModes": ["MYCEL_MANAGED", "EXTERNAL", "EITHER"],
+    "eitherFirstValidPublicationWins": true,
+    "preparedWorkBlocksValidPublication": false,
+    "queryEmbeddingsSynchronousEphemeral": true,
+    "storedGenerationAsynchronousDurable": true,
+    "providerWorkInsideRaftApply": false,
+    "managedServicePrincipalExplicit": true,
+    "providerAttemptAndBudgetFenced": true,
+    "failedGenerationPreservesPreviousPublication": true
+  },
+  "storageContracts": {
+    "inspectionReadOnly": true,
+    "absolutePathsExposed": false,
+    "rawVectorsExposed": false,
+    "providerBodiesExposed": false,
+    "inventoryDigestCompleteAndDeterministic": true,
+    "plansBindScopeActionRevisionInventoryItemsConsequencesRequirementsExpiry": true,
+    "applyRequiresOpaqueConfirmationAndIdempotency": true,
+    "stalePlansRejected": true,
+    "unknownOrAmbiguousStateAutomaticallyChanged": false,
+    "derivedRebuildUsesSubsystemOwner": true,
+    "archiveAmbiguousLegacyApplicable": false,
+    "resetAuthoritativeEmbeddingsApplicable": false
+  },
+  "executionContract": {
+    "driver": "mycel-lab phase11",
+    "allowlistedCommandsOnly": true,
+    "requireCleanSupported": true,
+    "createsClusterEnvironment": false,
+    "usesHostedProviderCredentials": false,
+    "recordsSourceRevisions": true,
+    "recordsOutputDigests": true,
+    "boundedOutputBytes": 262144,
+    "redactionFailsClosed": true,
+    "redactsWorkspacePaths": true,
+    "destructiveSeparateApproval": true,
+    "destructiveConfirmationFlag": "--confirm-destructive"
+  },
+  "clientContracts": {
+    "goRetrievalStorageSupport": true,
+    "rustRetrievalStorageSupport": true,
+    "consoleRetrievalStorageSupport": true,
+    "consoleManagedGenerationOperationsSupport": true,
+    "consoleMaintenanceReconnectCancelSupport": true,
+    "maintenanceOperationStateRestartDurable": true,
+    "opaquePlanEvidenceSynthesizedByClients": false,
+    "consolePlanEvidenceLeavesTauri": false,
+    "explicitBackupAndExternalDataAcknowledgements": true,
+    "typedStorageCompatibilityErrors": true
+  },
+  "approvalBoundScenarios": [
+    {
+      "id": "SR-PHASE11-RAFT-GENERATION-APPROVAL-001",
+      "name": "three-node-managed-external-generation-leader-change",
+      "requiresConfirmDestructive": true,
+      "authorized": false
+    },
+    {
+      "id": "SR-PHASE11-RESTART-APPROVAL-001",
+      "name": "interrupted-operation-retained-volume-restart",
+      "requiresConfirmDestructive": true,
+      "authorized": false
+    },
+    {
+      "id": "SR-PHASE11-RESET-APPROVAL-001",
+      "name": "authoritative-storage-reset-migration",
+      "requiresConfirmDestructive": true,
+      "authorized": false
+    },
+    {
+      "id": "SR-PHASE11-CUTOVER-APPROVAL-001",
+      "name": "destructive-compose-k3d-backup-restore-cutover",
+      "requiresConfirmDestructive": true,
+      "authorized": false
+    }
+  ],
+  "contractScenarios": [
+    {
+      "id": "SR-GENERATION-AUTHORITY-001",
+      "name": "generation-mode-origin-provider-and-publication-authority",
+      "nonDestructive": true,
+      "checks": [
+        "generation-mode-is-authoritative",
+        "either-first-valid-publication-wins",
+        "prepared-work-does-not-block-valid-publication",
+        "managed-and-external-origins-share-work-epoch",
+        "failed-generation-preserves-previous-publication",
+        "attempt-admitted-before-provider-start",
+        "budget-reserved-before-provider-start",
+        "authorization-rechecked-before-provider-start",
+        "provider-ambiguity-does-not-repeat-effect",
+        "managed-generation-principal-is-explicit"
+      ]
+    },
+    {
+      "id": "SR-STORAGE-GUARDS-001",
+      "name": "redacted-storage-inspect-plan-apply-and-safe-owner-dispatch",
+      "nonDestructive": true,
+      "checks": [
+        "inspection-is-read-only-and-redacted",
+        "inventory-digest-is-deterministic",
+        "classification-fails-closed",
+        "plan-binds-exact-inventory-and-revision",
+        "confirmation-and-idempotency-are-mandatory",
+        "stale-plan-is-rejected",
+        "operation-restart-and-cancel-are-explicit",
+        "only-qualified-subsystem-owners-execute",
+        "storage-authorization-is-exact-scope",
+        "storage-errors-are-structured",
+        "storage-pagination-and-watch-are-opaque",
+        "unsafe-actions-remain-non-applicable"
+      ]
+    },
+    {
+      "id": "SR-MAINTENANCE-OPS-001",
+      "name": "replacement-generation-backfill-reconciliation-operation-contract",
+      "nonDestructive": true,
+      "checks": [
+        "managed-generation-and-backfill-use-replacement-owner",
+        "reconciliation-is-idempotent",
+        "operation-get-list-watch-cancel-are-bounded",
+        "operation-state-is-durable-across-restart",
+        "retry-does-not-bypass-provider-fences",
+        "operation-diagnostics-are-sanitized",
+        "provider-work-remains-outside-raft-apply",
+        "physical-index-work-remains-outside-raft-apply",
+        "host-resource-admission-remains-explicit"
+      ]
+    },
+    {
+      "id": "SR-PHASE11-CLIENTS-001",
+      "name": "api-go-rust-console-replacement-operability",
+      "nonDestructive": true,
+      "checks": [
+        "storage-api-capability-error-and-operation-contract",
+        "go-sdk-preserves-opaque-plan-evidence",
+        "go-sdk-requires-explicit-storage-safeguards",
+        "rust-sdk-preserves-opaque-plan-evidence",
+        "rust-sdk-exposes-typed-storage-errors",
+        "console-inspection-is-redacted",
+        "console-plan-review-is-explicit",
+        "console-apply-is-capability-gated",
+        "console-opaque-plan-evidence-stays-in-tauri",
+        "console-managed-generation-and-backfill-are-typed",
+        "console-maintenance-reconnect-retry-cancel-is-capability-gated",
+        "console-tauri-confirmation-is-exact",
+        "console-tauri-storage-errors-are-sanitized"
+      ]
+    },
+    {
+      "id": "SR-PHASE11-QUALIFICATION-001",
+      "name": "phase11-source-contract-redaction-restart-and-production-boundary",
+      "nonDestructive": true,
+      "checks": [
+        "graph-and-raft-apply-never-call-provider",
+        "backup-does-not-trigger-provider-work",
+        "storage-inspection-does-not-trigger-provider-work",
+        "restart-retains-terminal-operation-evidence",
+        "flat-exact-remains-production-authority",
+        "ann-production-advancement-remains-closed",
+        "phase11-contract-is-nondestructive",
+        "approval-bound-scenarios-require-confirm-destructive",
+        "artifact-output-is-bounded-and-redacted",
+        "phase8-through-phase10-invariants-remain-authoritative"
+      ]
+    }
+  ],
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "queryText",
+      "sourceText",
+      "rawQuery",
+      "vectorFloat32Le",
+      "rawVector",
+      "password",
+      "accessToken",
+      "refreshToken",
+      "authorization",
+      "credentialValue",
+      "providerResponse",
+      "providerBody",
+      "confirmationToken",
+      "planDigest",
+      "inventoryDigest",
+      "apiKey",
+      "absolutePath"
+    ]
+  }
+}

@@ -221,6 +221,10 @@ type StatefulSetImageUpdater interface {
 	UpdateStatefulSetImage(context.Context, Environment, StatefulSetImageUpdateRequest) (ExecResult, error)
 }
 
+type StatefulSetDisruptionScaler interface {
+	ScaleStatefulSetForDisruption(context.Context, Environment, string, int, bool) error
+}
+
 type ClusterRestoreDriver interface {
 	RestoreBackupSetOrdinalToPVC(context.Context, Environment, RestoreBackupSetRequest) (ExecResult, error)
 }
@@ -933,11 +937,21 @@ func (d K3DDriver) ApplyYAML(ctx context.Context, environment Environment, manif
 }
 
 func (d K3DDriver) ScaleStatefulSet(ctx context.Context, environment Environment, statefulSet string, replicas int) error {
+	return d.ScaleStatefulSetForDisruption(ctx, environment, statefulSet, replicas, true)
+}
+
+func (d K3DDriver) ScaleStatefulSetForDisruption(ctx context.Context, environment Environment, statefulSet string, replicas int, waitReady bool) error {
 	if statefulSet == "" {
 		statefulSet = "myceld"
 	}
+	if replicas < 0 {
+		return errors.New("stateful set replicas must be non-negative")
+	}
 	if _, err := d.runner().Run(ctx, "kubectl", "--context", environment.Context, "-n", environment.Namespace, "scale", "statefulset/"+statefulSet, "--replicas", strconv.Itoa(replicas)); err != nil {
 		return err
+	}
+	if !waitReady {
+		return nil
 	}
 	if replicas == 0 {
 		_, err := d.runner().Run(ctx, "kubectl", "--context", environment.Context, "-n", environment.Namespace, "wait", "pods", "-l", "app=myceld", "--for=delete", "--timeout=5m")

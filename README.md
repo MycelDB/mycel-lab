@@ -65,6 +65,52 @@ mycel-lab phase6 list
 mycel-lab phase6 run SR-ANN-EXECUTION-001 --workspace-root .. --require-clean
 mycel-lab phase6 run-all --workspace-root .. --require-clean
 make phase6-contracts
+# Execute credential-free, non-destructive Phase 7A-7H target-segment, exact
+# ranking, generation/recovery, and shadow-qualification scenarios. Target
+# generations remain non-serving and legacy lexical authority is unchanged.
+mycel-lab phase7 list
+mycel-lab phase7 run SR-LEXICAL-EXACT-RANKING-001 --workspace-root .. --require-clean
+mycel-lab phase7 run-all --workspace-root .. --require-clean
+make phase7-contracts
+# Execute credential-free, non-destructive Phase 8 exact DAAT, typed retrieval,
+# controlled cutover, SDK, and Console source-contract scenarios.
+mycel-lab phase8 list
+mycel-lab phase8 run SR-LEXICAL-TYPED-RETRIEVAL-001 --workspace-root .. --require-clean
+mycel-lab phase8 run-all --workspace-root .. --require-clean
+make phase8-contracts
+# Execute credential-free, non-destructive Phase 9 shared query/retrieval,
+# typed GQL SEARCH, cache/cursor, SDK, and Console source-contract scenarios.
+mycel-lab phase9 list
+mycel-lab phase9 run SR-GQL-SEARCH-001 --workspace-root .. --require-clean
+mycel-lab phase9 run-all --workspace-root .. --require-clean
+make phase9-contracts
+# Execute credential-free, non-destructive Phase 10 Search Profile catalog,
+# profile/composed/GQL equivalence, resilience, SDK, and Console scenarios.
+mycel-lab phase10 list
+mycel-lab phase10 run SR-PROFILE-EXECUTION-001 --workspace-root .. --require-clean
+mycel-lab phase10 run-all --workspace-root .. --require-clean
+make phase10-contracts
+# Execute credential-free, non-destructive Phase 11 managed/external generation,
+# replacement maintenance, guarded retrieval-storage, SDK, and Console contracts.
+mycel-lab phase11 list
+mycel-lab phase11 run SR-STORAGE-GUARDS-001 --workspace-root .. --require-clean
+mycel-lab phase11 run-all --workspace-root .. --require-clean
+make phase11-contracts
+# Execute credential-free, non-destructive Phase 12 API/daemon/SDK/Console
+# removed-surface absence and fail-closed legacy archive contracts.
+mycel-lab phase12 list
+mycel-lab phase12 run SR-PHASE12-REMOVED-SURFACES-001 --workspace-root .. --require-clean
+mycel-lab phase12 run-all --workspace-root .. --require-clean
+make phase12-contracts
+# Run the non-destructive Phase 13 release-evidence, bounded-metrics,
+# deterministic retrieval workload, Go/Rust interoperability, and Console Playwright replacement contracts. Chromium must already
+# be installed in mycel-console with `npx playwright install chromium`.
+make phase13-contracts
+# Validate a strict Phase 13 coordinated release-evidence manifest. The
+# validator rejects dirty/mixed source identities, floating images, archived
+# legacy scenarios, unredacted artifacts, unauthorized destructive/performance
+# profiles, correctness-CI latency claims, and closed ANN claims.
+make validate-semantic-refactor-evidence EVIDENCE=<phase13-release-evidence.json>
 # Run only the clean-source 100k × 768 stress/manifold/clustered tuning evidence.
 make phase6h1-tuning
 # Qualify atomic segmented storage and the 25k × 768 construction-memory gate.
@@ -235,6 +281,89 @@ approved release artifact root and redaction-scanned before acceptance.
 Production adaptive thresholds remain
 blocked, and these source-only runs do not authorize destructive Compose or k3d
 qualification.
+
+The Phase 13 source contract is
+`tests/reliability/contracts/semantic-refactoring-phase-13-hardening-evidence-v1.json`.
+It defines five credential-free, non-destructive scenarios for release-evidence
+binding, bounded daemon metrics, deterministic retrieval reference/workload
+contracts, Go/Rust continuation and structured-error interoperability, and
+deterministic Console browser replacement surfaces. The workload
+schema is `tests/reliability/workloads/semantic-refactoring-phase13-retrieval-workload-v1.schema.json`
+and binds the daemon reference fixture by SHA-256. Every scenario records and rechecks all six coordinated source
+revisions and trees. These scenarios create no Compose/k3d environment, run no
+dedicated performance benchmark, make no ANN claim, and do not qualify live Tauri/daemon
+mappings or release publication.
+
+Phase 13 release evidence uses
+`tests/reliability/release-evidence/v1.schema.json` plus the semantic validator in
+`internal/reliability/releaseevidence`. A valid manifest binds all six clean Git
+sources, exact API pins, coordinated daemon/SDK/Console package lines,
+immutable images where required, checksummed datasets, fresh Phase 13
+replacement scenarios, verified report/artifact file hashes, report-internal
+scenario/source/tree/clean/stability/redaction evidence, redaction-clean
+artifacts, one evidence profile
+and only claims authorized by that profile. Correctness CI cannot establish
+latency or throughput, dedicated performance profiles require the accepted
+isolated five-run protocol and explicit authorization, destructive profiles
+require separate authorization, and Phase 6-closed ANN claims fail unless marked
+`not_applicable`.
+
+The Phase 12 obsolete-surface-removal contract verifies API descriptor absence,
+daemon registration and CLI absence, direct Go and Rust replacement clients,
+Console route/Tauri-command/role-capability removal, and fail-closed restore of
+archives containing non-default legacy semantic modes. Reports are written
+under `artifacts/phase12-contract/`. The scenarios are credential-free and do
+not create an environment or authorize archive, reset, retained-volume,
+Compose, or k3d execution. Compatibility metadata remains on the last qualified
+release until coordinated Phase 12 exit review.
+
+The Phase 11 managed-generation and retrieval-storage contract pins authoritative
+`MYCEL_MANAGED`, `EXTERNAL`, and `EITHER` origin arbitration, provider attempt
+and budget fencing, replacement maintenance operations, redacted read-only
+storage inspection, digest-bound planning, exact confirmation, and the first
+qualified subsystem-owned derived rebuild executor. Reports are written under
+`artifacts/phase11-contract/`. Ambiguous archive, authoritative embedding reset,
+three-node leader-change, retained-volume restart, and destructive Compose/k3d
+cutover remain explicitly approval-bound, unauthorized by source-contract
+results, and require `--confirm-destructive` in their operational harnesses.
+
+The Phase 10 Search Profile contract and source-only runner pin immutable
+profile versions and dependency fingerprints, bounded validation evidence,
+explicit lifecycle transitions, graph-assisted lexical/vector execution,
+weighted reciprocal-rank fusion, profile/composed/GQL plan equivalence,
+security-rechecked daemon-local continuations, and coordinated Go, Rust, and
+Console delivery. Reports are written under `artifacts/phase10-contract/`.
+Flat/exact remains the only production-vetted vector family. ANN advancement,
+managed-inference replacement, and destructive Compose/k3d qualification remain
+closed without separate architecture review and approval.
+
+The Phase 9 shared-retrieval contract and source-only runner pin typed GQL
+`SEARCH`, one execution-wide resource tracker, immutable version binding,
+value-free bounded plan templates, principal/security/snapshot-bound cursors,
+provider-free continuation, and coordinated Go, Rust, and Console delivery.
+Reports are written under `artifacts/phase9-contract/`. Flat/exact remains the
+only production-vetted vector family; Search Profiles, graph assistance,
+replacement hybrid fusion, and destructive qualification remain deferred.
+
+The Phase 8 lexical-serving contract and source-only runner pin exact DAAT,
+typed Execute/Explain, continuation binding, legacy translation, CAS-bound
+cutover, legacy-write disablement, SDK helpers, and the qualified Console typed
+retrieval route. Reports are written under `artifacts/phase8-contract/`. The
+cutover scenario includes system-Raft all-member promotion/rollback, blocked
+transition and member recovery, leader change, and real-daemon restart evidence.
+Destructive Compose and k3d environments remain separately approval-bound and
+are not implied by these source-contract results.
+
+The Phase 7 lexical contract and source-only runner pin Phases 7A-7H: the
+isolated `search/lexical-target` root, deterministic `MYCLLEX1` segments, exact
+BM25/BM25F and structured-expression evaluation, incremental statistics,
+replica-local encrypted generation manifests, pinning/reclamation/recovery,
+scheduler-bounded snapshot-plus-journal builds, and bounded redacted shadow
+comparison. Reports are written under `artifacts/phase7-contract/`. The negative
+boundary remains explicit: target generations are non-serving; there is no
+retrieval-service branch, legacy SearchService cutover, GQL `SEARCH`, Search
+Profile, hybrid fusion, destructive qualification, or reopened ANN work. Serving
+cutover remains Phase 8.
 
 Catalog commands require Postgres via `--database-url`, `MYCEL_LAB_DATABASE_URL`,
 `MYCEL_RELIABILITY_DATABASE_URL`, or `DATABASE_URL`:
