@@ -49,14 +49,18 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 			MaximumSeries                                                             int `json:"maximumSeriesPerMetric"`
 		} `json:"-"`
 		MetricValues struct {
-			Loopback      bool `json:"loopbackOnlyEndpoint"`
-			Bounded       bool `json:"boundedLabels"`
-			MaximumSeries int  `json:"maximumSeriesPerMetric"`
-			Deterministic bool `json:"deterministicPrometheusText"`
-			Readiness     bool `json:"readinessInstrumented"`
-			GRPC          bool `json:"grpcOutcomesInstrumented"`
-			Identifiers   bool `json:"identifierLabelsAllowed"`
-			Sensitive     bool `json:"sensitiveValuesAllowed"`
+			Loopback             bool `json:"loopbackOnlyEndpoint"`
+			Bounded              bool `json:"boundedLabels"`
+			MaximumSeries        int  `json:"maximumSeriesPerMetric"`
+			Deterministic        bool `json:"deterministicPrometheusText"`
+			Readiness            bool `json:"readinessInstrumented"`
+			GRPC                 bool `json:"grpcOutcomesInstrumented"`
+			RetrievalCoverage    bool `json:"retrievalCoverageFailuresInstrumented"`
+			MaintenanceTerminals bool `json:"maintenanceTerminalsInstrumented"`
+			InferenceTerminals   bool `json:"inferenceAttemptTerminalsInstrumented"`
+			ProviderOutcomes     bool `json:"providerOutcomesInstrumented"`
+			Identifiers          bool `json:"identifierLabelsAllowed"`
+			Sensitive            bool `json:"sensitiveValuesAllowed"`
 		} `json:"metricContracts"`
 		Console struct {
 			Playwright, Marker, Replacement, Removed, Live bool
@@ -115,7 +119,7 @@ func TestSemanticRefactoringPhase13HardeningEvidenceContractFixture(t *testing.T
 		t.Fatal("release-evidence contract drifted")
 	}
 	m := fixture.MetricValues
-	if !m.Loopback || !m.Bounded || m.MaximumSeries != 4096 || !m.Deterministic || !m.Readiness || !m.GRPC || m.Identifiers || m.Sensitive {
+	if !m.Loopback || !m.Bounded || m.MaximumSeries != 4096 || !m.Deterministic || !m.Readiness || !m.GRPC || !m.RetrievalCoverage || !m.MaintenanceTerminals || !m.InferenceTerminals || !m.ProviderOutcomes || m.Identifiers || m.Sensitive {
 		t.Fatal("metric contract drifted")
 	}
 	c := fixture.ConsoleRaw
