@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "component": "mycel-lab",
+  "component_release": "v0.27.0",
+  "source_revision": "760c7be94d8fdea57f20ea6361f50b7dd164f789",
+  "mycel_api_line": "0.27",
+  "supported_daemon_api_lines": [
+    "0.27"
+  ],
+  "incompatible_daemon_api_lines": [
+    {
+      "line": "0.20",
+      "contracts": [
+        "search-channel-owned-query-v1",
+        "semantic-trigger-events-enum-v1"
+      ]
+    },
+    {
+      "line": "0.22",
+      "contracts": [
+        "semantic-projection-consistency-v1"
+      ]
+    },
+    {
+      "line": "0.23",
+      "contracts": [
+        "repository-backed-backup-restore-v1",
+        "usage-accounting-admission-v1"
+      ]
+    },
+    {
+      "line": "0.24",
+      "contracts": [
+        "repository-only-backup-api-v1",
+        "deployment-wide-backup-api-v1"
+      ]
+    },
+    {
+      "line": "0.25",
+      "contracts": [
+        "retrieval-service-v1",
+        "managed-catalog-v1",
+        "obsolete-semantic-surface-removal-v1"
+      ]
+    },
+    {
+      "line": "0.26",
+      "contracts": [
+        "retrieval-service-v1",
+        "managed-catalog-v1",
+        "obsolete-semantic-surface-removal-v1"
+      ]
+    }
+  ],
+  "published_at": "2026-12-16T00:20:38Z"
+}

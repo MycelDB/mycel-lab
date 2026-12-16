@@ -6,32 +6,37 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [v0.27.0] - 2026-12-16
+
 ### Added
 
+- Added credential-free Phase 3–13 source qualification across the coordinated API, daemon, Go SDK, Rust SDK, Console, and Lab sources. The contracts cover replacement catalog and inference authority, authoritative embeddings, exact and shared retrieval, native lexical serving, Search Profiles, managed generation, guarded retrieval storage, removed-surface enforcement, bounded metrics, deterministic workloads, SDK interoperability, and Console replacement workflows.
+- Added strict Phase 13 coordinated release-evidence validation that binds all six clean source revisions and trees, exact API and package lines, immutable images where required, artifact hashes, redaction evidence, profile-specific claims, and authorization boundaries. Historical evidence cannot qualify a changed source candidate.
+- Added disposable distributed-reliability coverage for daemon crash, quorum loss and recovery, same-Raft-ID snapshot/PVC replacement, graph usage retained-volume upgrade, repository backup/restore, startup admission, and bounded graph commit outcome inspection.
+- Added a native process environment driver with verified peer TLS, single- and three-voter restart coverage, bounded child ownership, and planning-only preflight.
 - Added bounded, read-only graph commit evidence to live `k3d-cluster-validation` runs. Exact committed events distinguish known effects from unknown outcomes without changing client retries, acknowledgements, or the release gate (#145).
-- Added the report-only `semantic-search-scaling` benchmark. It independently grows the indexed corpus and the graph with a fixed index, emits Markdown/JSON latency and throughput reports, and compares independent repetitions without a performance threshold (#138).
+- Added the report-only `semantic-search-scaling` benchmark. It independently grows the indexed corpus and the graph with a fixed index, emits Markdown/JSON latency and throughput reports, and compares independent repetitions without establishing release performance claims (#138).
 - Added `k3d-graph-usage-upgrade`, a three-member Raft gate for `graph.logical_bytes`: writes before backfill, fail-closed usage reads, exact domain and space totals after reconciliation, and update/delete/restart coverage with separate physical diagnostics (#133).
 - Added machine-readable release lifecycle and one-shot approval controls to release execution bundles, protected workflow bundle construction, and coordinated release-manifest documentation so pre-candidate qualification, candidate acceptance, risk acceptance, and publication remain distinct (MycelDB/mycel#286).
-- Added a Compose MinIO repository-backed cluster backup suite that creates a credential-reference-only S3-compatible backup repository, runs a repository-backed cluster backup, verifies repository-truth list/get/validate/delete/restore-plan flows, checks `backup-set.json` and `COMPLETE` in object storage, and exercises fail-closed missing-`COMPLETE`, corrupt `COMPLETE`, corrupt required-manifest, interrupted-publish-after-node-artifacts, partial-node-upload, denied repository credential-reference, and repository delete failure negative cases.
-- Extended the Compose MinIO repository backup scenario with a clean-target `NEW_CLUSTER_BOOTSTRAP` restore start, polling the asynchronous restore status API until all repository artifacts are staged, applied, and verified.
-- Hardened the k3d PVC restore helper to fail closed unless the freshly-created target PVC mount is empty before applying a repository-backed backup archive.
-- Added k3d MinIO object-store fixture rendering, repository-backed PVC restore helpers, and a `k3d-cluster-repository-restore` suite that captures a repository-backed backup, recreates fresh PVCs without deleting the MinIO repository, restores repository artifacts through helper pods with bounded retry support, boots the restored cluster, and verifies the workload.
-- Added the k3d repository-backed PVC restore scenario to `cluster-release-gate` and the draft release-execution bundle.
-- Added Phase 4 cluster backup validation harness support for expected-invalid backup-set fixtures, including normalized validation error capture for missing `COMPLETE`, manifest checksum mismatch, corrupt required artifact, unsupported required feature, topology mismatch, and raw-secret artifact evidence cases.
-- Staged `COMPLETE` markers alongside `backup-set.json` and node artifacts when validating host-captured cluster backup sets.
+- Added Compose and k3d MinIO repository-backed backup/restore suites, strict `backup-set.json` and `COMPLETE` validation, clean-target restore, empty-target PVC fencing, expected-invalid fixture coverage, and inclusion in the cluster release gate.
+- Added qualification-only ANN family diagnostics and evidence orchestration while keeping HNSW, Vamana, IVF-Flat, and IVF-PQ production advancement closed.
 
 ### Changed
 
-- Updated Lab backup/restore scenarios for the Mycel v0.25 repository-only contract: `k3d-system-backup-restore`, `k3d-procedure-inference-backup-restore`, and the release gate now use MinIO-backed repository backup sets instead of daemon-local backup directories, and Lab builds against `mycel-go-sdk v0.25.0` deployment-wide backup/restore RPC names.
+- Pinned coordinated source qualification to the exact promoted Mycel Go SDK v0.27 source and declared the coordinated release gate compatible only with daemon/API line 0.27. The Lab binary retains the published v0.26.0 Go SDK dependency for legacy harness code that uses only RPCs preserved by the v0.27 release gate; removed retrieval/catalog surfaces are qualified directly from the exact v0.27 SDK source.
 - Switched repository-backed backup CLI usage from the hidden `admin backup cluster ...` compatibility alias to the public deployment-wide `admin backup ...` commands.
+- Made hermetic release execution bundles the authoritative release gate: clean exact sources, immutable multi-platform images, exact helper images, hashed workflows/configuration/tools, canonical resolved scenarios, bounded finalization, and one-shot approvals are required before provisioning.
+
+### Removed
+
+- Removed obsolete semantic/search surface assumptions from coordinated source qualification. v0.25 and v0.26 daemon/API lines are incompatible with the v0.27 replacement retrieval, managed catalog, and removed-surface contracts.
 
 ### Fixed
 
 - Backup fixtures now wait for all expected Mycel members to report the same admitted cluster before opening a graph session. Cluster identity and transaction-home checks still fail closed before fixture writes (#160).
 - The five live cluster release gate cases now verify running daemon provenance against the frozen bundle before starting the workload. Both Compose and k3d recognize the local multiarch qualification build method and fail on a missing or mismatched image identity.
-- Fixed repository-backed backup scenarios to decode the `operation` response from `mycel admin backup start --wait` on Mycel v0.25 and later. A successful backup no longer fails the cluster release gate with an empty state; node inventory and Raft barrier checks still apply.
-- Fixed repository backup-set presence checks to read only backup-set IDs from `mycel admin backup list`, so they work with both numeric and legacy string states.
-- Fixed the cluster release-gate execution-bundle draft to bind the standard Compose cluster port overlay so bundled Compose endpoints match the declared admin gRPC ports.
+- Fixed repository-backed backup response decoding, backup-set presence checks, standard Compose port binding, restore helper safety, and bounded cleanup/redaction evidence.
+- Hardened crash, restart, quorum, commit reconciliation, provider-emulator, maintenance-state, and source-envelope oracles so ambiguous, stale, mismatched, unknown, or sensitive evidence fails closed.
 
 ## [v0.23.0] - 2026-11-17
 
