@@ -125,7 +125,7 @@ phases:
           identityMode: preserve_backup_id
           authSessionPolicy: preserve_restored_sessions
           negativeChecks: true
-  - name: start-clean-target-restore
+  - name: assert-source-fencing-required
     duration: 1s
     events:
       - type: cluster-restore-start
@@ -134,12 +134,13 @@ phases:
           repositoryId: mycel-lab-minio
           targetRoot: /tmp/mycel-lab-restore-target/{runID}
           stagingRoot: /tmp/mycel-lab-restore-staging/{runID}
-          sourceClusterFenced: true
-          fenceTokenRef: mycel-lab-temp-target-only
-          operatorAttestation: mycel-lab restores into newly-created temporary target data dirs and does not boot the preserved-identity restore target
+          sourceClusterFenced: false
+          operatorAttestation: mycel-lab created and inspected new temporary target data dirs, but the live source deployment remains intentionally unfenced for this negative check
+          expectFailure: true
+          expectedFailureContains: source_fencing_required
           waitTimeout: 5m
           pollInterval: 2s
-          idempotencyKey: compose-minio-repository-restore-start-v1
+          idempotencyKey: compose-minio-repository-restore-fencing-negative-v1
   - name: delete-repository-backup
     duration: 1s
     events:

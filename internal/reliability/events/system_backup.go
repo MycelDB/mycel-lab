@@ -765,7 +765,12 @@ func executeClusterRestoreStart(ctx context.Context, driver env.EnvironmentDrive
 			break
 		}
 		if clusterRestoreStateTerminal(op.GetState()) {
-			return result, fmt.Errorf("repository restore operation %s ended in %s: %s", op.GetRestoreOperationId(), op.GetState().String(), op.GetError())
+			result.ValidationErrors = restoreOperationBlockers(op)
+			if expectedClusterRestoreFailure(target, op, result.ValidationErrors) {
+				result.Stdout = fmt.Sprintf("restore_operation_id=%s state=%s blockers=%s", op.GetRestoreOperationId(), op.GetState().String(), strings.Join(result.ValidationErrors, ","))
+				return result, nil
+			}
+			return result, fmt.Errorf("repository restore operation %s ended in %s: %s (blockers: %s)", op.GetRestoreOperationId(), op.GetState().String(), op.GetError(), strings.Join(result.ValidationErrors, ", "))
 		}
 		if time.Now().After(deadline) {
 			return result, fmt.Errorf("repository restore operation %s did not finish before timeout; last state %s", op.GetRestoreOperationId(), op.GetState().String())
@@ -786,6 +791,9 @@ func executeClusterRestoreStart(ctx context.Context, driver env.EnvironmentDrive
 			return result, errors.New("repository restore status returned no operation")
 		}
 	}
+	if boolTarget(target, "expectFailure", false) {
+		return result, errors.New("repository restore unexpectedly succeeded")
+	}
 	progress := op.GetProgress()
 	if progress == nil || int(progress.GetVerifiedNodes()) != len(artifacts) {
 		return result, fmt.Errorf("repository restore verified_nodes=%d want %d", progress.GetVerifiedNodes(), len(artifacts))
@@ -798,6 +806,36 @@ func clusterRestoreStateTerminal(state adminv1.RestoreOperationState) bool {
 	switch state {
 	case adminv1.RestoreOperationState_RESTORE_OPERATION_STATE_SUCCEEDED, adminv1.RestoreOperationState_RESTORE_OPERATION_STATE_CANCELED, adminv1.RestoreOperationState_RESTORE_OPERATION_STATE_FAILED, adminv1.RestoreOperationState_RESTORE_OPERATION_STATE_FAILED_REQUIRES_OPERATOR:
 		return true
+	default:
+		return false
+	}
+}
+
+func restoreOperationBlockers(op *adminv1.RestoreOperation) []string {
+	if op == nil {
+		return nil
+	}
+	blockers := make([]string, 0, len(op.GetBlockers()))
+	for _, blocker := range op.GetBlockers() {
+		reason := strings.TrimSpace(blocker.GetReason())
+		if reason == "" {
+			reason = "unknown"
+		}
+		if field := strings.TrimSpace(blocker.GetFieldPath()); field != "" {
+			reason += ":" + field
+		}
+		blockers = append(blockers, reason)
+	}
+	return blockers
+}
+
+func expectedClusterRestoreFailure(target map[string]any, op *adminv1.RestoreOperation, blockers []string) bool {
+	if !boolTarget(target, "expectFailure", false) || op == nil {
+		return false
+	}
+	switch op.GetState() {
+	case adminv1.RestoreOperationState_RESTORE_OPERATION_STATE_FAILED, adminv1.RestoreOperationState_RESTORE_OPERATION_STATE_FAILED_REQUIRES_OPERATOR:
+		return backupFailureMatchesExpectation(target, op.GetState().String(), op.GetError(), strings.Join(blockers, " "))
 	default:
 		return false
 	}
