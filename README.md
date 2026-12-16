@@ -33,6 +33,29 @@ Do not reset either branch or squash away the back-merge ancestry. Check that
 `git merge-base --is-ancestor origin/main origin/develop` succeeds after syncing.
 Branch synchronization does not transfer runtime evidence or authorize a release.
 
+## v0.27 coordinated source candidate
+
+Lab v0.27's coordinated release gate is compatible only with the daemon/API
+0.27 line. `.release/mycel-compatibility.json` records that gate boundary, and
+`.release/coordinated-source-pins.json` records the finalized API, daemon, SDK,
+and Console source commits and trees used to prepare qualification. The Lab
+binary retains the published Go SDK v0.26.0 dependency for legacy harness code
+that uses RPCs preserved by this gate; removed retrieval and catalog surfaces
+are qualified directly from the exact v0.27 SDK source rather than executed by
+legacy runtime scenarios.
+
+The Lab entry records the exact pre-metadata candidate base because a Git commit
+cannot contain its own final identity. The final clean Lab commit and tree must
+be captured with the other five sources by the hermetic release execution
+bundle before any qualification environment is provisioned.
+
+The v0.25 and v0.26 lines are not compatible with the v0.27 replacement
+retrieval, managed-catalog, and obsolete-surface-removal contracts. Historical
+Phase 13 evidence remains useful correctness evidence, but it does not accept a
+new metadata-promoted source candidate. Tags, publication, Docker tag movement,
+Console release assets, and Homebrew updates remain separate approval-bound
+actions.
+
 ## Current commands
 
 ```sh

@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "release": "v0.27.0",
+  "api_line": "0.27",
+  "sources": [
+    {
+      "component": "mycel-api",
+      "repository": "https://github.com/MycelDB/mycel-api",
+      "revision": "d11381b2524e63979a0dacb6bce637327b55d2d9",
+      "tree": "c4f1d4615f02b5fdb77a9d2fd7817b6bfbf57bcc",
+      "identity": "final-main-source"
+    },
+    {
+      "component": "mycel",
+      "repository": "https://github.com/MycelDB/mycel",
+      "revision": "8f1b91dfb172e0a5886caaadb678a5e74aa15d91",
+      "tree": "aa2733fe4bbde624f66bedf7802c76ea2c3ad532",
+      "identity": "final-main-source"
+    },
+    {
+      "component": "mycel-go-sdk",
+      "repository": "https://github.com/MycelDB/mycel-go-sdk",
+      "revision": "973dd96b86d87eb61658c10b28771b35a097b3f1",
+      "tree": "11166d6bc9478c5d6391e4cbf5f5cb2a9a825f6e",
+      "identity": "final-main-source"
+    },
+    {
+      "component": "mycel-rust-sdk",
+      "repository": "https://github.com/MycelDB/mycel-rust-sdk",
+      "revision": "f35b3b2bb4d4858dccf53c9ac545139095e7b2c8",
+      "tree": "a19702a400083a24edb7062c3f863b394509a3df",
+      "identity": "final-main-source"
+    },
+    {
+      "component": "mycel-console",
+      "repository": "https://github.com/MycelDB/mycel-console",
+      "revision": "27d30e94591e08667db69e35269c38457e443c61",
+      "tree": "aefeca9661a02ff851ac44189a233007094564d5",
+      "identity": "final-main-source"
+    },
+    {
+      "component": "mycel-lab",
+      "repository": "https://github.com/MycelDB/mycel-lab",
+      "revision": "760c7be94d8fdea57f20ea6361f50b7dd164f789",
+      "tree": "ae23b55ad81de023e24fa317b213abb07f1fa93c",
+      "identity": "candidate-base-before-release-metadata"
+    }
+  ],
+  "lab_build_go_sdk_version": "v0.26.0",
+  "lab_build_dependency_scope": "legacy-harness-preserved-rpcs-only",
+  "final_lab_identity": "capture-current-clean-head-in-release-execution-bundle",
+  "qualification_requires_exact_six_source_bundle": true
+}
