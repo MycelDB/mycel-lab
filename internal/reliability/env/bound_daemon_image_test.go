@@ -38,14 +38,18 @@ func TestComposeCaptureStateEnforcesBoundDaemonImage(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		id         string
+		platform   string
 		reference  string
 		editLabels func(*releasebundle.ProvenanceIdentity)
 		want       string
 	}{
-		{name: "qualification artifact", want: "completed"},
+		{name: "qualification config artifact", want: "completed"},
 		{name: "bare full config ID", id: strings.TrimPrefix(pin.Platforms[0].ConfigDigest, "sha256:"), want: "completed"},
+		{name: "containerd index", id: pin.IndexDigest, platform: "linux/amd64", want: "completed"},
+		{name: "containerd platform manifest", id: pin.Platforms[0].ManifestDigest, platform: "linux/amd64", want: "completed"},
+		{name: "index without platform", id: pin.IndexDigest, want: bundleImageMismatch},
+		{name: "manifest with wrong platform", id: pin.Platforms[0].ManifestDigest, platform: "linux/arm64", want: bundleImageMismatch},
 		{name: "truncated image ID", id: pin.Platforms[0].ConfigDigest[:19], want: bundleImageMismatch},
-		{name: "different config", id: pin.Platforms[0].ManifestDigest, want: bundleImageMismatch},
 		{name: "mutable reference", reference: "docker.io/myceldb/mycel:latest", want: bundleImageMismatch},
 		{name: "different recognized method", editLabels: func(p *releasebundle.ProvenanceIdentity) { p.BuildMethod = "github-actions-buildx-multiarch" }, want: bundleImageMismatch},
 		{name: "unrecognized method", editLabels: func(p *releasebundle.ProvenanceIdentity) { p.BuildMethod += "-unrecognized" }, want: bundleImageMismatch},
@@ -67,7 +71,7 @@ func TestComposeCaptureStateEnforcesBoundDaemonImage(t *testing.T) {
 			}
 			driver := ComposeDriver{Runner: &composeCaptureRunner{
 				inspectOutput: qualificationImageLabels(labels),
-				imageOutput:   fmt.Sprintf(`[{"ID":%q,"ContainerName":"lab-myceld-a-1"}]`, id),
+				imageOutput:   fmt.Sprintf(`[{"ID":%q,"ContainerName":"lab-myceld-a-1","Platform":%q}]`, id, tc.platform),
 			}}
 			environment := Environment{Driver: "compose", BoundDaemonImage: &pin, Metadata: map[string]string{
 				"composeFile": "compose.yml", "projectName": "lab", "serviceNames": "myceld-a", "imageOverride": ref,

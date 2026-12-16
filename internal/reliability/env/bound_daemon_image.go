@@ -18,10 +18,18 @@ func matchesBoundDaemonProvenance(image composeImageEvidence, pin releasebundle.
 
 func boundComposeDaemonImageStatus(image composeImageEvidence, pin releasebundle.ImageIdentity) string {
 	if matchesBoundDaemonProvenance(image, pin) {
-		// Docker Compose reports the container image config ID, sometimes
-		// without its sha256: prefix. Do not accept a truncated image ID.
+		// Docker Compose traditionally reports the container image config ID,
+		// sometimes without its sha256: prefix. With Docker's containerd image
+		// store it can instead report the immutable index or selected platform
+		// manifest. Accept those representations only when Compose also reports
+		// the exact bound platform; provenance must still match every bundle
+		// label before any digest representation is considered.
 		for _, platform := range pin.Platforms {
 			if image.ID == platform.ConfigDigest || image.ID == strings.TrimPrefix(platform.ConfigDigest, "sha256:") {
+				return "completed"
+			}
+			if image.Platform == platform.OS+"/"+platform.Architecture &&
+				(image.ID == pin.IndexDigest || image.ID == platform.ManifestDigest) {
 				return "completed"
 			}
 		}
