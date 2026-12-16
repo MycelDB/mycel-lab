@@ -19,6 +19,30 @@ import (
 	clientv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/client/v1"
 )
 
+func TestExpectedClusterRestoreFailureRequiresMatchingFailClosedBlocker(t *testing.T) {
+	op := &adminv1.RestoreOperation{
+		State: adminv1.RestoreOperationState_RESTORE_OPERATION_STATE_FAILED_REQUIRES_OPERATOR,
+		Error: "cluster restore execution preconditions are not satisfied",
+		Blockers: []*adminv1.ValidationBlocker{{
+			Reason:    "source_fencing_required",
+			FieldPath: "preconditions.source_fencing.source_cluster_fenced",
+		}},
+	}
+	blockers := restoreOperationBlockers(op)
+	if len(blockers) != 1 || blockers[0] != "source_fencing_required:preconditions.source_fencing.source_cluster_fenced" {
+		t.Fatalf("restoreOperationBlockers()=%v", blockers)
+	}
+	if !expectedClusterRestoreFailure(map[string]any{"expectFailure": true, "expectedFailureContains": "source_fencing_required"}, op, blockers) {
+		t.Fatal("expected matching fail-closed restore blocker to be accepted")
+	}
+	if expectedClusterRestoreFailure(map[string]any{"expectFailure": true, "expectedFailureContains": "clean_target_proof_required"}, op, blockers) {
+		t.Fatal("must not accept a different restore blocker")
+	}
+	if expectedClusterRestoreFailure(map[string]any{"expectFailure": false, "expectedFailureContains": "source_fencing_required"}, op, blockers) {
+		t.Fatal("must not accept a failure unless the scenario explicitly expects it")
+	}
+}
+
 func TestClusterBackupCreateUsesAsyncStartWait(t *testing.T) {
 	hostDir := t.TempDir()
 	driver := &clusterBackupCreateDriver{}
