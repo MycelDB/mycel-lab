@@ -1,0 +1,53 @@
+{
+  "apiVersion": "myceldb.io/semantic-refactoring-operational-dry-run/v1",
+  "kind": "SemanticRefactoringOperationalDryRun",
+  "capturedAt": "2026-12-01T15:48:27Z",
+  "designBaseline": "2.0",
+  "classification": "dry-run-only",
+  "qualification": false,
+  "environmentMutated": false,
+  "daemonStarted": false,
+  "source": {
+    "repository": "MycelDB/mycel-lab",
+    "branch": "refactor_semantic",
+    "revision": "d344369fb6946c71acea767738f33f62bd5fac7b",
+    "tree": "e22f7de02a5acad1ddcfc8c77c9bbb1bb00b9cbb",
+    "dirty": false,
+    "goVersion": "go1.26.5",
+    "executableSha256": "d95b67ef454d5b7bdba51cb503828da737b8b7f4a82d84fc0dc5504f0a4a3c1b"
+  },
+  "commands": [
+    "GOWORK=off go run ./cmd/mycel-lab run suite semantic-graph-index-recovery --dry-run",
+    "GOWORK=off go run ./cmd/mycel-lab run suite semantic-search-scaling --dry-run",
+    "GOWORK=off go run ./cmd/mycel-lab run suite compose-cluster-validation --dry-run",
+    "GOWORK=off go run ./cmd/mycel-lab run suite k3d-raft-disruption --dry-run",
+    "GOWORK=off go run ./cmd/mycel-lab run suite k3d-system-backup-restore --dry-run"
+  ],
+  "scenarios": [
+    {"suite": "semantic-graph-index-recovery", "scenario": "compose-semantic-graph-recovery", "resolvedScenarioSha256": "9ebd9431932c74f278e8a5e582d060c1a90ae4cad8fc50d817ec577466e918b5", "status": "passed", "redactionScan": "passed"},
+    {"suite": "semantic-graph-index-recovery", "scenario": "compose-semantic-pending-restart", "resolvedScenarioSha256": "ef5c83a1baf490905e1ca4524aa143f47022e280d02a848724e1555bfa27c122", "status": "passed", "redactionScan": "passed"},
+    {"suite": "semantic-graph-index-recovery", "scenario": "compose-semantic-out-of-order", "resolvedScenarioSha256": "6f5c0806c861bc046689e96990ee6d0b08985c1e76735d490c5ccc7d900d388a", "status": "passed", "redactionScan": "passed"},
+    {"suite": "semantic-search-scaling", "scenario": "compose-semantic-search-scaling-indexed", "resolvedScenarioSha256": "c9ec46048aaaaee32049431895a8f059a91c74dc72bfeadf6e50335d92c4d972", "status": "passed", "redactionScan": "passed"},
+    {"suite": "semantic-search-scaling", "scenario": "compose-semantic-search-scaling-graph-only", "resolvedScenarioSha256": "ef1ec4a74066fe7d6b2aa01358cad1cdff3d09ae91bf6141c7b228d92ee9e118", "status": "passed", "redactionScan": "passed"},
+    {"suite": "compose-cluster-validation", "scenario": "compose-cluster-validation", "resolvedScenarioSha256": "03ddfded83842338dfc7a11a10f20fd566e3af544df6bd3e850af6c751ec9c5a", "status": "passed", "redactionScan": "passed"},
+    {"suite": "k3d-raft-disruption", "scenario": "k3d-raft-disruption-smoke", "resolvedScenarioSha256": "57aa8c9eb0db055f986c5af5c75cb36496c7b5098ba301b7e9a97245bf88e38a", "status": "passed", "redactionScan": "passed"},
+    {"suite": "k3d-raft-disruption", "scenario": "k3d-raft-disruption-all-nodes", "resolvedScenarioSha256": "4e3d7b873590102ac7ea05915b6b4f77d6dfa957d3366d1e46154fa90c4eb913", "status": "passed", "redactionScan": "passed"},
+    {"suite": "k3d-raft-disruption", "scenario": "k3d-raft-disruption-edges", "resolvedScenarioSha256": "18f7be1a624a23a0c8a89c938b470c858a11c6165326ff8f36bd43e7db9c9183", "status": "passed", "redactionScan": "passed"},
+    {"suite": "k3d-system-backup-restore", "scenario": "k3d-system-backup-restore", "resolvedScenarioSha256": "9e52b7a285c97453f4ba3008d6e91feadf1798bd9f4095e8c0635a9333a3b5df", "status": "passed", "redactionScan": "passed"}
+  ],
+  "destructiveExecution": {
+    "status": "not-run",
+    "approval": "required",
+    "requiredInputs": [
+      "digest-pinned daemon image",
+      "digest-pinned provider image where applicable",
+      "explicit operator confirmation",
+      "artifact root and cleanup policy"
+    ]
+  },
+  "limitations": [
+    "Dry-run success validates scenario resolution, phase construction, harness provenance and redaction scanning only.",
+    "No container, cluster, volume, backup repository, provider or daemon was created or contacted.",
+    "These results do not establish restart, failover, backup/restore, correctness or performance qualification."
+  ]
+}

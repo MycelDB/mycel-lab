@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://myceldb.io/schemas/semantic-refactoring-baseline/v1.schema.json",
+  "title": "MycelDB semantic refactoring phase 0 baseline v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "environment",
+    "sources",
+    "contracts",
+    "datasets",
+    "images",
+    "validation",
+    "destructiveQualification",
+    "knownDrift"
+  ],
+  "properties": {
+    "$schema": {"type": "string", "minLength": 1},
+    "apiVersion": {"const": "myceldb.io/semantic-refactoring-baseline/v1"},
+    "kind": {"const": "SemanticRefactoringBaseline"},
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "capturedAt", "branch", "designBaseline"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "capturedAt": {"type": "string", "format": "date-time"},
+        "branch": {"const": "refactor_semantic"},
+        "designBaseline": {"const": "2.0"}
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "architecture", "cpu", "memoryBytes", "toolchains"],
+      "properties": {
+        "os": {"type": "string", "minLength": 1},
+        "architecture": {"enum": ["amd64", "arm64"]},
+        "cpu": {"type": "string", "minLength": 1},
+        "memoryBytes": {"type": "integer", "minimum": 1},
+        "toolchains": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["go", "rustc", "cargo", "node", "npm", "buf"],
+          "properties": {
+            "go": {"type": "string", "minLength": 1},
+            "rustc": {"type": "string", "minLength": 1},
+            "cargo": {"type": "string", "minLength": 1},
+            "node": {"type": "string", "minLength": 1},
+            "npm": {"type": "string", "minLength": 1},
+            "buf": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {"$ref": "#/$defs/source"}
+    },
+    "contracts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apiLine",
+        "daemonApiLine",
+        "consoleRelease",
+        "rustSdkRelease",
+        "labGoSdkModule",
+        "generationApiRevision",
+        "rustApiSubmoduleRevision"
+      ],
+      "properties": {
+        "apiLine": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+$"},
+        "daemonApiLine": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+$"},
+        "consoleRelease": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"},
+        "rustSdkRelease": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"},
+        "labGoSdkModule": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"},
+        "generationApiRevision": {"$ref": "#/$defs/gitObject"},
+        "rustApiSubmoduleRevision": {"$ref": "#/$defs/gitObject"}
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/dataset"}
+    },
+    "images": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/image"}
+    },
+    "validation": {
+      "type": "array",
+      "minItems": 6,
+      "items": {"$ref": "#/$defs/validation"}
+    },
+    "destructiveQualification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason"],
+      "properties": {
+        "status": {"enum": ["not-run", "passed", "failed"]},
+        "reason": {"type": "string", "minLength": 1}
+      }
+    },
+    "knownDrift": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    }
+  },
+  "$defs": {
+    "gitObject": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "path", "branch", "revision", "tree", "dirty"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^MycelDB/(mycel-api|mycel|mycel-go-sdk|mycel-rust-sdk|mycel-console|mycel-lab)$"},
+        "path": {"type": "string", "minLength": 1},
+        "branch": {"const": "refactor_semantic"},
+        "revision": {"$ref": "#/$defs/gitObject"},
+        "tree": {"$ref": "#/$defs/gitObject"},
+        "dirty": {"const": false}
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "path", "sha256", "classification"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "classification": {"enum": ["legacy-baseline", "target-reference"]}
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "digest"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "command", "result", "notes"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^MycelDB/(mycel-api|mycel|mycel-go-sdk|mycel-rust-sdk|mycel-console|mycel-lab)$"},
+        "command": {"type": "string", "minLength": 1},
+        "result": {"enum": ["passed", "failed", "not-run"]},
+        "notes": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    }
+  }
+}

@@ -110,16 +110,24 @@ func (r *DriverRuntime) recoverEndpoints(ctx context.Context, snapshots []env.En
 }
 
 func (r *DriverRuntime) recoverEndpoint(ctx context.Context, snapshot env.EndpointForwardSnapshot) (endpointRecoveryResult, error) {
+	probe := r.endpointProbe
+	if probe == nil {
+		probe = probeExternalGraphEndpoint
+	}
+	return r.recoverEndpointWithProbe(ctx, snapshot, func(ctx context.Context, transport env.EndpointRecoveryEvidence) (endpointProbeObservation, error) {
+		return probe(ctx, r.Resources, transport.DaemonAddr)
+	})
+}
+
+func (r *DriverRuntime) recoverEndpointWithProbe(ctx context.Context, snapshot env.EndpointForwardSnapshot,
+	probe func(context.Context, env.EndpointRecoveryEvidence) (endpointProbeObservation, error),
+) (endpointRecoveryResult, error) {
 	failed := endpointRecoveryResult{NodeName: snapshot.NodeName, PreviousGeneration: snapshot.Generation, TransportStatus: "failed", GRPCProbeStatus: "not-started", GRPCProbeCode: "not-started", GRPCProbeStage: "transport"}
 	transport, err := r.EndpointRecovery.RefreshAndAwaitEndpoint(ctx, snapshot.NodeName, snapshot.Generation)
 	if err != nil {
 		return failed, err
 	}
-	probe := r.endpointProbe
-	if probe == nil {
-		probe = probeExternalGraphEndpoint
-	}
-	observation, err := probe(ctx, r.Resources, transport.DaemonAddr)
+	observation, err := probe(ctx, transport)
 	result := endpointRecoveryResult{
 		NodeName:           snapshot.NodeName,
 		PreviousGeneration: snapshot.Generation,
@@ -144,6 +152,10 @@ func probeExternalGraphEndpoint(ctx context.Context, resources *provision.Scenar
 	if !ok {
 		return endpointProbeObservation{Code: "configuration", Stage: "assignment"}, errors.New("external endpoint probe assignment is unavailable")
 	}
+	return probeGraphEndpoint(ctx, assignment.SpaceID, mycel.Config{Addr: daemonAddr, AccessToken: assignment.AccessToken, ClientName: "mycel-lab-endpoint-readiness"})
+}
+
+func probeGraphEndpoint(ctx context.Context, spaceID string, cfg mycel.Config, opts ...grpc.DialOption) (endpointProbeObservation, error) {
 	observation := endpointProbeObservation{Code: "unknown", Stage: "dial"}
 	for {
 		if err := ctx.Err(); err != nil {
@@ -151,11 +163,12 @@ func probeExternalGraphEndpoint(ctx context.Context, resources *provision.Scenar
 		}
 		observation.Attempts++
 		attemptCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		client, err := mycel.Dial(attemptCtx, mycel.Config{Addr: daemonAddr, AccessToken: assignment.AccessToken, ClientName: "mycel-lab-endpoint-readiness"})
+		observation.Stage = "dial"
+		client, err := mycel.Dial(attemptCtx, cfg, opts...)
 		if err == nil {
 			observation.Stage = "get-space"
 			callCtx, callCancel := client.AuthCallContext(attemptCtx)
-			_, err = client.Space.GetSpace(callCtx, &clientv1.GetSpaceRequest{SpaceId: assignment.SpaceID}, grpc.WaitForReady(true))
+			_, err = client.Space.GetSpace(callCtx, &clientv1.GetSpaceRequest{SpaceId: spaceID}, grpc.WaitForReady(true))
 			callCancel()
 			_ = client.Close()
 		}

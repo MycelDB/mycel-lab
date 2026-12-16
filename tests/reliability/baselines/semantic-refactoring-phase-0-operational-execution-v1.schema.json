@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://myceldb.io/schemas/semantic-refactoring-operational-execution-v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "capturedAt",
+    "designBaseline",
+    "classification",
+    "qualification",
+    "releaseLatencyClaim",
+    "environmentMutated",
+    "authorization",
+    "sourceSnapshots",
+    "images",
+    "releaseBundles",
+    "scenarios",
+    "findings",
+    "securityAndCorrectness",
+    "cleanup",
+    "phase0ExitRecommendation",
+    "limitations"
+  ],
+  "properties": {
+    "apiVersion": {"const": "myceldb.io/semantic-refactoring-operational-execution/v1"},
+    "kind": {"const": "SemanticRefactoringOperationalExecution"},
+    "capturedAt": {"type": "string", "format": "date-time"},
+    "designBaseline": {"const": "2.0"},
+    "classification": {"const": "phase-0-operational-baseline"},
+    "qualification": {"const": false},
+    "releaseLatencyClaim": {"const": false},
+    "environmentMutated": {"const": true},
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approved", "approvalId", "scope"],
+      "properties": {
+        "approved": {"const": true},
+        "approvalId": {"type": "string", "minLength": 1},
+        "scope": {"type": "string", "minLength": 1}
+      }
+    },
+    "sourceSnapshots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["api", "daemon", "labRevisions"],
+      "properties": {
+        "api": {"$ref": "#/$defs/source"},
+        "daemon": {"$ref": "#/$defs/source"},
+        "labRevisions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["revision", "tree", "purpose"],
+            "properties": {
+              "revision": {"$ref": "#/$defs/gitObject"},
+              "tree": {"$ref": "#/$defs/gitObject"},
+              "purpose": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "array",
+      "minItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "reference", "platforms"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "reference": {"type": "string", "pattern": "^[^@[:space:]]+@sha256:[0-9a-f]{64}$"},
+          "sourceRevision": {"$ref": "#/$defs/gitObject"},
+          "platforms": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"enum": ["linux/amd64", "linux/arm64"]}
+          },
+          "contextSha256": {"$ref": "#/$defs/sha256"}
+        }
+      }
+    },
+    "releaseBundles": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["purpose", "sha256"],
+        "properties": {
+          "purpose": {"type": "string", "minLength": 1},
+          "sha256": {"$ref": "#/$defs/sha256"}
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "items": {"$ref": "#/$defs/scenario"}
+    },
+    "findings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "blocking", "summary"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^P0-FINDING-[A-Z0-9-]+$"},
+          "blocking": {"const": false},
+          "summary": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "securityAndCorrectness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["acknowledgedDataLossObserved", "authorizationViolationObserved", "recoveryViolationObserved", "unredactedArtifactObserved"],
+      "properties": {
+        "acknowledgedDataLossObserved": {"const": false},
+        "authorizationViolationObserved": {"const": false},
+        "recoveryViolationObserved": {"const": false},
+        "unredactedArtifactObserved": {"const": false}
+      }
+    },
+    "cleanup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allTemporaryInfrastructureRemoved", "clustersRemaining", "containersRemaining", "networksRemaining", "volumesRemaining", "localEvidenceRetained"],
+      "properties": {
+        "allTemporaryInfrastructureRemoved": {"const": true},
+        "clustersRemaining": {"const": 0},
+        "containersRemaining": {"const": 0},
+        "networksRemaining": {"const": 0},
+        "volumesRemaining": {"const": 0},
+        "localEvidenceRetained": {"const": true}
+      }
+    },
+    "phase0ExitRecommendation": {"const": "approved"},
+    "limitations": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+  },
+  "$defs": {
+    "gitObject": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "revision", "tree"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^MycelDB/"},
+        "revision": {"$ref": "#/$defs/gitObject"},
+        "tree": {"$ref": "#/$defs/gitObject"}
+      }
+    },
+    "evidenceFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^tests/reliability/baselines/semantic-refactoring-phase-0-operational-execution-v1/"},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidenceId",
+        "suite",
+        "scenario",
+        "runId",
+        "runStatus",
+        "operationalOutcome",
+        "phaseExecution",
+        "resolvedScenarioSha256",
+        "harness",
+        "daemonImage",
+        "requiredAssertionsOk",
+        "noDataLossOrRecoveryViolationObserved",
+        "redaction",
+        "cleanup",
+        "evidenceFiles"
+      ],
+      "properties": {
+        "evidenceId": {"pattern": "^P0-OPS-(RECOVERY|SCALING|RESTART|FAILOVER|BACKUP)-001$"},
+        "suite": {"type": "string", "minLength": 1},
+        "scenario": {"type": "string", "minLength": 1},
+        "runId": {"type": "string", "minLength": 1},
+        "runStatus": {"enum": ["passed", "failed"]},
+        "operationalOutcome": {"enum": ["passed", "baseline-recorded-with-findings"]},
+        "phaseExecution": {"const": "passed"},
+        "resolvedScenarioSha256": {"$ref": "#/$defs/sha256"},
+        "harness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["revision", "tree", "executableSha256", "goVersion"],
+          "properties": {
+            "revision": {"$ref": "#/$defs/gitObject"},
+            "tree": {"$ref": "#/$defs/gitObject"},
+            "executableSha256": {"$ref": "#/$defs/sha256"},
+            "goVersion": {"type": "string", "minLength": 1}
+          }
+        },
+        "daemonImage": {"type": "string", "pattern": "^[^@[:space:]]+@sha256:[0-9a-f]{64}$"},
+        "providerImage": {"type": "string", "pattern": "^[^@[:space:]]+@sha256:[0-9a-f]{64}$"},
+        "requiredAssertionsOk": {"const": true},
+        "noDataLossOrRecoveryViolationObserved": {"const": true},
+        "redaction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ok", "filesScanned", "bytesScanned"],
+          "properties": {
+            "ok": {"const": true},
+            "filesScanned": {"type": "integer", "minimum": 1},
+            "bytesScanned": {"type": "integer", "minimum": 1}
+          }
+        },
+        "cleanup": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scenarioResourcesCompleted", "driverDeleteCompleted", "absenceCheckCompleted", "temporaryInfrastructureAbsent"],
+          "properties": {
+            "scenarioResourcesCompleted": {"type": "boolean"},
+            "driverDeleteCompleted": {"const": true},
+            "absenceCheckCompleted": {"const": true},
+            "temporaryInfrastructureAbsent": {"const": true}
+          }
+        },
+        "benchmark": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "reason", "sizes", "report"],
+          "properties": {
+            "status": {"const": "inconclusive"},
+            "reason": {"const": "one-or-more-points-inconclusive"},
+            "sizes": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+            "report": {"const": "semantic-search-scaling.json"}
+          }
+        },
+        "evidenceFiles": {"type": "array", "minItems": 7, "items": {"$ref": "#/$defs/evidenceFile"}}
+      }
+    }
+  }
+}

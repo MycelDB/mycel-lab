@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "phase": 5,
+  "tranche": "unified-index-exact-retrieval-clients",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-RETRIEVAL-INDEX-001",
+    "SR-RETRIEVAL-EXECUTION-001",
+    "SR-RETRIEVAL-RECOVERY-001",
+    "SR-RETRIEVAL-CLIENTS-001"
+  ],
+  "executionContract": {
+    "driver": "mycel-lab phase5",
+    "allowlistedCommandsOnly": true,
+    "requireCleanSupported": true,
+    "createsClusterEnvironment": false,
+    "usesHostedProviderCredentials": false,
+    "recordsSourceRevisions": true,
+    "recordsImageProvenance": true,
+    "imageProvenanceWhenNoEnvironment": "not_applicable_no_environment_created",
+    "recordsOutputDigests": true,
+    "recordsCompletedChecks": true,
+    "boundedOutputBytes": 262144,
+    "redactionFailsClosed": true,
+    "redactsWorkspacePaths": true,
+    "destructiveRunsRequireSeparateApproval": true,
+    "destructiveConfirmationFlag": "--confirm-destructive"
+  },
+  "retrievalContracts": {
+    "exactVectorOnly": true,
+    "authoritativeFloat32Scoring": true,
+    "typedVectorsInvokeInference": false,
+    "naturalLanguageProviderAttemptsPerPaginationIdentity": 1,
+    "freshnessCoverageAccuracyPartialIndependent": true,
+    "indexOnlyWaits": false,
+    "indexOnlyFallsBack": false,
+    "waitForIndexBounded": true,
+    "snapshotCompleteExactRequiresCompleteAuthorizedCoverage": true,
+    "fineGrainedFallbackAuthorizedIdsFirst": true,
+    "readWriteRejectedBeforeRetrievalEffects": true,
+    "explainSideEffectFree": true,
+    "currentSecurityRechecked": true,
+    "queryVectorReuseExecutionLocalAndBound": true,
+    "hnswIncluded": false,
+    "lexicalRetrievalIncluded": false,
+    "hybridFusionIncluded": false,
+    "searchProfilesIncluded": false,
+    "replacementGqlSearchIncluded": false
+  },
+  "indexContracts": {
+    "logicalIndexesAuthoritative": true,
+    "immutableVersionsAuthoritative": true,
+    "physicalGenerationsRebuildable": true,
+    "physicalArtifactsScoreAuthority": false,
+    "activationRequiresAllNonEmptyPartitionsReady": true,
+    "corruptRebuildableArtifactsQuarantined": true,
+    "maintenanceOutsideRaftApply": true,
+    "sharedMaintenanceAdmission": true,
+    "pinnedGenerationsProtected": true
+  },
+  "continuationContracts": {
+    "defaultLeaseSeconds": 120,
+    "maximumLeaseSeconds": 600,
+    "maximumStates": 4096,
+    "maximumStateBytes": 16777216,
+    "maximumTotalBytes": 134217728,
+    "maximumPublicPageSize": 10000,
+    "fixedSnapshot": true,
+    "serverSideEphemeralState": true,
+    "survivesRestart": true,
+    "corruptionQuarantined": true,
+    "tokenContainsQueryText": false,
+    "tokenContainsRawVector": false,
+    "repeatedTokenRejected": true
+  },
+  "sdkContracts": {
+    "languages": ["go", "rust"],
+    "typedVectorBuilder": true,
+    "naturalLanguageBuilder": true,
+    "exactLittleEndianFloat32": true,
+    "independentPolicyBuilder": true,
+    "boundedCoverageBudgetBuilder": true,
+    "structuredRetrievalDetails": true,
+    "structuredLimitDetails": true,
+    "structuredInferenceDetails": true,
+    "unknownReasonsPreserved": true,
+    "paginationOmitsRepeatedSensitiveInput": true,
+    "repeatedPageTokenRejected": true,
+    "indexLifecycleUsesServerEtag": true,
+    "operationWatchReconnect": true,
+    "operationCancellation": true,
+    "opaqueEvidenceConstructedByClient": false,
+    "opaqueEvidenceParsedComparedOrOrdered": false
+  },
+  "consoleContracts": {
+    "featureOriented": true,
+    "exactCapabilityGating": true,
+    "indexLifecycleRequiresExplicitReview": true,
+    "maintenanceRequiresExplicitReview": true,
+    "coverageEvidenceRendered": true,
+    "typedStructuredErrorsRendered": true,
+    "readOnlyExplainDistinguished": true,
+    "rawVectorBytesExposedToTypeScript": false,
+    "rawVectorBytesPersistedInBrowser": false,
+    "queryTextPersistedInBrowser": false,
+    "continuationTokenExposed": false,
+    "authorizationRevisionExposed": false,
+    "etagExposed": false,
+    "fingerprintExposed": false,
+    "manifestDigestExposed": false,
+    "localPathExposed": false,
+    "javascriptVisibleIntegersAreDecimalStrings": true
+  },
+  "contractScenarios": [
+    {
+      "id": "SR-RETRIEVAL-INDEX-001",
+      "name": "authoritative-index-catalog-and-rebuildable-flat-generations",
+      "nonDestructive": true,
+      "checks": [
+        "phase5-api-contract-alignment",
+        "logical-index-lifecycle-is-authoritative",
+        "flat-generations-store-identities-not-score-authority",
+        "generation-publication-is-atomic",
+        "rebuildable-corruption-is-quarantined",
+        "activation-requires-complete-local-readiness",
+        "pinned-generations-delay-retirement"
+      ]
+    },
+    {
+      "id": "SR-RETRIEVAL-EXECUTION-001",
+      "name": "exact-retrieval-policy-security-and-continuation-contracts",
+      "nonDestructive": true,
+      "checks": [
+        "coverage-freshness-accuracy-partial-independent",
+        "index-only-never-waits-or-falls-back",
+        "snapshot-complete-exact-proves-authorized-coverage",
+        "fine-grained-fallback-authorizes-identities-first",
+        "typed-vectors-never-invoke-inference",
+        "natural-language-pagination-invokes-provider-once",
+        "current-security-rechecked-before-finalization",
+        "read-write-rejected-before-retrieval-effects",
+        "explain-is-side-effect-free",
+        "exact-capabilities-enforced",
+        "pagination-and-watch-tokens-opaque-and-request-bound",
+        "structured-errors-typed-bounded-and-secret-free"
+      ]
+    },
+    {
+      "id": "SR-RETRIEVAL-RECOVERY-001",
+      "name": "continuation-restart-corruption-and-maintenance-recovery",
+      "nonDestructive": true,
+      "checks": [
+        "continuation-fixed-lease-survives-restart",
+        "cursor-and-snapshot-expiry-remain-distinct",
+        "corrupt-retained-state-is-quarantined",
+        "continuation-persistence-does-not-hold-session-lock",
+        "retained-state-accounting-is-bounded",
+        "maintenance-and-continuation-race-safety",
+        "physical-work-remains-outside-authoritative-apply"
+      ]
+    },
+    {
+      "id": "SR-RETRIEVAL-CLIENTS-001",
+      "name": "sdk-console-operability-and-sensitive-evidence-isolation",
+      "nonDestructive": true,
+      "checks": [
+        "go-sdk-exact-retrieval-policy-builders",
+        "go-sdk-structured-errors-and-opaque-pagination",
+        "go-sdk-index-etag-and-maintenance-helpers",
+        "rust-sdk-exact-retrieval-policy-builders",
+        "rust-sdk-structured-errors-and-opaque-pagination",
+        "rust-sdk-index-server-precondition",
+        "rust-sdk-maintenance-watch-reconnect-cancel",
+        "console-exact-capability-gating",
+        "console-coverage-and-structured-error-evidence",
+        "console-index-maintenance-explicit-review",
+        "console-raw-vectors-and-tokens-stay-outside-typescript",
+        "console-javascript-integers-are-decimal-strings",
+        "phase5-redacted-bounded-clean-source-evidence"
+      ]
+    }
+  ],
+  "expectedErrors": {
+    "snapshotExpired": { "code": "FAILED_PRECONDITION", "reason": "SNAPSHOT_EXPIRED", "retryDisposition": "NEW_IDENTITY" },
+    "cursorExpired": { "code": "FAILED_PRECONDITION", "reason": "CURSOR_EXPIRED", "retryDisposition": "NEW_IDENTITY" },
+    "transactionLocalRetrieval": { "code": "FAILED_PRECONDITION", "reason": "TRANSACTION_LOCAL_RETRIEVAL_UNSUPPORTED", "retryDisposition": "AFTER_STATE_CHANGE" },
+    "securityPopulationUnsupported": { "code": "FAILED_PRECONDITION", "reason": "SECURITY_POPULATION_UNSUPPORTED", "retryDisposition": "OPERATOR_ACTION" },
+    "snapshotCoverageUnavailable": { "code": "FAILED_PRECONDITION", "reason": "INDEX_COVERAGE_UNAVAILABLE", "retryDisposition": "AFTER_STATE_CHANGE" }
+  },
+  "recovery": {
+    "providerCallsDuringApply": false,
+    "graphScansDuringApply": false,
+    "remoteCatalogCallsDuringApply": false,
+    "physicalIndexWorkDuringApply": false,
+    "compactionDuringApply": false,
+    "partialGenerationVisible": false,
+    "partialContinuationVisible": false,
+    "domainRevisionUsesRaftIndex": false,
+    "replayConsumesRevision": false,
+    "currentSecurityAppliedToHistoricalReads": true,
+    "snapshotRestorePreservesCommittedWatermark": true
+  },
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "credentialSecret",
+      "encryptedSecret",
+      "providerBody",
+      "prompt",
+      "queryText",
+      "rawVector",
+      "secretValue",
+      "sourceText",
+      "sourceValue",
+      "vectorFloat32Le",
+      "continuationToken",
+      "cursorToken",
+      "pageToken",
+      "etag",
+      "fingerprint",
+      "manifestDigest",
+      "localPath"
+    ],
+    "opaqueValuesMayBeStoredButNotParsed": [
+      "authorizationRevision",
+      "cursorToken",
+      "pageToken",
+      "revision",
+      "operationId",
+      "retrievalRequestId"
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+apiVersion: myceldb.io/reliability/v1
+kind: Scenario
+metadata:
+  name: one-node-graph-restart
+  description: Verify acknowledged graph writes across a graceful native single-voter restart.
+seed: 8080
+environment:
+  driver: process
+  capabilities:
+    required: [node-restart]
+clusterRef: single-node
+actorGroups:
+  - name: graph-writers
+    profileRef: graph-committer
+    count: 1
+    rate:
+      mode: group-total
+      commitsPerSecond: 10
+      queriesPerSecond: 5
+phases:
+  - name: seed
+    duration: 1s
+    assertions:
+      requireWorkloadProgress: true
+  - name: restart-and-verify
+    duration: 100ms
+    events:
+      - type: node-restart
+        target: {ordinal: 0}
+assertions:
+  final:
+    requireHealthyCluster: true
+    requireConvergedCounts: true
+    requireNoAcknowledgedGraphTransactionLoss: true
+    requireNoUnresolvedGraphCommits: true
+artifacts:
+  collectScenarioSpec: true
+  collectActorEvents: true
+  collectReadChecks: true

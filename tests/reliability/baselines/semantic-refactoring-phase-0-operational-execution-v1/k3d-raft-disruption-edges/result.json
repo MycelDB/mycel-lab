@@ -1,0 +1,32 @@
+{
+  "artifactRoot": "artifacts/phase0-operational/k3d-raft-fixed/k3d-raft-disruption-edges-20261201-172942",
+  "dryRun": false,
+  "finishedAt": "2026-12-01T17:31:45.734521Z",
+  "phases": [
+    {
+      "duration": 2000000000,
+      "finishedAt": "2026-12-01T17:30:38.946973Z",
+      "name": "warmup",
+      "startedAt": "2026-12-01T17:30:36.942217Z",
+      "status": "passed"
+    },
+    {
+      "duration": 2000000000,
+      "finishedAt": "2026-12-01T17:31:31.584195Z",
+      "name": "rolling-restart",
+      "startedAt": "2026-12-01T17:30:38.947061Z",
+      "status": "passed"
+    },
+    {
+      "duration": 2000000000,
+      "finishedAt": "2026-12-01T17:31:33.593407Z",
+      "name": "recovery",
+      "startedAt": "2026-12-01T17:31:31.584257Z",
+      "status": "passed"
+    }
+  ],
+  "runId": "k3d-raft-disruption-edges-20261201-172942",
+  "scenarioName": "k3d-raft-disruption-edges",
+  "startedAt": "2026-12-01T17:29:42.308201Z",
+  "status": "passed"
+}

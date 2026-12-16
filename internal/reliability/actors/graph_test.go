@@ -39,11 +39,11 @@ func TestEvidenceSafeActorEventBoundsGraphTransactions(t *testing.T) {
 }
 
 func TestGraphNodePayloadTextHonorsConfiguredSize(t *testing.T) {
-	text := graphNodePayloadText("actor-1", 7, 768)
+	text := GraphNodePayloadText("actor-1", 7, 768)
 	if len(text) != 768 {
 		t.Fatalf("payload length=%d, want 768", len(text))
 	}
-	if graphNodePayloadText("actor-1", 7, 0) != "actor-1 7" {
+	if GraphNodePayloadText("actor-1", 7, 0) != "actor-1 7" {
 		t.Fatalf("zero-sized payload changed the deterministic base text")
 	}
 }

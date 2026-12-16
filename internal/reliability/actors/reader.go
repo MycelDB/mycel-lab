@@ -158,7 +158,9 @@ func (a *ReaderActor) dialClient(ctx context.Context, forceLogin bool) (*mycel.C
 	if forceLogin {
 		recordReauthenticationEvent(ctx, a.Recorder, "actor-reauthentication-attempted", a.ID, a.GroupName, map[string]any{"daemonAddr": assignment.DaemonAddr, "targetActorId": assignment.TargetActorID})
 	}
-	client, err := mycel.Dial(ctx, clientConfigForAssignment(assignment, forceLogin))
+	cfg := clientConfigForAssignment(assignment, forceLogin)
+	dialOpts := assignment.ApplyTLS(&cfg)
+	client, err := mycel.Dial(ctx, cfg, dialOpts...)
 	if err != nil {
 		if forceLogin {
 			recordReauthenticationEvent(ctx, a.Recorder, "actor-reauthentication-failed", a.ID, a.GroupName, map[string]any{"daemonAddr": assignment.DaemonAddr, "targetActorId": assignment.TargetActorID, "error": err.Error(), "class": ClassifyError(err)})

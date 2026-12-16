@@ -232,6 +232,7 @@ phases:
         target:
           query: axis-delete
           limit: 3
+          minimumScore: 0.99
           expectedResultCount: 0
           forbiddenNodeIds:
             - 00000000-0000-4000-8000-000000000205
@@ -383,6 +384,7 @@ phases:
         target:
           query: axis-delete
           limit: 3
+          minimumScore: 0.99
           expectedResultCount: 0
           forbiddenNodeIds:
             - 00000000-0000-4000-8000-000000000205

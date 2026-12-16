@@ -24,6 +24,161 @@ func TestRunHelp(t *testing.T) {
 	}
 }
 
+func TestRunPhase5ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase5", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase5 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-RETRIEVAL-INDEX-001", "SR-RETRIEVAL-EXECUTION-001", "SR-RETRIEVAL-RECOVERY-001", "SR-RETRIEVAL-CLIENTS-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase5 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 4 {
+		t.Fatalf("phase5 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunPhase7ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase7", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase7 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-LEXICAL-TARGET-SEGMENT-001", "SR-LEXICAL-EXACT-RANKING-001", "SR-LEXICAL-GENERATION-RECOVERY-001", "SR-LEXICAL-SHADOW-QUALIFICATION-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase7 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 4 {
+		t.Fatalf("phase7 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunPhase8ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase8", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase8 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-LEXICAL-DAAT-EXECUTION-001", "SR-LEXICAL-TYPED-RETRIEVAL-001", "SR-LEXICAL-CUTOVER-001", "SR-LEXICAL-CLIENTS-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase8 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 4 {
+		t.Fatalf("phase8 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunPhase9ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase9", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase9 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-SHARED-QUERY-CORE-001", "SR-GQL-SEARCH-001", "SR-QUERY-CLIENTS-001", "SR-SHARED-RETRIEVAL-QUALIFICATION-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase9 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 4 {
+		t.Fatalf("phase9 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunPhase10ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase10", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase10 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-PROFILE-CATALOG-001", "SR-PROFILE-EXECUTION-001", "SR-PROFILE-CLIENTS-001", "SR-PROFILE-RESILIENCE-001", "SR-PROFILE-QUALIFICATION-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase10 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 5 {
+		t.Fatalf("phase10 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunPhase11ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase11", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase11 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-GENERATION-AUTHORITY-001", "SR-STORAGE-GUARDS-001", "SR-MAINTENANCE-OPS-001", "SR-PHASE11-CLIENTS-001", "SR-PHASE11-QUALIFICATION-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase11 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 5 {
+		t.Fatalf("phase11 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunReleaseEvidenceValidate(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"release-evidence", "validate", "../releaseevidence/testdata/valid-correctness.json"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(release-evidence validate) code=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "phase13-ci-1 is valid for profile correctness-ci") {
+		t.Fatalf("stdout = %q", stdout.String())
+	}
+}
+
+func TestRunPhase12ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase12", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase12 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-PHASE12-REMOVED-SURFACES-001", "SR-PHASE12-CLIENTS-CONSOLE-001", "SR-PHASE12-LEGACY-FENCE-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase12 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 3 {
+		t.Fatalf("phase12 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunPhase13ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase13", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase13 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-PHASE13-EVIDENCE-CONTRACT-001", "SR-PHASE13-METRICS-001", "SR-PHASE13-REFERENCE-WORKLOAD-001", "SR-PHASE13-SDK-INTEROPERABILITY-001", "SR-PHASE13-CONSOLE-DETERMINISTIC-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase13 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 5 {
+		t.Fatalf("phase13 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
+func TestRunPhase6ListReportsOnlyNonDestructiveScenarios(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase6", "list"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(phase6 list) code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-ANN-CORE-001", "SR-ANN-STORAGE-001", "SR-ANN-TUNING-001", "SR-ANN-MATRIX-001", "SR-ANN-GLOBAL-MATRIX-001", "SR-ANN-GLOBAL-TOPOLOGY-001", "SR-ANN-GLOBAL-DENSE-001", "SR-ANN-VAMANA-001", "SR-ANN-VAMANA-DENSE-001", "SR-ANN-IVF-001", "SR-ANN-IVF-PQ-001", "SR-ANN-IVF-PQ-SCALE-001", "SR-ANN-IVF-PQ-SPHERICAL-001", "SR-ANN-IVF-PQ-FORMAT-001", "SR-ANN-EXECUTION-001", "SR-ANN-RECOVERY-001", "SR-ANN-CLIENTS-001"} {
+		if !strings.Contains(stdout.String(), id+"\t") {
+			t.Fatalf("phase6 list missing %s: %q", id, stdout.String())
+		}
+	}
+	if strings.Count(stdout.String(), "non-destructive") != 17 {
+		t.Fatalf("phase6 list is not explicitly non-destructive: %q", stdout.String())
+	}
+}
+
 func TestApplyCandidateAllocationsUsesDriverSpecificOptions(t *testing.T) {
 	bundle := &releasebundle.Bundle{Scenarios: []releasebundle.ScenarioBinding{
 		{Name: "compose-gate", Environment: releasebundle.EnvironmentBinding{Driver: "compose", Options: map[string]any{"clusterNamePrefix": "draft"}}},
@@ -92,6 +247,7 @@ func TestSubcommandSkeletons(t *testing.T) {
 		{"show", "--help"},
 		{"delete", "--help"},
 		{"run", "scenario-file", scenarioPath, "--dry-run", "--image", "myceldb/mycel:test", "--artifact-root", artifactRoot},
+		{"phase3", "list"},
 		{"version"},
 	}
 	for _, args := range tests {
@@ -133,6 +289,27 @@ func TestRunDryRunWritesResolvedProviderArtifact(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"sourceSHA256": "sha256:`) || !strings.Contains(string(raw), `"selection": "cli-override"`) {
 		t.Fatalf("unexpected provider artifact: %s", raw)
+	}
+}
+
+func TestPhase3ListExposesStableScenarioIDs(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase3", "list"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	for _, id := range []string{"SR-CATALOG-001", "SR-CATALOG-RECOVERY-001", "SR-INFERENCE-MIGRATION-001", "SR-CLIENT-OPERABILITY-001"} {
+		if !strings.Contains(stdout.String(), id) {
+			t.Fatalf("phase3 list missing %s: %q", id, stdout.String())
+		}
+	}
+}
+
+func TestPhase3RunRejectsInvalidTimeout(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"phase3", "run", "SR-CATALOG-001", "--timeout", "never"}, &stdout, &stderr)
+	if code == 0 || !strings.Contains(stderr.String(), "invalid --timeout") {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
 }
 
@@ -191,6 +368,19 @@ func TestRunOptionsParseEnvironmentOverride(t *testing.T) {
 	}
 	if opts.ImageOverride != "myceldb/mycel:candidate" {
 		t.Fatalf("ImageOverride=%q", opts.ImageOverride)
+	}
+}
+
+func TestProcessCLIRejectsReleaseOptionsBeforeBundleLoad(t *testing.T) {
+	for _, tc := range []struct{ flag, value, want string }{
+		{"--release-bundle", "missing-bundle.yaml", "process is not supported for release bundles"},
+		{"--image", "myceldb/mycel:latest", "process does not support --image"},
+	} {
+		var stdout, stderr bytes.Buffer
+		_, ok := runOptionsFromArgs([]string{"--dry-run", "--environment-driver", "process", tc.flag, tc.value}, &stdout, &stderr)
+		if ok || !strings.Contains(stderr.String(), tc.want) {
+			t.Fatalf("%s: ok=%t stderr=%q", tc.flag, ok, stderr.String())
+		}
 	}
 }
 

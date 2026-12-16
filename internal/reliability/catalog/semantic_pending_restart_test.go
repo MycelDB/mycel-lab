@@ -25,6 +25,34 @@ func TestCanonicalSemanticScenariosPinV0214ForManifestAndCompose(t *testing.T) {
 	}
 }
 
+func TestSemanticRecoveryDeletionAssertionsExcludeUnrelatedLowScoreResults(t *testing.T) {
+	name := "compose-semantic-graph-recovery"
+	path := filepath.Join("..", "..", "..", "tests", "reliability", "scenarios", name, name+".yaml")
+	scenario, err := ResolveScenarioFile(path, ResolveOptions{ProviderDryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertions := 0
+	for _, phase := range scenario.Phases {
+		for _, event := range phase.Events {
+			if event.Type != "semantic-search-assert" || event.Target["expectedResultCount"] != 0 {
+				continue
+			}
+			if event.Target["query"] != "axis-delete" {
+				continue
+			}
+			minimum, ok := event.Target["minimumScore"].(float64)
+			if !ok || minimum < 0.99 {
+				t.Fatalf("deletion assertion in phase %s has minimumScore=%v", phase.Name, event.Target["minimumScore"])
+			}
+			assertions++
+		}
+	}
+	if assertions != 2 {
+		t.Fatalf("bounded deletion assertions = %d, want 2", assertions)
+	}
+}
+
 func TestPendingRestartScenarioCannotReconstructMissingWorkAfterRestart(t *testing.T) {
 	name := "compose-semantic-pending-restart"
 	path := filepath.Join("..", "..", "..", "tests", "reliability", "scenarios", name, name+".yaml")
@@ -51,8 +79,14 @@ func TestPendingRestartScenarioCannotReconstructMissingWorkAfterRestart(t *testi
 				}
 				resumed = true
 			}
-			if pendingCaptured && (event.Type == "semantic-backfill" || event.Type == "semantic-rebuild" || event.Type == "environment-reset" || event.Type == "host-command") {
-				t.Fatal("pending preservation includes repair/reset/unbounded host behavior")
+			if pendingCaptured && event.Type == "host-command" {
+				command, ok := event.Target["command"].([]any)
+				if !ok || len(command) != 3 || command[0] != "sh" || command[1] != "-c" || command[2] != "sleep 2" || event.Target["timeout"] != "5s" {
+					t.Fatal("pending preservation includes an unbounded host command")
+				}
+			}
+			if pendingCaptured && (event.Type == "semantic-backfill" || event.Type == "semantic-rebuild" || event.Type == "environment-reset") {
+				t.Fatal("pending preservation includes repair or reset behavior")
 			}
 			if event.Type != "semantic-work-assert" {
 				continue

@@ -1,0 +1,108 @@
+apiVersion: myceldb.io/reliability/v1
+kind: Scenario
+metadata:
+  name: k3d-quorum-loss-recovery
+  description: Disposable three-voter quorum loss by scaling to one replica, followed by same-PVC rejoin and convergence.
+seed: 31313
+environment:
+  driver: k3d
+  namespace: mycel-quorum-loss-recovery
+  options:
+    clusterNamePrefix: mlab-qlr
+    digestPinnedImagePolicy: node-pull
+    createArguments:
+      - --agents
+      - "3"
+      - --timeout
+      - 180s
+  capabilities:
+    required:
+      - per-node-endpoints
+      - node-exec
+      - logs
+clusterRef: raft-3-node
+clusterOverrides:
+  raft:
+    partitionCount: 8
+actorGroups:
+  - name: graph-writers
+    profileRef: graph-committer
+    count: 3
+    rate:
+      mode: group-total
+      commitsPerSecond: 9
+  - name: readers
+    profileRef: gql-reader
+    count: 3
+    target:
+      actorGroups:
+        - graph-writers
+    rate:
+      mode: group-total
+      queriesPerSecond: 6
+phases:
+  - name: warmup
+    duration: 5s
+    assertions:
+      requireWorkloadProgress: true
+  - name: lose-quorum
+    duration: 8s
+    events:
+      - type: statefulset-scale
+        target:
+          statefulSet: myceld
+          replicas: 1
+          waitReady: false
+          recoverEndpoints: false
+        duration: 5s
+    outcome:
+      availability: expected-degradation
+  - name: restore-quorum
+    duration: 2s
+    events:
+      - type: statefulset-scale
+        target:
+          statefulSet: myceld
+          replicas: 3
+          waitReady: true
+          recoverEndpoints: true
+    outcome:
+      availability: expected-degradation
+  - name: prove-rejoin-and-convergence
+    duration: 5s
+    actorGroupOverrides:
+      graph-writers:
+        rate:
+          mode: group-total
+          commitsPerSecond: 0.0001
+      readers:
+        rate:
+          mode: group-total
+          queriesPerSecond: 0.0001
+    events:
+      - type: cluster-recovery-wait
+        target:
+          expectedGroups: 9
+          minimumStablePolls: 3
+          requireZeroApplyLag: false
+          requireConsistentProgress: true
+          timeout: 10m
+          interval: 2s
+          commandTimeout: 30s
+    assertions:
+      requireWorkloadProgress: true
+      requireConvergedCounts: true
+assertions:
+  final:
+    requireHealthyCluster: true
+    healthConvergenceTimeout: 10m
+    healthConvergenceInterval: 5s
+    requireSharedClusterIdentity: true
+    requireConvergedCounts: true
+    requireNoAcknowledgedGraphTransactionLoss: true
+    requireNoUnresolvedGraphCommits: true
+artifacts:
+  collectScenarioSpec: true
+  collectActorEvents: true
+  collectReadChecks: true
+  collectKubernetesState: true

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 	"gopkg.in/yaml.v3"
 )
 
@@ -796,6 +797,8 @@ func (b *Bundle) ValidateStructure() error {
 		validateDigest(subject+".resolvedScenarioSHA256", scenario.ResolvedScenarioSHA256)
 		if scenario.Environment.Driver == "" {
 			add(subject+".environment.driver", "is required")
+		} else if scenario.Environment.Driver == spec.ProcessEnvironmentDriver {
+			add(subject+".environment.driver", "process is not supported for release bundles")
 		}
 		if scenario.Environment.Namespace == "" {
 			add(subject+".environment.namespace", "is required")

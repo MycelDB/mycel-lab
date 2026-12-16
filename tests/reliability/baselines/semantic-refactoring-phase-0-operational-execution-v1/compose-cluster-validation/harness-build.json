@@ -1,0 +1,13 @@
+{
+  "buildInfoAvailable": true,
+  "executableSHA256": "236271c7aaf4f56a4059dbbd8dbdc08a6fb57fda7fc410aa122c8f8e0df5974e",
+  "goVersion": "go1.26.5",
+  "modulePath": "github.com/MycelDB/mycel-lab",
+  "moduleVersion": "v0.23.1-0.20261201163718-1b2c73431008",
+  "vcs": {
+    "vcs": "git",
+    "vcs.modified": "false",
+    "vcs.revision": "1b2c73431008a8dd8ae7a52f8f92eb997b9c34c6",
+    "vcs.time": "2026-12-01T16:37:18Z"
+  }
+}

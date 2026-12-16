@@ -6,7 +6,7 @@ package releasebundle
 func RecognizedImageBuildMethod(method string) bool {
 	switch method {
 	case "docker-buildx-local-linux-amd64", "docker-buildx-local-linux-arm64", "docker-buildx-local-linux-arm64-emulator",
-		"docker-buildx-qualification-multiarch", "github-actions-buildx-multiarch":
+		"docker-buildx-local-multiarch", "docker-buildx-qualification-multiarch", "github-actions-buildx-multiarch":
 		return true
 	default:
 		return false

@@ -113,6 +113,10 @@ func evidenceSafeEventTarget(event spec.EventSpec) map[string]any {
 }
 
 func validateEvent(event spec.EventSpec) error {
+	if spec.IsProcessLifecycleEvent(event.Type) {
+		// Native plans validate topology and selectors before the dry-run event loop.
+		return nil
+	}
 	if event.Type == spec.SemanticScalingEvent {
 		_, err := spec.ParseSemanticScalingTarget(event.Target)
 		return err
@@ -124,11 +128,16 @@ func validateEvent(event spec.EventSpec) error {
 		return spec.ValidateProcedureInferenceEventTarget(event.Type, event.Target)
 	}
 	switch event.Type {
+	case spec.K3DCrashSoakEvent, spec.ProcessCrashSoakEvent:
+		return nil // the runner validates phase timing and owns live dispatch
 	case "pod-stop", "pod-restart", "pod-delete":
 		if PodName(event.Target) == "" {
 			return fmt.Errorf("%s requires target.pod", event.Type)
 		}
 	case "node-stop", "node-restart":
+		if event.Type == "node-restart" && ProcessFollowerGroup(event.Target) != "" {
+			return nil // the native planner and driver validate the exact group and role
+		}
 		if PodName(event.Target) == "" && nodeTargetName(event.Target) == "" && nodeTargetOrdinal(event.Target) < 0 && len(nodeTargetOrdinalSequence(event.Target)) == 0 {
 			return fmt.Errorf("%s requires target.node, target.service, target.pod, target.ordinal, or target.ordinalSequence", event.Type)
 		}
@@ -142,6 +151,10 @@ func validateEvent(event spec.EventSpec) error {
 	case "statefulset-image-upgrade":
 		if stringTarget(event.Target, "image") == "" {
 			return fmt.Errorf("%s requires target.image", event.Type)
+		}
+	case "statefulset-scale":
+		if replicas := intTarget(event.Target, "replicas", -1); replicas < 0 || replicas > 64 {
+			return fmt.Errorf("%s requires target.replicas between 0 and 64", event.Type)
 		}
 	case "procedure-inference-setup", "procedure-inference-node-create", "procedure-inference-await-terminal", "procedure-inference-control", "procedure-inference-capacity-diagnostics-assert", "procedure-inference-reconciliation-start", "procedure-inference-reconciliation-await-terminal", "procedure-inference-emulator-assert", "commonfolio-automation-seed", "commonfolio-automation-await-terminal", "commonfolio-automation-diagnostics", "cluster-recovery-wait", "log-assert-absent", "log-assert", "revision-fence-assert", "semantic-node-create", "semantic-node-update", "semantic-node-delete", "semantic-transaction-negative", "semantic-rule-create", "semantic-backfill", "semantic-maintenance-await", "semantic-work-assert", "semantic-search-assert", "semantic-unauthorized-search", "semantic-rule-enable", "semantic-rule-projection-update", "semantic-reliability-assert", "semantic-rebuild", "semantic-provider-budget-reconcile":
 		return nil

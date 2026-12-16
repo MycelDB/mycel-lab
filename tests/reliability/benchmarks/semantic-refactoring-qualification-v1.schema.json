@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://myceldb.io/schemas/semantic-refactoring-qualification-v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "apiVersion", "kind", "designBaseline", "profiles", "datasets", "protocol", "gates"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "apiVersion": {"const": "myceldb.io/semantic-refactoring-qualification/v1"},
+    "kind": {"const": "SemanticRefactoringQualification"},
+    "designBaseline": {"const": "2.0"},
+    "profiles": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["id", "purpose", "architectures", "operatingSystem", "kernel", "goVersion", "cpuMode", "storage", "swap", "exclusiveRunner", "latencyClaimsAllowed"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "purpose": {"type": "string", "minLength": 1},
+          "architectures": {"type": "array", "minItems": 1, "items": {"enum": ["amd64", "arm64"]}, "uniqueItems": true},
+          "operatingSystem": {"type": "string", "minLength": 1},
+          "kernel": {"type": "string", "minLength": 1},
+          "goVersion": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+          "cpuMode": {"type": "string", "minLength": 1},
+          "minimumCores": {"type": "integer", "minimum": 1},
+          "minimumMemoryBytes": {"type": "integer", "minimum": 1},
+          "nodes": {"type": "integer", "minimum": 1},
+          "minimumCoresPerNode": {"type": "integer", "minimum": 1},
+          "minimumMemoryBytesPerNode": {"type": "integer", "minimum": 1},
+          "minimumNetworkBitsPerSecond": {"type": "integer", "minimum": 1},
+          "storage": {"type": "object", "minProperties": 2},
+          "swap": {"const": "disabled"},
+          "exclusiveRunner": {"type": "boolean"},
+          "latencyClaimsAllowed": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "minItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "kind", "seed", "identity", "identityDigest", "materialization"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["exact-vector", "ann-vector", "lexical", "graph", "hybrid"]},
+          "seed": {"type": "integer", "minimum": 1},
+          "identity": {"type": "object", "minProperties": 3},
+          "identityDigest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+          "materialization": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["format", "requireContentSha256InReport", "requireGeneratorRevisionInReport"],
+            "properties": {
+              "format": {"type": "string", "minLength": 1},
+              "requireContentSha256InReport": {"const": true},
+              "requireGeneratorRevisionInReport": {"const": true}
+            }
+          }
+        }
+      }
+    },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cacheStates", "concurrency", "warmupSeconds", "measurementSeconds", "repetitions", "reportPercentiles", "requiredProvenance"],
+      "properties": {
+        "cacheStates": {"const": ["cold", "warm"]},
+        "concurrency": {"const": [1, 8, 32]},
+        "warmupSeconds": {"const": 120},
+        "measurementSeconds": {"const": 600},
+        "repetitions": {"const": 5},
+        "reportPercentiles": {"const": [50, 95, 99]},
+        "requiredProvenance": {"type": "array", "minItems": 10, "items": {"type": "string"}, "uniqueItems": true}
+      }
+    },
+    "gates": {
+      "type": "object",
+      "required": ["exactReferenceCorrectness", "snapshotCompletenessCorrectness", "securityExclusionCorrectness", "minimumAnnRecallAt10", "warmP95Milliseconds", "relativeRegression"]
+    }
+  }
+}

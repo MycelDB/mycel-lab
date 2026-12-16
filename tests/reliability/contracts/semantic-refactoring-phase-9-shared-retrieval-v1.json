@@ -1,0 +1,77 @@
+{
+  "phase": 9,
+  "tranche": "shared-retrieval-planning-execution-gql-cache-cursors-and-clients",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-SHARED-QUERY-CORE-001",
+    "SR-GQL-SEARCH-001",
+    "SR-QUERY-CLIENTS-001",
+    "SR-SHARED-RETRIEVAL-QUALIFICATION-001"
+  ],
+  "phaseBoundary": {
+    "typedGqlSearchIncluded": true,
+    "sharedQueryTrackerIncluded": true,
+    "typedScoreRankEvidenceIncluded": true,
+    "planTemplateCacheIncluded": true,
+    "unifiedRetrievalCursorsIncluded": true,
+    "immutableVersionPinnedBeforeCache": true,
+    "readWriteRetrievalExecutionAllowed": false,
+    "searchProfilesIncluded": false,
+    "replacementHybridFusionIncluded": false,
+    "graphAssistedRetrievalIncluded": false,
+    "managedInferenceReplacementIncluded": false,
+    "annProductionWorkReopened": false,
+    "destructiveQualificationAuthorized": false
+  },
+  "queryContracts": {
+    "plannerVersion": "qrx12",
+    "gqlRetrievalExtensionVersion": "search-v1",
+    "resourcePolicyVersion": "query-resource-v1",
+    "maximumSearchPathsPerStatement": 1,
+    "defaultExecutionDeadlineSeconds": 30,
+    "maximumExecutionDeadlineSeconds": 120,
+    "callerLimitsOnlyLower": true,
+    "zeroMeansUnbounded": false,
+    "explainSideEffectFree": true,
+    "readWriteExplainReportsPrecondition": true,
+    "readWriteExecutionRejectsBeforeWork": true
+  },
+  "retrievalContracts": {
+    "vectorProductionFamily": "FLAT_EXACT",
+    "autoVectorResolution": "EXACT",
+    "lexicalExactBm25Bm25f": true,
+    "stableRankThenEntityOrdering": true,
+    "candidateContextsBindSnapshotAndSecurity": true,
+    "incompatibleCandidateContextsFailClosed": true,
+    "currentSecurityRecheckedBeforePublication": true,
+    "typedVectorPreservesCanonicalFloat32Le": true
+  },
+  "cacheAndCursorContracts": {
+    "maximumDefaultEntries": 4096,
+    "maximumDefaultRetainedBytes": 67108864,
+    "idleExpiryMinutes": 15,
+    "cacheRetainsQueryOrVectorValues": false,
+    "cacheRetainsCredentialsOrProviderOutput": false,
+    "scalarLiteralsAutoParameterized": true,
+    "cursorBindsPlanSnapshotPrincipalAuthSession": true,
+    "naturalLanguageContinuationReinvokesProvider": false,
+    "retainedContinuationBounded": true
+  },
+  "clientContracts": {
+    "goTypedParametersLimitsResultsExplain": true,
+    "rustTypedParametersLimitsResultsExplain": true,
+    "consoleTypedParametersLimitsResultsExplain": true,
+    "consoleRetrievalDefaultsReadOnly": true,
+    "rawQueryOrVectorInEvidence": false
+  },
+  "contractScenarios": [
+    {"id":"SR-SHARED-QUERY-CORE-001","name":"shared-query-planning-execution-budgets-cache-and-cursors","nonDestructive":true,"checks":["one-shared-query-tracker","caller-limits-only-lower","lexical-budget-propagation","candidate-context-mismatch-fails-closed","bounded-value-free-plan-cache","cursor-binds-plan-snapshot-principal-security","natural-language-pagination-does-not-reinvoke-provider"]},
+    {"id":"SR-GQL-SEARCH-001","name":"typed-gql-search-explain-and-immutable-version-binding","nonDestructive":true,"checks":["typed-parameter-and-limit-api-contract","one-search-path-per-statement","query-vector-top-are-parameters","index-version-is-structural-and-pinned","score-rank-evidence-are-typed","read-write-execution-rejects-before-work","explain-is-side-effect-free","removed-semantic-symbol-is-stable"]},
+    {"id":"SR-QUERY-CLIENTS-001","name":"go-rust-console-typed-query-delivery","nonDestructive":true,"checks":["go-typed-parameters-vectors-limits-results","rust-typed-parameters-vectors-limits-results","console-typed-parameters","console-resource-limits","console-explain","console-score-rank-evidence","console-read-only-retrieval-default","no-query-vector-logging"]},
+    {"id":"SR-SHARED-RETRIEVAL-QUALIFICATION-001","name":"phase9-source-contract-and-redaction","nonDestructive":true,"checks":["phase9-contract-is-nondestructive","flat-exact-remains-authoritative","search-profiles-remain-deferred","query-values-are-redacted","continuations-are-bounded","phase8-invariants-remain-authoritative"]}
+  ],
+  "redaction": {
+    "forbiddenArtifactKeys": ["queryText","rawQuery","vectorFloat32Le","rawVector","password","accessToken","refreshToken","authorization","credential","providerResponse","sourceValue","normalizedTerms"]
+  }
+}

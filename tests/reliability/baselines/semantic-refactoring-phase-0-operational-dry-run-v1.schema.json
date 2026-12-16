@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://myceldb.io/schemas/semantic-refactoring-operational-dry-run-v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "capturedAt", "designBaseline", "classification", "qualification", "environmentMutated", "daemonStarted", "source", "commands", "scenarios", "destructiveExecution", "limitations"],
+  "properties": {
+    "apiVersion": {"const": "myceldb.io/semantic-refactoring-operational-dry-run/v1"},
+    "kind": {"const": "SemanticRefactoringOperationalDryRun"},
+    "capturedAt": {"type": "string", "format": "date-time"},
+    "designBaseline": {"const": "2.0"},
+    "classification": {"const": "dry-run-only"},
+    "qualification": {"const": false},
+    "environmentMutated": {"const": false},
+    "daemonStarted": {"const": false},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "branch", "revision", "tree", "dirty", "goVersion", "executableSha256"],
+      "properties": {
+        "repository": {"const": "MycelDB/mycel-lab"},
+        "branch": {"const": "refactor_semantic"},
+        "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "tree": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "dirty": {"const": false},
+        "goVersion": {"type": "string", "minLength": 1},
+        "executableSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "commands": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": " --dry-run$"}, "uniqueItems": true},
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["suite", "scenario", "resolvedScenarioSha256", "status", "redactionScan"],
+        "properties": {
+          "suite": {"type": "string", "minLength": 1},
+          "scenario": {"type": "string", "minLength": 1},
+          "resolvedScenarioSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "status": {"const": "passed"},
+          "redactionScan": {"const": "passed"}
+        }
+      }
+    },
+    "destructiveExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "approval", "requiredInputs"],
+      "properties": {
+        "status": {"const": "not-run"},
+        "approval": {"const": "required"},
+        "requiredInputs": {"type": "array", "minItems": 4, "items": {"type": "string"}, "uniqueItems": true}
+      }
+    },
+    "limitations": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+  }
+}

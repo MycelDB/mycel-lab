@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://myceldb.io/reliability/workloads/semantic-refactoring-phase13-retrieval-workload-v1.schema.json",
+  "title": "MycelDB Phase 13 retrieval reference workload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "phase", "seed", "reference", "datasets", "workloads", "claims"],
+  "properties": {
+    "contract": {"const": "semantic-refactoring-phase13-retrieval-workload-v1"},
+    "phase": {"const": 13},
+    "seed": {"type": "integer", "minimum": 1},
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "path", "sha256"],
+      "properties": {
+        "repository": {"const": "mycel"},
+        "path": {"const": "internal/search/reference/testdata/retrieval_reference_v1.json"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {"$ref": "#/$defs/dataset"}
+    },
+    "workloads": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 32,
+      "items": {"$ref": "#/$defs/workload"}
+    },
+    "claims": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["correctnessOnly", "productionLatency", "productionThroughput", "productionCapacity", "annAdvancement"],
+      "properties": {
+        "correctnessOnly": {"const": true},
+        "productionLatency": {"const": false},
+        "productionThroughput": {"const": false},
+        "productionCapacity": {"const": false},
+        "annAdvancement": {"const": "not_applicable"}
+      }
+    }
+  },
+  "$defs": {
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "generator", "seed", "entityCount", "vectorDimensions", "mutationPhases"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"},
+        "generator": {"enum": ["deterministic-reference"]},
+        "seed": {"type": "integer", "minimum": 1},
+        "entityCount": {"type": "integer", "minimum": 1, "maximum": 1000000},
+        "vectorDimensions": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "mutationPhases": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "operation", "count"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{2,31}$"},
+              "operation": {"enum": ["load", "insert", "update", "delete", "security_revision"]},
+              "count": {"type": "integer", "minimum": 1, "maximum": 1000000}
+            }
+          }
+        }
+      }
+    },
+    "workload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "datasetId", "mode", "referenceCase", "expectedResultIds", "expectedScoreTolerance", "tieBreak", "cacheStates", "continuation", "securityRevisionChurn"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"},
+        "datasetId": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"},
+        "mode": {"enum": ["exact_vector", "lexical", "hybrid_weighted_rrf", "graph_assisted", "mixed"]},
+        "referenceCase": {"type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z0-9_]+$"},
+        "expectedResultIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "maxLength": 128}
+        },
+        "expectedScoreTolerance": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.000001},
+        "tieBreak": {
+          "type": "array",
+          "prefixItems": [
+            {"const": "score_desc"},
+            {"const": "identity_asc"}
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "cacheStates": {
+          "type": "array",
+          "prefixItems": [
+            {"const": "cold"},
+            {"const": "warm"}
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "continuation": {"$ref": "#/$defs/continuation"},
+        "securityRevisionChurn": {"$ref": "#/$defs/securityRevisionChurn"}
+      }
+    },
+    "continuation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pageSize", "stableExpectedPages", "invalidTokenCases"],
+      "properties": {
+        "pageSize": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "stableExpectedPages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {"type": "string", "minLength": 1, "maxLength": 128}
+          }
+        },
+        "invalidTokenCases": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {"enum": ["tampered", "expired", "cross_scope", "cross_query"]}
+        }
+      }
+    },
+    "securityRevisionChurn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "injectAfterPage", "expectedReason"],
+      "properties": {
+        "enabled": {"const": true},
+        "injectAfterPage": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "expectedReason": {"const": "AUTHORIZATION_CHANGED"}
+      }
+    }
+  }
+}

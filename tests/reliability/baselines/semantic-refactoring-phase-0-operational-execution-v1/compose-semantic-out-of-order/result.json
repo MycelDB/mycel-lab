@@ -1,0 +1,46 @@
+{
+  "artifactRoot": "artifacts/phase0-operational/out-of-order/compose-semantic-out-of-order-20261201-161030",
+  "dryRun": false,
+  "finishedAt": "2026-12-01T16:10:54.872184Z",
+  "phases": [
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:10:50.509001Z",
+      "name": "establish-certified-old-revision",
+      "startedAt": "2026-12-01T16:10:49.427893Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:10:51.318923Z",
+      "name": "newer-publication-before-older-completion",
+      "startedAt": "2026-12-01T16:10:50.509204Z",
+      "status": "passed"
+    },
+    {
+      "duration": 1000000,
+      "finishedAt": "2026-12-01T16:10:51.853765Z",
+      "name": "reject-stale-vector-and-reconcile-real-completions",
+      "startedAt": "2026-12-01T16:10:51.319101Z",
+      "status": "passed"
+    }
+  ],
+  "providerBudget": {
+    "accountingScope": "harness-originated-reservations",
+    "closed": false,
+    "concurrentOperations": 0,
+    "concurrentProviderRequests": 0,
+    "deadline": "2026-12-01T16:20:30.138801Z",
+    "estimatedCostUSD": 0,
+    "inputTokens": 0,
+    "operations": 10,
+    "outputTokens": 0,
+    "providerRequests": 0,
+    "retries": 0,
+    "startedAt": "2026-12-01T16:10:30.138801Z"
+  },
+  "runId": "compose-semantic-out-of-order-20261201-161030",
+  "scenarioName": "compose-semantic-out-of-order",
+  "startedAt": "2026-12-01T16:10:30.136042Z",
+  "status": "passed"
+}

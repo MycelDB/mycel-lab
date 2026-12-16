@@ -112,6 +112,10 @@ phases:
       - type: rolling-restart
         target:
           scope: cluster
+      - type: host-command
+        target:
+          command: [sh, -c, "sleep 2"]
+          timeout: 5s
       - type: cluster-recovery-wait
         target:
           timeout: 60s
@@ -175,6 +179,10 @@ phases:
       - type: rolling-restart
         target:
           scope: cluster
+      - type: host-command
+        target:
+          command: [sh, -c, "sleep 2"]
+          timeout: 5s
       - type: cluster-recovery-wait
         target:
           timeout: 60s

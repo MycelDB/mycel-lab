@@ -124,6 +124,17 @@ func TestLoadRejectsUnknownAndMutableFields(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsProcessEnvironmentBinding(t *testing.T) {
+	root := t.TempDir()
+	bundle := validBundle(t, root)
+	bundle.Scenarios[0].Environment.Driver = "process"
+	path := filepath.Join(root, "bundle.yaml")
+	writeBundle(t, path, bundle)
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "process is not supported for release bundles") {
+		t.Fatalf("Load() error=%v, want process environment rejection", err)
+	}
+}
+
 func TestValidateStructureRejectsDaemonRevisionNotBoundToSource(t *testing.T) {
 	root := t.TempDir()
 	bundle := validBundle(t, root)

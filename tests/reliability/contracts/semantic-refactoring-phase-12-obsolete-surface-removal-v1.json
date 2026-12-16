@@ -1,0 +1,139 @@
+{
+  "phase": 12,
+  "tranche": "obsolete-semantic-search-intelligence-access-surface-removal",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-PHASE12-REMOVED-SURFACES-001",
+    "SR-PHASE12-CLIENTS-CONSOLE-001",
+    "SR-PHASE12-LEGACY-FENCE-001"
+  ],
+  "phaseBoundary": {
+    "removedPublicServicesAbsent": true,
+    "domainSemanticModePublicFieldAbsent": true,
+    "persistedLegacyDetectionRetained": true,
+    "restoreMigrationFenceRetained": true,
+    "replacementServicesAvailable": true,
+    "compatibilityMetadataAdvanced": false,
+    "destructiveQualificationAuthorized": false,
+    "phase8Through11InvariantsAuthoritative": true
+  },
+  "removalContracts": {
+    "apiDescriptorAbsence": true,
+    "daemonDescriptorAbsence": true,
+    "daemonRegistrationAbsence": true,
+    "daemonCliAbsence": true,
+    "goSdkCompatibilityAliasesAbsent": true,
+    "rustSdkCompatibilityAliasesAbsent": true,
+    "consoleRouteCommandRoleAbsence": true,
+    "labPhase12ScenariosInvokeRemovedRpc": false
+  },
+  "replacementContracts": {
+    "retrievalServiceAvailable": true,
+    "queryGqlSearchAvailable": true,
+    "searchProfilesAvailable": true,
+    "managedInferenceAvailable": true,
+    "retrievalMaintenanceAvailable": true,
+    "retrievalStorageAvailable": true
+  },
+  "legacyStateContracts": {
+    "defaultLegacyModeReadable": true,
+    "nonDefaultLegacyModeFailsBeforeRestore": true,
+    "migrationGuidanceRequired": true,
+    "unknownStateAutomaticallyChanged": false,
+    "archiveOrResetExecuted": false
+  },
+  "executionContract": {
+    "driver": "mycel-lab phase12",
+    "allowlistedCommandsOnly": true,
+    "requireCleanSupported": true,
+    "createsClusterEnvironment": false,
+    "usesHostedProviderCredentials": false,
+    "recordsSourceRevisions": true,
+    "recordsOutputDigests": true,
+    "boundedOutputBytes": 262144,
+    "redactionFailsClosed": true,
+    "redactsWorkspacePaths": true,
+    "destructiveSeparateApproval": true,
+    "destructiveConfirmationFlag": "--confirm-destructive"
+  },
+  "contractScenarios": [
+    {
+      "id": "SR-PHASE12-REMOVED-SURFACES-001",
+      "name": "api-daemon-descriptor-registration-cli-and-source-absence",
+      "nonDestructive": true,
+      "checks": [
+        "removed-api-descriptors-are-absent",
+        "domain-semantic-mode-is-reserved-and-absent",
+        "replacement-api-descriptors-remain-available",
+        "persisted-format-removal-boundary-is-documented",
+        "removed-daemon-descriptors-are-absent",
+        "removed-daemon-services-are-not-registered",
+        "removed-cli-commands-are-unavailable",
+        "replacement-daemon-services-remain-registered",
+        "removed-daemon-adapters-are-absent",
+        "removed-generated-service-files-are-absent",
+        "persisted-state-readers-remain-outside-public-registration"
+      ]
+    },
+    {
+      "id": "SR-PHASE12-CLIENTS-CONSOLE-001",
+      "name": "sdk-replacement-clients-and-console-route-command-role-absence",
+      "nonDestructive": true,
+      "checks": [
+        "go-sdk-removed-descriptors-are-absent",
+        "go-sdk-removed-client-fields-are-absent",
+        "go-sdk-replacement-clients-remain-available",
+        "go-sdk-has-no-compatibility-aliases",
+        "go-sdk-has-no-request-translation",
+        "rust-sdk-replacement-clients-are-generated",
+        "rust-sdk-api-submodule-is-phase12",
+        "rust-sdk-has-no-removed-clients",
+        "rust-sdk-has-no-compatibility-aliases",
+        "console-removed-routes-are-absent",
+        "console-removed-tauri-commands-are-absent",
+        "console-semantic-role-capability-assumptions-are-absent",
+        "console-removed-routes-fail-closed",
+        "console-target-capabilities-gate-replacement-routes",
+        "console-does-not-translate-removed-requests"
+      ]
+    },
+    {
+      "id": "SR-PHASE12-LEGACY-FENCE-001",
+      "name": "legacy-archive-fail-closed-and-nondestructive-qualification-boundary",
+      "nonDestructive": true,
+      "checks": [
+        "legacy-default-semantic-mode-remains-readable",
+        "non-default-legacy-mode-fails-before-restore",
+        "restore-error-provides-migration-guidance",
+        "legacy-state-is-not-silently-reclassified",
+        "phase12-contract-is-nondestructive",
+        "phase12-scenarios-invoke-no-removed-rpc",
+        "compatibility-metadata-advancement-remains-deferred",
+        "phase8-through-phase11-invariants-remain-authoritative",
+        "artifact-output-is-bounded-and-redacted"
+      ]
+    }
+  ],
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "queryText",
+      "sourceText",
+      "rawQuery",
+      "vectorFloat32Le",
+      "rawVector",
+      "password",
+      "accessToken",
+      "refreshToken",
+      "authorization",
+      "credentialValue",
+      "providerResponse",
+      "providerBody",
+      "confirmationToken",
+      "planDigest",
+      "inventoryDigest",
+      "apiKey",
+      "absolutePath"
+    ]
+  }
+}

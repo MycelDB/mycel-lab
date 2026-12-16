@@ -1,0 +1,7 @@
+{
+  "bytesScanned": 162800,
+  "filesScanned": 38,
+  "findings": null,
+  "ok": true,
+  "schemaVersion": "reliability.mycel.io/redaction-scan/v1alpha1"
+}

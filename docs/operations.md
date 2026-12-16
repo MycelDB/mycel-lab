@@ -71,6 +71,66 @@ Run a baseline scenario by name from `tests/reliability/scenarios/`:
 mycel-lab run scenario one-node-graph-smoke --confirm-destructive
 ```
 
+The [native process driver](design/native-process-environment-driver.md) runs
+graph workloads with one or three local `myceld` voters on Linux or macOS. Preview
+the native topology without an installed daemon:
+
+```sh
+mycel-lab run scenario one-node-graph-smoke --environment-driver process --dry-run
+```
+
+Inspect `environment/process-plan.json`. Dry runs do not start a daemon or
+allocate ports. Use a trusted host build of `myceld`. v0.26.1 is the
+single-voter compatibility reference:
+
+```sh
+mycel-lab run scenario one-node-graph-smoke --environment-driver process \
+  --environment-option binary=/absolute/path/to/myceld --confirm-destructive
+```
+
+Three-voter smoke needs a build containing the [Mycel peer TLS fix](https://github.com/MycelDB/mycel/pull/438)
+(`develop` at `33d82ef3` or a later build that includes it). v0.26.1 does not
+support this topology with TLS:
+
+```sh
+mycel-lab run scenario three-node-graph-smoke --environment-driver process \
+  --environment-option binary=/absolute/path/to/myceld --confirm-destructive
+```
+
+Lab stages the executable in a private run directory. It allocates all loopback
+ports before launching any voter, verifies all voters belong to the same admitted
+cluster, and pins each actor connection to its assigned voter's certificate.
+The daemon does not inherit credentials or settings from your environment.
+If startup or the scenario fails,
+`--keep-environment-on-failure` retains private daemon data on disk, not a
+running daemon. The local command prints the retained data path; do not share
+that directory. `environment/process-terminal.json` and
+`environment/process-cleanup.json` record readiness, shutdown, and cleanup
+without raw daemon logs or private paths. A forced reap does not turn a failed
+graceful shutdown into a pass.
+
+For a graceful restart, run `one-node-graph-restart` or
+`three-node-graph-follower-restart` with the same binary and confirmation flags.
+Both quiesce the writer, verify the original node reapplies its Raft commit
+fences, and compare the exact acknowledged graph before and after. The
+three-voter case selects one observed follower of the system group and records
+bounded strong-read samples through the surviving voters while it is stopped.
+The availability report is separate from durability and does not exercise
+writes during the restart. Other graceful restart actions and five-voter
+native execution remain unsupported.
+
+For opt-in SIGKILL testing under live graph workload, start with
+[`process-daemon-crash-smoke`](../tests/reliability/scenarios/process-daemon-crash-smoke/process-daemon-crash-smoke.md)
+for three Lab-owned native processes, or
+[`k3d-daemon-crash-smoke`](../tests/reliability/scenarios/k3d-daemon-crash-smoke/k3d-daemon-crash-smoke.md)
+for a disposable StatefulSet. Each links to its 30-minute soak profile. Both
+check direct voter routes; the k3d profile does not exercise Kubernetes Service
+routing or long-lived client reconnection. Neither profile is a release gate.
+
+Native runs are local diagnostics, not release qualification. Use Compose and
+k3d for deployment and release validation. The native driver rejects image
+and release bundle overrides.
+
 Semantic scenarios may set `providerProfileRef`. Override only the provider selection with a name or path:
 
 ```sh

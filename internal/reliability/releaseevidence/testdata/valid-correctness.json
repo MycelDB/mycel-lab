@@ -1,0 +1,93 @@
+{
+  "apiVersion": "reliability.mycel.io/semantic-refactoring-release-evidence/v1",
+  "kind": "SemanticRefactoringReleaseEvidence",
+  "metadata": {
+    "candidateId": "phase13-ci-1",
+    "generatedAt": "2026-12-15T08:00:00Z",
+    "contractId": "myceldb-semantic-refactoring-2.0"
+  },
+  "profile": {
+    "name": "correctness-ci",
+    "correctnessOnly": true,
+    "hostIsolation": false,
+    "warmupSeconds": 0,
+    "measureSeconds": 0,
+    "repetitions": 1,
+    "concurrency": [1],
+    "environmentSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "sources": [
+    {"repository": "mycel-api", "revision": "1111111111111111111111111111111111111111", "tree": "2111111111111111111111111111111111111111", "branch": "refactor_retrieval_phase13", "dirty": false},
+    {"repository": "mycel", "revision": "1222222222222222222222222222222222222222", "tree": "2222222222222222222222222222222222222222", "branch": "refactor_retrieval_phase13", "dirty": false},
+    {"repository": "mycel-go-sdk", "revision": "1333333333333333333333333333333333333333", "tree": "2333333333333333333333333333333333333333", "branch": "refactor_retrieval_phase13", "dirty": false},
+    {"repository": "mycel-rust-sdk", "revision": "1444444444444444444444444444444444444444", "tree": "2444444444444444444444444444444444444444", "branch": "refactor_retrieval_phase13", "dirty": false},
+    {"repository": "mycel-console", "revision": "1555555555555555555555555555555555555555", "tree": "2555555555555555555555555555555555555555", "branch": "refactor_retrieval_phase13", "dirty": false},
+    {"repository": "mycel-lab", "revision": "1666666666666666666666666666666666666666", "tree": "2666666666666666666666666666666666666666", "branch": "refactor_retrieval_phase13", "dirty": false}
+  ],
+  "apiPins": {
+    "daemonApiRevision": "1111111111111111111111111111111111111111",
+    "rustApiRevision": "1111111111111111111111111111111111111111"
+  },
+  "packages": {
+    "daemon": "0.26.0",
+    "goSdk": "0.26.0",
+    "rustSdk": "0.26.0",
+    "console": "0.26.0",
+    "compatibilityLine": "v0.26"
+  },
+  "images": [],
+  "datasets": [],
+  "scenarios": [
+    {
+      "id": "SR-PHASE13-CORRECTNESS-001",
+      "reportPath": "artifacts/phase13/correctness/report.json",
+      "reportSHA256": "d8d91ad5e666f4bbb43bcac35c7ac16fc5b9e8f6d96d1a388b466719fbc0921b",
+      "freshRun": true,
+      "replacementContract": true,
+      "sourceRevisions": {
+        "mycel-api": "1111111111111111111111111111111111111111",
+        "mycel": "1222222222222222222222222222222222222222",
+        "mycel-go-sdk": "1333333333333333333333333333333333333333",
+        "mycel-rust-sdk": "1444444444444444444444444444444444444444",
+        "mycel-console": "1555555555555555555555555555555555555555",
+        "mycel-lab": "1666666666666666666666666666666666666666"
+      }
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "correctness-report",
+      "path": "artifacts/phase13/correctness/report.json",
+      "sha256": "d8d91ad5e666f4bbb43bcac35c7ac16fc5b9e8f6d96d1a388b466719fbc0921b",
+      "redactionPassed": true
+    }
+  ],
+  "claims": [
+    {
+      "category": "correctness",
+      "name": "exact-reference-equivalence",
+      "scope": "bounded-ci-fixture",
+      "unit": "ratio",
+      "value": 1,
+      "comparator": "eq",
+      "threshold": 1,
+      "status": "passed"
+    },
+    {
+      "category": "latency",
+      "name": "exact-vector-p95",
+      "scope": "correctness-ci",
+      "unit": "milliseconds",
+      "value": 0,
+      "comparator": "",
+      "threshold": 0,
+      "status": "not_applicable"
+    }
+  ],
+  "approval": {
+    "destructiveExecutionAuthorized": false,
+    "destructiveApprovalId": "",
+    "dedicatedPerformanceAuthorized": false,
+    "performanceApprovalId": ""
+  }
+}

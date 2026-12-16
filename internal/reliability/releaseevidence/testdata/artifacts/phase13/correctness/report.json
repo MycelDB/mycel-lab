@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "reliability.mycel.io/semantic-refactoring-phase13-scenario/v1alpha1",
+  "scenarioId": "SR-PHASE13-CORRECTNESS-001",
+  "status": "passed",
+  "nonDestructive": true,
+  "requireClean": true,
+  "sourceStable": true,
+  "redactionPassed": true,
+  "sources": [
+    {"repository": "mycel-api", "revision": "1111111111111111111111111111111111111111", "tree": "2111111111111111111111111111111111111111", "dirty": false},
+    {"repository": "mycel", "revision": "1222222222222222222222222222222222222222", "tree": "2222222222222222222222222222222222222222", "dirty": false},
+    {"repository": "mycel-go-sdk", "revision": "1333333333333333333333333333333333333333", "tree": "2333333333333333333333333333333333333333", "dirty": false},
+    {"repository": "mycel-rust-sdk", "revision": "1444444444444444444444444444444444444444", "tree": "2444444444444444444444444444444444444444", "dirty": false},
+    {"repository": "mycel-console", "revision": "1555555555555555555555555555555555555555", "tree": "2555555555555555555555555555555555555555", "dirty": false},
+    {"repository": "mycel-lab", "revision": "1666666666666666666666666666666666666666", "tree": "2666666666666666666666666666666666666666", "dirty": false}
+  ]
+}

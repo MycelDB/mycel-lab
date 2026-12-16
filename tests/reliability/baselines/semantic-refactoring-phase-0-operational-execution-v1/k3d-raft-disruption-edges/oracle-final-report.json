@@ -1,0 +1,74 @@
+{
+  "acknowledgedTransactions": 389,
+  "assertionsOk": true,
+  "expectedCounts": {
+    "edges": 921,
+    "nodes": 2187
+  },
+  "expectedCountsByActor": {
+    "graph-writers-0": {
+      "edges": 169,
+      "nodes": 407
+    },
+    "graph-writers-1": {
+      "edges": 752,
+      "nodes": 1780
+    }
+  },
+  "failedReads": 127,
+  "failedWrites": 0,
+  "liveChecks": [
+    {
+      "actorId": "graph-writers-0",
+      "actual": {
+        "edges": 169,
+        "nodes": 407
+      },
+      "daemonAddr": "127.0.0.1:19091",
+      "domainId": "8a26aa64-c89b-483e-89ff-2c62463db5af",
+      "expected": {
+        "edges": 169,
+        "nodes": 407
+      },
+      "ok": true,
+      "possibleUnresolved": {
+        "edges": 0,
+        "nodes": 0
+      },
+      "spaceId": "b3e506f1-4ab2-4d0c-8489-858526f96a5b"
+    },
+    {
+      "actorId": "graph-writers-1",
+      "actual": {
+        "edges": 754,
+        "nodes": 1790
+      },
+      "daemonAddr": "127.0.0.1:19092",
+      "domainId": "f7bb5af3-ddc4-4a93-a027-a458df85daec",
+      "expected": {
+        "edges": 752,
+        "nodes": 1780
+      },
+      "ok": true,
+      "possibleUnresolved": {
+        "edges": 2,
+        "nodes": 10
+      },
+      "spaceId": "47388104-57eb-4257-a40d-d6c26b5ddb06"
+    }
+  ],
+  "ok": false,
+  "readChecks": 214,
+  "requiredAssertions": {
+    "requireConvergedCounts": true,
+    "requireNoAcknowledgedGraphTransactionLoss": true,
+    "requireNoUnresolvedGraphCommits": false
+  },
+  "unresolvedCountsByActor": {
+    "graph-writers-1": {
+      "edges": 2,
+      "nodes": 10
+    }
+  },
+  "unresolvedGraphCommits": 1
+}

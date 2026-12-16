@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "phase": 3,
+  "tranche": "client-operability-recovery-migration",
+  "destructive": false,
+  "apiContractId": "myceldb-semantic-refactoring-2.0",
+  "scenarioIds": [
+    "SR-CATALOG-001",
+    "SR-CATALOG-RECOVERY-001",
+    "SR-INFERENCE-MIGRATION-001",
+    "SR-CLIENT-OPERABILITY-001"
+  ],
+  "executionContract": {
+    "driver": "mycel-lab phase3",
+    "allowlistedCommandsOnly": true,
+    "requireCleanSupported": true,
+    "createsClusterEnvironment": false,
+    "usesHostedProviderCredentials": false,
+    "recordsSourceRevisions": true,
+    "recordsOutputDigests": true,
+    "recordsCompletedChecks": true,
+    "redactionFailsClosed": true
+  },
+  "clientContracts": {
+    "languages": ["go", "rust"],
+    "lifecycleTyped": true,
+    "paginationPreservesOriginalRequest": true,
+    "etagOpaque": true,
+    "domainRevisionStringSafe": true,
+    "attemptAuthorizationRevisionOpaque": true,
+    "watchCursorOpaqueExpiringAndReconnectable": true,
+    "effectiveCapabilitiesTyped": true,
+    "credentialSecretWriteOnly": true,
+    "credentialStatusAndDeletionTyped": true,
+    "credentialMutationsFetchCurrentMetadata": true,
+    "catalogVersionLifecycleTyped": true,
+    "catalogMutationsFetchCurrentMetadata": true,
+    "modelContractsInstalledFromExactServerVersion": true
+  },
+  "consoleContracts": {
+    "capabilityGatedWrites": true,
+    "replacementControlPlaneVisible": true,
+    "attemptEvidenceSanitized": true,
+    "unresolvedClaimsVisible": true,
+    "credentialSecretClearedAfterSubmit": true,
+    "credentialSecretClearedAfterCancel": true,
+    "credentialLifecycleRequiresExplicitReview": true,
+    "credentialSecretSerializedToPersistentState": false,
+    "credentialEtagOrAuthorizationEvidenceExposed": false,
+    "catalogEtagOrFingerprintExposed": false,
+    "catalogLifecycleRequiresExplicitReview": true,
+    "etagClientConstructed": false
+  },
+  "contractScenarios": [
+    {
+      "id": "SR-CATALOG-001",
+      "name": "catalog-lifecycle-pagination-and-stale-etag",
+      "nonDestructive": true,
+      "checks": [
+        "create-version-activate",
+        "multi-page-list-with-opaque-token",
+        "stale-etag-aborted",
+        "deprecate-reactivate-retire",
+        "claim-fenced-retirement",
+        "endpoint-model-capability-price-version-lifecycle",
+        "catalog-mutations-fetch-fresh-etag",
+        "model-contracts-installed-from-exact-server-version"
+      ]
+    },
+    {
+      "id": "SR-CATALOG-RECOVERY-001",
+      "name": "catalog-schema-and-claim-recovery",
+      "nonDestructive": true,
+      "checks": [
+        "stale-schema-plan-aborted",
+        "idempotent-apply-replay",
+        "lost-bind-acknowledgement-reconciled",
+        "restart-preserves-active-version",
+        "unresolved-claim-remains-retirement-fence"
+      ]
+    },
+    {
+      "id": "SR-INFERENCE-MIGRATION-001",
+      "name": "legacy-inference-migration-blockers",
+      "nonDestructive": true,
+      "checks": [
+        "unambiguous-version-one-migration",
+        "leader-only-migration-writes",
+        "replay-and-restart-idempotent",
+        "ambiguous-embedding-model-blocked",
+        "legacy-secret-blocked",
+        "no-partial-replacement-writes"
+      ]
+    },
+    {
+      "id": "SR-CLIENT-OPERABILITY-001",
+      "name": "sdk-console-watch-and-secret-safety",
+      "nonDestructive": true,
+      "checks": [
+        "go-rust-pagination-equivalence",
+        "attempt-watch-resume-after-failover",
+        "expired-cursor-requires-new-identity",
+        "wrong-scope-cursor-invalid-argument",
+        "console-capability-gating",
+        "credential-secret-redaction-scan",
+        "credential-status-delete-fresh-etag",
+        "credential-delete-secret-erasure"
+      ]
+    }
+  ],
+  "expectedErrors": {
+    "staleEtag": {
+      "code": "ABORTED",
+      "retryDisposition": "AFTER_STATE_CHANGE"
+    },
+    "staleSchemaPlan": {
+      "code": "ABORTED",
+      "retryDisposition": "AFTER_STATE_CHANGE"
+    },
+    "expiredCursor": {
+      "code": "FAILED_PRECONDITION",
+      "reason": "SNAPSHOT_EXPIRED",
+      "retryDisposition": "NEW_IDENTITY"
+    },
+    "wrongScopeCursor": {
+      "code": "INVALID_ARGUMENT",
+      "retryDisposition": "NEW_IDENTITY"
+    },
+    "ambiguousMigration": {
+      "code": "FAILED_PRECONDITION",
+      "retryDisposition": "OPERATOR_ACTION"
+    }
+  },
+  "recovery": {
+    "providerCallsDuringApply": false,
+    "remoteCatalogCallsDuringApply": false,
+    "partialStateVisible": false,
+    "domainRevisionUsesRaftIndex": false,
+    "replayConsumesRevision": false,
+    "watchResumeAcrossLeaderFailover": true,
+    "watchResumeAcrossRestart": true,
+    "migrationRestartIdempotent": true
+  },
+  "redaction": {
+    "forbiddenArtifactKeys": [
+      "credentialSecret",
+      "encryptedSecret",
+      "providerBody",
+      "prompt",
+      "rawVector",
+      "secretValue",
+      "sourceText"
+    ],
+    "opaqueValuesMayBeStoredButNotParsed": [
+      "authorizationRevision",
+      "cursorToken",
+      "etag"
+    ]
+  }
+}
