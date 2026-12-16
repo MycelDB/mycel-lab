@@ -35,6 +35,7 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 - Backup fixtures now wait for all expected Mycel members to report the same admitted cluster before opening a graph session. Cluster identity and transaction-home checks still fail closed before fixture writes (#160).
 - The five live cluster release gate cases now verify running daemon provenance against the frozen bundle before starting the workload. Both Compose and k3d recognize the local multiarch qualification build method and fail on a missing or mismatched image identity.
+- Compose provenance validation now accepts the immutable index or selected platform-manifest identity reported by Docker's containerd image store only when the exact platform and all frozen source, revision, context, dirty-state, and build-method labels match the bundle.
 - Fixed repository-backed backup response decoding, backup-set presence checks, standard Compose port binding, restore helper safety, and bounded cleanup/redaction evidence.
 - Hardened crash, restart, quorum, commit reconciliation, provider-emulator, maintenance-state, and source-envelope oracles so ambiguous, stale, mismatched, unknown, or sensitive evidence fails closed.
 
