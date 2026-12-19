@@ -1,0 +1,148 @@
+name: v0.27.1 unnumbered Lab dry run
+
+on:
+  push:
+    branches: [qualification/v0.27.1-a666ca6-lab-dry]
+
+permissions:
+  contents: read
+
+jobs:
+  release-bundle-dry:
+    if: >-
+      github.repository == 'MycelDB/mycel-lab' && github.event.created &&
+      !github.event.deleted && !github.event.forced && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DAEMON_REF: a666ca601a7bd49927bb557bd4fe5b9943310a5b
+      LAB_REF: 1aa19002ec0ff35abd596b18f8b615742a54b028
+      API_REF: d11381b2524e63979a0dacb6bce637327b55d2d9
+      DAEMON_IMAGE: docker.io/myceldb/mycel@sha256:adb3279b85ed86f9d42a230f08067d8fbbc88fcf26a508dd5b27ea5672a9174e
+      GOTOOLCHAIN: local
+      GOWORK: 'off'
+    steps:
+      - name: Verify disposable native AMD64 host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_OS/$RUNNER_ARCH" = github-hosted/Linux/X64
+          test "$(uname -sm)" = 'Linux x86_64'
+      - name: Check out dry-run controls
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: control
+          persist-credentials: false
+      - name: Check out pinned Lab source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: MycelDB/mycel-lab
+          ref: 1aa19002ec0ff35abd596b18f8b615742a54b028
+          path: mycel-lab
+          persist-credentials: false
+      - name: Check out pinned Mycel fixture source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: MycelDB/mycel
+          ref: a666ca601a7bd49927bb557bd4fe5b9943310a5b
+          path: mycel
+          persist-credentials: false
+      - name: Check out the published API pin for source verification
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: MycelDB/mycel-api
+          ref: refs/tags/v0.27.0
+          path: mycel-api
+          persist-credentials: false
+      - name: Set up Go 1.25.5
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: '1.25.5'
+          check-latest: false
+          cache: false
+      - name: Verify source and build the pinned harness and tool snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git -C control rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C mycel-lab rev-parse HEAD)" = "$LAB_REF"
+          test "$(git -C mycel-lab rev-parse 'HEAD^{tree}')" = 3ddbc4c2b9c62e0fa44555db49dec4e7a9d78445
+          test "$(git -C mycel rev-parse HEAD)" = "$DAEMON_REF"
+          test "$(git -C mycel rev-parse 'HEAD^{tree}')" = ca51bc4f7cc789af124c7227e8988e24608a137a
+          test "$(tr -d '[:space:]' < mycel/.release/mycel-api-ref)" = "$API_REF"
+          test "$(git -C mycel-api rev-parse HEAD)" = "$API_REF"
+          test "$(git -C mycel-api rev-parse 'HEAD^{tree}')" = c4f1d4615f02b5fdb77a9d2fd7817b6bfbf57bcc
+          test "$(go env GOVERSION)" = go1.25.5
+          mkdir -m 700 "$RUNNER_TEMP/bin" "$RUNNER_TEMP/dry-evidence"
+          curl --fail --silent --show-error --location --max-time 45 \
+            https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 --output "$RUNNER_TEMP/bin/k3d"
+          printf '%s  %s\n' 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0 "$RUNNER_TEMP/bin/k3d" | sha256sum --check --strict
+          chmod 700 "$RUNNER_TEMP/bin/k3d"
+          printf '%s\n' "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          (cd mycel-lab; CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=true -o "$RUNNER_TEMP/bin/mycel-lab" ./cmd/mycel-lab)
+          chmod 700 "$RUNNER_TEMP/bin/mycel-lab"
+          for src in mycel-lab mycel mycel-api; do
+            git -C "$src" status --porcelain > "$RUNNER_TEMP/source-status.txt"
+            test ! -s "$RUNNER_TEMP/source-status.txt"
+            printf '%s %s %s\n' "$src" "$(git -C "$src" rev-parse HEAD)" "$(git -C "$src" rev-parse 'HEAD^{tree}')"
+          done > "$RUNNER_TEMP/dry-evidence/sources.txt"
+          go version -m "$RUNNER_TEMP/bin/mycel-lab" > "$RUNNER_TEMP/dry-evidence/harness-buildinfo.txt"
+          (cd "$RUNNER_TEMP/bin"; sha256sum mycel-lab) > "$RUNNER_TEMP/dry-evidence/harness.sha256"
+          (cd control; sha256sum .github/workflows/v0271-lab-dry.yml .github/v0271-lab-dry/*) > "$RUNNER_TEMP/dry-evidence/dry-control-SHA256SUMS"
+      - name: Capture and dry-run all five bound scenarios without provisioning
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          unset DOCKER_CONTEXT DOCKER_AUTH_CONFIG DOCKER_CERT_PATH DOCKER_TLS_VERIFY BUILDX_BUILDER BUILDX_CONFIG BUILDKIT_HOST KUBECONFIG
+          export DOCKER_HOST=unix:///var/run/docker.sock
+          export DOCKER_CONFIG="$RUNNER_TEMP/empty-docker-config"
+          install -d -m 700 "$DOCKER_CONFIG"
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = linux/amd64
+          out="$RUNNER_TEMP/dry-evidence"
+          inventory() {
+            docker ps -aq --no-trunc | LC_ALL=C sort
+            docker volume ls -q | LC_ALL=C sort
+            docker network ls --no-trunc --format '{{.Name}} {{.ID}}' | LC_ALL=C sort
+            docker image ls -aq --no-trunc | LC_ALL=C sort -u
+          }
+          docker ps -aq > "$RUNNER_TEMP/pre-containers.txt"
+          docker volume ls -q > "$RUNNER_TEMP/pre-volumes.txt"
+          docker network ls --format '{{.Name}}' | LC_ALL=C sort > "$RUNNER_TEMP/pre-network-names.txt"
+          test ! -s "$RUNNER_TEMP/pre-containers.txt"
+          test ! -s "$RUNNER_TEMP/pre-volumes.txt"
+          printf 'bridge\nhost\nnone\n' | cmp - "$RUNNER_TEMP/pre-network-names.txt"
+          inventory > "$out/engine-before.txt"
+          tmpl=mycel-lab/tests/reliability/release-bundles/cluster-release-gate.draft.yaml.tmpl
+          printf '%s  %s\n' bdcd79ad2ace0fe533347056f4b16507724518645506517d9ddc4b9928e2ec14 "$tmpl" | sha256sum --check --strict
+          cp "$tmpl" qualification-draft.yaml
+          mycel-lab release-bundle build qualification-draft.yaml qualification-bundle.yaml \
+            --daemon-image "$DAEMON_IMAGE" --candidate-id qual-v0271-a666ca6 \
+            --lifecycle-phase qualification --approval-scope credential-free-qualification \
+            --approval-id "v0271-live-review:dry-run-$GITHUB_RUN_ID" \
+            --approval-reason 'Daemon-only v0.27.1 exact image qualification; live execution requires separate digest-bound confirmation'
+          cp qualification-bundle.yaml "$out/qualification-bundle.yaml"
+          (cd mycel-lab; mycel-lab run suite cluster-release-gate --dry-run \
+            --release-bundle ../qualification-bundle.yaml --artifact-root "$out")
+          inventory > "$out/engine-after.txt"
+          cmp "$out/engine-before.txt" "$out/engine-after.txt"
+          python3 control/.github/v0271-lab-dry/verify-dry.py "$out" control/.github/v0271-lab-dry/expected-oci-index.json > "$out/dry-verdict.json"
+          jq -r '"Dry-run only. Bundle SHA-256: " + .bundleSHA256' "$out/dry-verdict.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify artifact safety independently of dry-run verdict
+        id: safety
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 mycel-lab/scripts/verifyArtifactSafety.py "$RUNNER_TEMP/dry-evidence"
+          echo 'safe=true' >> "$GITHUB_OUTPUT"
+      - name: Retain safety-verified dry-run evidence
+        if: always() && steps.safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: v0271-cluster-dry-${{ github.run_id }}
+          path: ${{ runner.temp }}/dry-evidence
+          if-no-files-found: error
+          retention-days: 14
