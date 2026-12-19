@@ -1,0 +1,119 @@
+name: v0.27.1 unnumbered credential-free Lab qualification
+
+on:
+  push:
+    branches: [qualification/v0.27.1-a666ca6-lab-live]
+
+concurrency:
+  group: v0271-credential-free-qualification
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release-bundle-live:
+    if: >-
+      github.repository == 'MycelDB/mycel-lab' && github.event.created &&
+      !github.event.deleted && !github.event.forced && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      DAEMON_REF: a666ca601a7bd49927bb557bd4fe5b9943310a5b
+      LAB_REF: 1aa19002ec0ff35abd596b18f8b615742a54b028
+      API_REF: d11381b2524e63979a0dacb6bce637327b55d2d9
+      DAEMON_IMAGE: docker.io/myceldb/mycel@sha256:adb3279b85ed86f9d42a230f08067d8fbbc88fcf26a508dd5b27ea5672a9174e
+      GOTOOLCHAIN: local
+      GOWORK: 'off'
+    steps:
+      - name: Verify disposable native AMD64 host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_OS/$RUNNER_ARCH" = github-hosted/Linux/X64
+          test "$(uname -sm)" = 'Linux x86_64'
+      - name: Check out reviewed qualification controls
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: control
+          persist-credentials: false
+      - name: Check out pinned Lab source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: MycelDB/mycel-lab
+          ref: 1aa19002ec0ff35abd596b18f8b615742a54b028
+          path: mycel-lab
+          persist-credentials: false
+      - name: Check out pinned Mycel fixture source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: MycelDB/mycel
+          ref: a666ca601a7bd49927bb557bd4fe5b9943310a5b
+          path: mycel
+          persist-credentials: false
+      - name: Check out the published API pin for source verification
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: MycelDB/mycel-api
+          ref: refs/tags/v0.27.0
+          path: mycel-api
+          persist-credentials: false
+      - name: Set up Go 1.25.5
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: '1.25.5'
+          check-latest: false
+          cache: false
+      - name: Verify source and build the pinned harness and tool snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git -C control rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C mycel-lab rev-parse HEAD)" = "$LAB_REF"
+          test "$(git -C mycel-lab rev-parse 'HEAD^{tree}')" = 3ddbc4c2b9c62e0fa44555db49dec4e7a9d78445
+          test "$(git -C mycel rev-parse HEAD)" = "$DAEMON_REF"
+          test "$(git -C mycel rev-parse 'HEAD^{tree}')" = ca51bc4f7cc789af124c7227e8988e24608a137a
+          test "$(tr -d '[:space:]' < mycel/.release/mycel-api-ref)" = "$API_REF"
+          test "$(git -C mycel-api rev-parse HEAD)" = "$API_REF"
+          test "$(git -C mycel-api rev-parse 'HEAD^{tree}')" = c4f1d4615f02b5fdb77a9d2fd7817b6bfbf57bcc
+          test "$(go env GOVERSION)" = go1.25.5
+          mkdir -m 700 "$RUNNER_TEMP/bin" "$RUNNER_TEMP/live-evidence"
+          curl --fail --silent --show-error --location --max-time 45 \
+            https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 --output "$RUNNER_TEMP/bin/k3d"
+          printf '%s  %s\n' 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0 "$RUNNER_TEMP/bin/k3d" | sha256sum --check --strict
+          chmod 700 "$RUNNER_TEMP/bin/k3d"
+          printf '%s\n' "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          (cd mycel-lab; CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=true -o "$RUNNER_TEMP/bin/mycel-lab" ./cmd/mycel-lab)
+          chmod 700 "$RUNNER_TEMP/bin/mycel-lab"
+          for src in mycel-lab mycel mycel-api; do
+            git -C "$src" status --porcelain > "$RUNNER_TEMP/source-status.txt"
+            test ! -s "$RUNNER_TEMP/source-status.txt"
+            printf '%s %s %s\n' "$src" "$(git -C "$src" rev-parse HEAD)" "$(git -C "$src" rev-parse 'HEAD^{tree}')"
+          done > "$RUNNER_TEMP/live-evidence/sources.txt"
+          go version -m "$RUNNER_TEMP/bin/mycel-lab" > "$RUNNER_TEMP/live-evidence/harness-buildinfo.txt"
+          (cd "$RUNNER_TEMP/bin"; sha256sum mycel-lab) > "$RUNNER_TEMP/live-evidence/harness.sha256"
+          (cd control; sha256sum .github/workflows/v0271-lab-live.yml .github/v0271-lab-live/*) > "$RUNNER_TEMP/live-evidence/live-control-SHA256SUMS"
+      - name: Verify owned host and run the approved frozen bundle once
+        shell: bash
+        env:
+          MINIO_IMAGE: docker.io/myceldb/mycel-minio-test-helper@sha256:f33b406adb70891f722e0465ec085056b036f8f5494e4eff33317a9612cf24ff
+          MINIO_MC_IMAGE: docker.io/myceldb/mycel-mc-test-helper@sha256:9646d8b5d019fd20e8f4e1d782b29a56581d51c5a367e7c43156c0faac1a69f0
+        run: bash control/.github/v0271-lab-live/launch-once.sh
+      - name: Verify artifact safety independently of gate verdict
+        id: safety
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 mycel-lab/scripts/verifyArtifactSafety.py "$RUNNER_TEMP/live-evidence"
+          echo 'safe=true' >> "$GITHUB_OUTPUT"
+      - name: Retain safety-verified live qualification evidence
+        if: always() && steps.safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: v0271-cluster-qualification-${{ github.run_id }}
+          path: ${{ runner.temp }}/live-evidence
+          if-no-files-found: error
+          retention-days: 14

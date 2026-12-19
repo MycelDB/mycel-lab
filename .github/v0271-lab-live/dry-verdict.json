@@ -1,0 +1,37 @@
+{
+  "state": "DryRunPassed",
+  "liveApproved": false,
+  "liveExecuted": false,
+  "bundleSHA256": "da2c1f021c4f6d3dd959d6ceb7e129bb0a7c5fe512a1e4afd9830e690c8facc3",
+  "candidateNumbering": "unnumbered",
+  "daemonImage": "docker.io/myceldb/mycel@sha256:adb3279b85ed86f9d42a230f08067d8fbbc88fcf26a508dd5b27ea5672a9174e",
+  "harnessSHA256": "96c378e1ee2299d1d61696fd025916ff507718a4d5eaec73ad4f38e5b3793b55",
+  "engineInventoryUnchanged": true,
+  "scenarios": [
+    {
+      "name": "compose-cluster-validation",
+      "runId": "compose-cluster-validation-20261219-025149",
+      "canonicalSHA256": "03ddfded83842338dfc7a11a10f20fd566e3af544df6bd3e850af6c751ec9c5a"
+    },
+    {
+      "name": "compose-cluster-repository-backup",
+      "runId": "compose-cluster-repository-backup-20261219-025149",
+      "canonicalSHA256": "251937d5f19c5269f4d30bbcae9f296a0ace1499ba39b387130ff735cfbcdf98"
+    },
+    {
+      "name": "k3d-cluster-validation",
+      "runId": "k3d-cluster-validation-20261219-025150",
+      "canonicalSHA256": "45ab591f56cfad175a97f26617c22ae0f3ac47e6b0b471eb848e91b099cd7d2e"
+    },
+    {
+      "name": "k3d-system-backup-restore",
+      "runId": "k3d-system-backup-restore-20261219-025150",
+      "canonicalSHA256": "9e52b7a285c97453f4ba3008d6e91feadf1798bd9f4095e8c0635a9333a3b5df"
+    },
+    {
+      "name": "k3d-cluster-repository-restore",
+      "runId": "k3d-cluster-repository-restore-20261219-025150",
+      "canonicalSHA256": "11b275081eded4cd798e92fccb0e83c721b8625c2f2b83ff49e4257080d832ca"
+    }
+  ]
+}
