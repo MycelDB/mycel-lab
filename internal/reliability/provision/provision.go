@@ -416,8 +416,8 @@ func planProcedureInferenceResources(scenario spec.ResolvedScenario, resources S
 		out.Operations = append(out.Operations, SemanticOperation{Sequence: index + 1, Action: item.action, Resource: item.resource, Status: "planned"})
 	}
 	for index, item := range []struct{ action, resource string }{
-		{"delete", "access-policy"}, {"delete", "credential-grant"}, {"delete", "credential"},
-		{"delete", "intelligence-profile"}, {"delete", "capability"}, {"delete", "model"}, {"delete", "endpoint"},
+		{"delete", "access-policy"}, {"delete", "credential-grant"}, {"delete", "inference-profile-version"},
+		{"delete", "intelligence-profile"}, {"delete", "credential"}, {"delete", "capability"}, {"delete", "model"}, {"delete", "endpoint"},
 	} {
 		out.Cleanup = append(out.Cleanup, SemanticOperation{Sequence: index + 1, Action: item.action, Resource: item.resource, Status: "planned"})
 	}
@@ -489,7 +489,7 @@ func planSemanticResources(scenario spec.ResolvedScenario, resources ScenarioRes
 	for index, operation := range operationNames {
 		semanticResources.Operations = append(semanticResources.Operations, SemanticOperation{Sequence: index + 1, Action: operation.action, Resource: operation.resource, Status: "planned"})
 	}
-	cleanupResources := []string{"access-policy", "credential-grant", "retrieval-index", "semantic-rule", "credential", "intelligence-profile", "embedding-type", "capability", "model", "endpoint"}
+	cleanupResources := []string{"access-policy", "credential-grant", "retrieval-index", "semantic-rule", "inference-profile-version", "intelligence-profile", "credential", "embedding-type", "capability", "model", "endpoint"}
 	for index, resource := range cleanupResources {
 		semanticResources.Cleanup = append(semanticResources.Cleanup, SemanticOperation{Sequence: index + 1, Action: "delete", Resource: resource, Status: "planned"})
 	}
