@@ -361,7 +361,7 @@ func ReadSemanticAdminAcrossDaemons[T any](ctx context.Context, primary *mycel.A
 		select {
 		case <-readCtx.Done():
 			return zero, fmt.Errorf("semantic admin read did not converge: %w", errors.Join(lastErr, readCtx.Err()))
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(10 * time.Millisecond):
 		}
 	}
 }
