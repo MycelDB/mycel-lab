@@ -35,6 +35,15 @@ undefined: adminv1.AdminIntelligenceAccessGrantServiceCreateCredentialGrantReque
 No qualification or protected acceptance result may be inferred from this
 failure.
 
+## Branch progress
+
+This branch now pins `mycel-go-sdk v0.27.0` and migrates procedure-inference
+fixture provisioning to managed versioned endpoint/model/capability resources,
+managed credentials, inference profiles/profile versions, grants, and
+authorization policies. Cleanup uses managed revoke/expire/delete/retire
+operations. The release-gate dry-run still fails because semantic provisioning
+and semantic event/test paths retain the removed legacy surfaces listed below.
+
 ## Required migration
 
 ### 1. Pin the coordinated v0.27 SDK/API source
