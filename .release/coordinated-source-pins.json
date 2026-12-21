@@ -46,8 +46,8 @@
       "identity": "candidate-base-before-release-metadata"
     }
   ],
-  "lab_build_go_sdk_version": "v0.26.0",
-  "lab_build_dependency_scope": "legacy-harness-preserved-rpcs-only",
+  "lab_build_go_sdk_version": "v0.27.0",
+  "lab_build_dependency_scope": "managed-inference-v027-contracts",
   "final_lab_identity": "capture-current-clean-head-in-release-execution-bundle",
   "qualification_requires_exact_six_source_bundle": true
 }

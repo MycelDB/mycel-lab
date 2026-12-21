@@ -54,14 +54,7 @@ func TestSemanticDomainViewVariesOnlyDomain(t *testing.T) {
 	}
 }
 func TestSemanticDomainViewRejectsCrossSpacePrincipalAndMissingDomain(t *testing.T) {
-	for name, mutate := range map[string]func(*ScenarioResources){
-		"same domain":         func(r *ScenarioResources) { r.Semantic.DomainPeers["secondary"].DomainID = r.Semantic.DomainID },
-		"different space":     func(r *ScenarioResources) { r.Semantic.DomainPeers["secondary"].SpaceID = "elsewhere" },
-		"different principal": func(r *ScenarioResources) { r.Semantic.DomainPeers["secondary"].TargetPrincipalID = "other" },
-		"different actor":     func(r *ScenarioResources) { r.Semantic.DomainPeers["secondary"].TargetActorID = "other" },
-		"missing actor":       func(r *ScenarioResources) { r.Assignments = nil },
-		"actor wrong domain":  func(r *ScenarioResources) { r.Assignments[0].DomainID = "wrong" },
-	} {
+	for name, mutate := range map[string]func(*ScenarioResources){"same domain": func(r *ScenarioResources) { r.Semantic.DomainPeers["secondary"].DomainID = r.Semantic.DomainID }, "different space": func(r *ScenarioResources) { r.Semantic.DomainPeers["secondary"].SpaceID = "elsewhere" }, "different principal": func(r *ScenarioResources) { r.Semantic.DomainPeers["secondary"].TargetPrincipalID = "other" }, "different actor": func(r *ScenarioResources) { r.Semantic.DomainPeers["secondary"].TargetActorID = "other" }, "missing actor": func(r *ScenarioResources) { r.Assignments = nil }, "actor wrong domain": func(r *ScenarioResources) { r.Assignments[0].DomainID = "wrong" }} {
 		t.Run(name, func(t *testing.T) {
 			r := variantScopeFixture()
 			mutate(r)
@@ -85,8 +78,9 @@ func TestSemanticOwnedGraphCloneIsolatesNestedCleanupEvidence(t *testing.T) {
 
 type variantCleanupProbe struct {
 	commonv1.UnimplementedAuthServiceServer
-	adminv1.UnimplementedAdminSemanticServiceServer
-	adminv1.UnimplementedAdminIntelligenceAccessProfileServiceServer
+	adminv1.UnimplementedAdminEmbeddingDefinitionServiceServer
+	adminv1.UnimplementedAdminInferenceAuthorizationServiceServer
+	adminv1.UnimplementedAdminInferenceProfileServiceServer
 	adminv1.UnimplementedAdminInferenceCatalogServiceServer
 	mu          sync.Mutex
 	rootDeleted bool
@@ -96,27 +90,27 @@ type variantCleanupProbe struct {
 func (*variantCleanupProbe) Login(context.Context, *commonv1.LoginRequest) (*commonv1.LoginResponse, error) {
 	return &commonv1.LoginResponse{AccessToken: "cleanup-fixture-token", AccessTokenExpireTime: timestamppb.New(time.Now().Add(time.Hour))}, nil
 }
-func (p *variantCleanupProbe) DeleteSemanticRule(context.Context, *adminv1.DeleteSemanticRuleRequest) (*adminv1.DeleteSemanticRuleResponse, error) {
+func (p *variantCleanupProbe) DeleteEmbeddingDefinition(context.Context, *adminv1.DeleteEmbeddingDefinitionRequest) (*adminv1.DeleteEmbeddingDefinitionResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.rootDeleted = true
 	p.calls = append(p.calls, "owning-rule")
-	return &adminv1.DeleteSemanticRuleResponse{}, nil
+	return &adminv1.DeleteEmbeddingDefinitionResponse{}, nil
 }
-func (p *variantCleanupProbe) DeleteIntelligenceProfile(context.Context, *adminv1.AdminIntelligenceAccessProfileServiceDeleteIntelligenceProfileRequest) (*adminv1.AdminIntelligenceAccessProfileServiceDeleteIntelligenceProfileResponse, error) {
+func (p *variantCleanupProbe) DeleteInferenceProfile(context.Context, *adminv1.DeleteInferenceProfileRequest) (*adminv1.DeleteInferenceProfileResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.rootDeleted {
 		return nil, status.Error(codes.FailedPrecondition, "active owning rule")
 	}
 	p.calls = append(p.calls, "child-profile")
-	return &adminv1.AdminIntelligenceAccessProfileServiceDeleteIntelligenceProfileResponse{}, nil
+	return &adminv1.DeleteInferenceProfileResponse{}, nil
 }
-func (p *variantCleanupProbe) DeleteModel(context.Context, *adminv1.AdminInferenceCatalogServiceDeleteModelRequest) (*adminv1.AdminInferenceCatalogServiceDeleteModelResponse, error) {
+func (p *variantCleanupProbe) RetireInferenceCatalogVersion(context.Context, *adminv1.RetireInferenceCatalogVersionRequest) (*adminv1.RetireInferenceCatalogVersionResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.calls = append(p.calls, "child-model")
-	return &adminv1.AdminInferenceCatalogServiceDeleteModelResponse{}, nil
+	return &adminv1.RetireInferenceCatalogVersionResponse{}, nil
 }
 func TestSemanticVariantCleanupDeletesOwningRuleBeforeSelectedRoute(t *testing.T) {
 	probe := &variantCleanupProbe{}
@@ -126,8 +120,9 @@ func TestSemanticVariantCleanupDeletesOwningRuleBeforeSelectedRoute(t *testing.T
 	}
 	server := grpc.NewServer()
 	commonv1.RegisterAuthServiceServer(server, probe)
-	adminv1.RegisterAdminSemanticServiceServer(server, probe)
-	adminv1.RegisterAdminIntelligenceAccessProfileServiceServer(server, probe)
+	adminv1.RegisterAdminEmbeddingDefinitionServiceServer(server, probe)
+	adminv1.RegisterAdminInferenceAuthorizationServiceServer(server, probe)
+	adminv1.RegisterAdminInferenceProfileServiceServer(server, probe)
 	adminv1.RegisterAdminInferenceCatalogServiceServer(server, probe)
 	done := make(chan struct{})
 	go func() { defer close(done); _ = server.Serve(listener) }()
@@ -139,7 +134,7 @@ func TestSemanticVariantCleanupDeletesOwningRuleBeforeSelectedRoute(t *testing.T
 		t.Fatal(err)
 	}
 	defer admin.Close()
-	root := &SemanticResources{SpaceID: "space", SemanticRuleID: "rule", Routes: map[string]*SemanticResources{"model-v2": {SpaceID: "space", IntelligenceProfileID: "profile", ModelID: "model"}}}
+	root := &SemanticResources{SpaceID: "space", SemanticRuleID: "rule", EmbeddingDefinitionID: "rule", Routes: map[string]*SemanticResources{"model-v2": {SpaceID: "space", IntelligenceProfileID: "profile", ModelVersionID: "model"}}}
 	if failures := cleanupSemanticResources(ctx, admin, root); len(failures) != 0 {
 		t.Fatalf("owned route cleanup failed: %v", failures)
 	}
