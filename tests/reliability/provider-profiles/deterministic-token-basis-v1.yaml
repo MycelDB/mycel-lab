@@ -8,6 +8,9 @@ capabilities:
   embedding:
     connectorType: fake
     endpointKey: mycel-fixture
+    baseURL: http://mycel-fixture/v1
+    networkClass: local
+    privacyClass: local_only
     modelKey: mycel/token-basis-v1-8
     dimensions: 8
     vectorSpaceKey: mycel/token-basis-v1/8

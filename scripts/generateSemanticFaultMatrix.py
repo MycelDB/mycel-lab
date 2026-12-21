@@ -43,7 +43,7 @@ def profile(name, outcomes):
             'metadata': {'name': name, 'description': 'Generated finite local provider sequence; no hosted credentials.'},
             'mode': 'emulator', 'capabilities': {'embedding': {
                 'connectorType': 'openai-compatible', 'endpointKey': 'local-openai-emulator',
-                'baseURL': 'http://mycel-provider-emulator:18080/v1', 'modelKey': 'emulator/embedding-v1',
+                'baseURL': 'http://mycel-provider-emulator:18080/v1', 'networkClass': 'local', 'privacyClass': 'local_only', 'modelKey': 'emulator/embedding-v1',
                 'providerModelName': 'embedding-v1', 'dimensions': 8, 'vectorSpaceKey': 'emulator/embedding-v1/8',
                 'emulatorScript': {'version': 'v1', 'requireMatch': False, 'maxRequests': len(outcomes), 'entries': [], 'requestSequence': outcomes},
                 'batching': {'mode': 'single', 'maxItems': 1}}},
