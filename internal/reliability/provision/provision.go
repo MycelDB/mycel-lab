@@ -107,31 +107,36 @@ type CleanupStatus struct {
 }
 
 type ProcedureInferenceResources struct {
-	TargetActorID          string              `json:"targetActorId"`
-	AuditActorID           string              `json:"auditActorId"`
-	SpaceID                string              `json:"spaceId,omitempty"`
-	DomainID               string              `json:"domainId,omitempty"`
-	PackageName            string              `json:"packageName"`
-	PackageVersion         string              `json:"packageVersion"`
-	PackageID              string              `json:"packageId,omitempty"`
-	EndpointKey            string              `json:"endpointKey"`
-	EndpointID             string              `json:"endpointId,omitempty"`
-	ModelKey               string              `json:"modelKey"`
-	ModelID                string              `json:"modelId,omitempty"`
-	CapabilityID           string              `json:"capabilityId,omitempty"`
-	IntelligenceProfileKey string              `json:"intelligenceProfileKey"`
-	IntelligenceProfileID  string              `json:"intelligenceProfileId,omitempty"`
-	CredentialKey          string              `json:"credentialKey"`
-	CredentialID           string              `json:"credentialId,omitempty"`
-	CredentialGrantID      string              `json:"credentialGrantId,omitempty"`
-	AccessPolicyID         string              `json:"accessPolicyId,omitempty"`
-	ProcedureID            string              `json:"procedureId"`
-	BindingID              string              `json:"bindingId"`
-	TargetLabels           []string            `json:"targetLabels"`
-	Operations             []SemanticOperation `json:"operations"`
-	Cleanup                []SemanticOperation `json:"cleanup"`
-	cleanupProof           *procedureInferenceCleanupProof
-	cleanupRound           int
+	TargetActorID                  string              `json:"targetActorId"`
+	AuditActorID                   string              `json:"auditActorId"`
+	SpaceID                        string              `json:"spaceId,omitempty"`
+	DomainID                       string              `json:"domainId,omitempty"`
+	PackageName                    string              `json:"packageName"`
+	PackageVersion                 string              `json:"packageVersion"`
+	PackageID                      string              `json:"packageId,omitempty"`
+	EndpointKey                    string              `json:"endpointKey"`
+	EndpointID                     string              `json:"endpointId,omitempty"`
+	EndpointVersionID              string              `json:"endpointVersionId,omitempty"`
+	ModelKey                       string              `json:"modelKey"`
+	ModelID                        string              `json:"modelId,omitempty"`
+	ModelVersionID                 string              `json:"modelVersionId,omitempty"`
+	CapabilityID                   string              `json:"capabilityId,omitempty"`
+	CapabilityVersionID            string              `json:"capabilityVersionId,omitempty"`
+	IntelligenceProfileKey         string              `json:"intelligenceProfileKey"`
+	IntelligenceProfileID          string              `json:"intelligenceProfileId,omitempty"`
+	InferenceProfileVersionID      string              `json:"inferenceProfileVersionId,omitempty"`
+	CredentialKey                  string              `json:"credentialKey"`
+	CredentialID                   string              `json:"credentialId,omitempty"`
+	CredentialGrantID              string              `json:"credentialGrantId,omitempty"`
+	AccessPolicyID                 string              `json:"accessPolicyId,omitempty"`
+	InferenceAuthorizationPolicyID string              `json:"inferenceAuthorizationPolicyId,omitempty"`
+	ProcedureID                    string              `json:"procedureId"`
+	BindingID                      string              `json:"bindingId"`
+	TargetLabels                   []string            `json:"targetLabels"`
+	Operations                     []SemanticOperation `json:"operations"`
+	Cleanup                        []SemanticOperation `json:"cleanup"`
+	cleanupProof                   *procedureInferenceCleanupProof
+	cleanupRound                   int
 }
 
 type SemanticResources struct {
