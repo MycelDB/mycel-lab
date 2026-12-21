@@ -99,7 +99,7 @@ func provisionSemanticResources(ctx context.Context, admin *mycel.AdminClient, r
 	if err != nil {
 		return semanticOperationFailed(semantic, "inference-model", err)
 	}
-	if model.GetInferenceModel() == nil || model.GetInitialVersion() == nil {
+	if model.GetInferenceModel() == nil || model.GetInitialVersion() == nil || model.GetInitialVersion().GetModel() == nil {
 		return semanticOperationFailed(semantic, "inference-model", errors.New("managed model response is incomplete"))
 	}
 	semantic.ModelID = model.GetInferenceModel().GetInferenceModelId()
@@ -148,7 +148,7 @@ func provisionSemanticResources(ctx context.Context, admin *mycel.AdminClient, r
 	semanticOperationCompleted(semantic, "intelligence-profile")
 	profileETag := append([]byte(nil), profile.GetInferenceProfile().GetEtag()...)
 	profileVersion, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceProfileVersionResponse, error) {
-		return admin.ManagedProfiles.CreateInferenceProfileVersion(callCtx, &adminv1.CreateInferenceProfileVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, InferenceProfileId: semantic.IntelligenceProfileID, Operation: commonv1.InferenceOperation_INFERENCE_OPERATION_EMBEDDINGS, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_MANAGED_GENERATION, commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_RETRIEVAL}, EmbeddingTypeId: semantic.EmbeddingTypeID, ModelVersionId: semantic.ModelVersionID, OutputContract: &commonv1.InferenceOutputContract{EmbeddingTypeId: semantic.EmbeddingTypeID, EmbeddingTypeFingerprint: semantic.EmbeddingTypeFingerprint, StructuralFingerprint: []byte("mycel-lab-semantic-output")}, PrivacyRequirement: semanticPrivacyRequirement(plan.Capability.PrivacyClass), RoutePolicy: &commonv1.InferenceRoutePolicy{OrderedTargets: []*commonv1.InferenceRouteTarget{{EndpointVersionId: semantic.EndpointVersionID, ModelVersionId: semantic.ModelVersionID, CapabilityVersionId: semantic.CapabilityVersionID, CredentialId: semantic.CredentialID, Priority: 1}}, MaximumAttempts: 1}, ProfilePrecondition: &commonv1.EtagPrecondition{Etag: profileETag}, IdempotencyKey: resources.RunID + ":semantic:profile-version"})
+		return admin.ManagedProfiles.CreateInferenceProfileVersion(callCtx, &adminv1.CreateInferenceProfileVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, InferenceProfileId: semantic.IntelligenceProfileID, Operation: commonv1.InferenceOperation_INFERENCE_OPERATION_EMBEDDINGS, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_MANAGED_GENERATION, commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_RETRIEVAL}, EmbeddingTypeId: semantic.EmbeddingTypeID, ModelVersionId: semantic.ModelVersionID, PreprocessingContract: model.GetInitialVersion().GetModel().GetPreprocessingContract(), OutputContract: model.GetInitialVersion().GetModel().GetOutputContract(), PrivacyRequirement: semanticPrivacyRequirement(plan.Capability.PrivacyClass), RoutePolicy: &commonv1.InferenceRoutePolicy{OrderedTargets: []*commonv1.InferenceRouteTarget{{EndpointVersionId: semantic.EndpointVersionID, ModelVersionId: semantic.ModelVersionID, CapabilityVersionId: semantic.CapabilityVersionID, CredentialId: semantic.CredentialID, Priority: 1}}, MaximumAttempts: 1}, ProfilePrecondition: &commonv1.EtagPrecondition{Etag: profileETag}, IdempotencyKey: resources.RunID + ":semantic:profile-version"})
 	})
 	if err != nil {
 		return semanticOperationFailed(semantic, "intelligence-profile", err)
@@ -514,16 +514,38 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 			_, err := admin.EmbeddingDefinitions.DeleteEmbeddingDefinition(callCtx, &adminv1.DeleteEmbeddingDefinitionRequest{Scope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, EmbeddingDefinitionId: resources.EmbeddingDefinitionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:definition"})
 			return err
 		}},
-		{"credential", resources.CredentialID, func(callCtx context.Context) error {
-			_, err := admin.ManagedCredentials.DeleteInferenceCredential(callCtx, &adminv1.DeleteInferenceCredentialRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential"})
+		{"inference-profile-version", resources.InferenceProfileVersionID, func(callCtx context.Context) error {
+			_, err := admin.ManagedProfiles.RetireInferenceProfileVersion(callCtx, &adminv1.RetireInferenceProfileVersionRequest{Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:profile-version"})
 			return err
 		}},
 		{"intelligence-profile", resources.IntelligenceProfileID, func(callCtx context.Context) error {
-			_, err := admin.ManagedProfiles.DeleteInferenceProfile(callCtx, &adminv1.DeleteInferenceProfileRequest{Scope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceProfileId: resources.IntelligenceProfileID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:profile"})
+			_, err := admin.ManagedProfiles.DeleteInferenceProfile(callCtx, &adminv1.DeleteInferenceProfileRequest{Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:profile"})
+			return err
+		}},
+		{"credential", resources.CredentialID, func(callCtx context.Context) error {
+			metadata, err := admin.ManagedCredentials.GetInferenceCredentialMetadata(callCtx, &adminv1.GetInferenceCredentialMetadataRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID})
+			if err != nil {
+				return err
+			}
+			if metadata.GetCredential().GetStatus() != commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED {
+				if _, err := admin.ManagedCredentials.SetInferenceCredentialStatus(callCtx, &adminv1.SetInferenceCredentialStatusRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, Status: commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED, Reason: "mycel-lab cleanup", IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential:revoke"}); err != nil {
+					return err
+				}
+			}
+			_, err = admin.ManagedCredentials.DeleteInferenceCredential(callCtx, &adminv1.DeleteInferenceCredentialRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential"})
 			return err
 		}},
 		{"embedding-type", resources.EmbeddingTypeID, func(callCtx context.Context) error {
-			_, err := admin.EmbeddingTypes.DeleteEmbeddingType(callCtx, &adminv1.DeleteEmbeddingTypeRequest{EmbeddingTypeId: resources.EmbeddingTypeID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:embedding-type"})
+			item, err := admin.EmbeddingTypes.GetEmbeddingType(callCtx, &adminv1.GetEmbeddingTypeRequest{EmbeddingTypeId: resources.EmbeddingTypeID})
+			if err != nil {
+				return err
+			}
+			if item.GetEmbeddingType().GetLifecycle() != commonv1.ResourceLifecycle_RESOURCE_LIFECYCLE_RETIRED {
+				if _, err := admin.EmbeddingTypes.RetireEmbeddingType(callCtx, &adminv1.RetireEmbeddingTypeRequest{EmbeddingTypeId: resources.EmbeddingTypeID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetEmbeddingType().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:embedding-type:retire"}); err != nil {
+					return err
+				}
+			}
+			_, err = admin.EmbeddingTypes.DeleteEmbeddingType(callCtx, &adminv1.DeleteEmbeddingTypeRequest{EmbeddingTypeId: resources.EmbeddingTypeID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:embedding-type"})
 			return err
 		}},
 		{"capability", resources.CapabilityVersionID, func(callCtx context.Context) error {
@@ -777,6 +799,8 @@ func semanticCleanupDaemonResource(targetResource string) string {
 		return "credential grant"
 	case "credential":
 		return "credential"
+	case "inference-profile-version":
+		return "inference profile version"
 	case "intelligence-profile":
 		return "inference profile"
 	case "capability":
