@@ -159,7 +159,7 @@ func provisionSemanticResources(ctx context.Context, admin *mycel.AdminClient, r
 	semantic.InferenceProfileVersionID = profileVersion.GetInferenceProfileVersion().GetInferenceProfileVersionId()
 	semanticOperationCompleted(semantic, "inference-profile-version")
 	_, err = withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.ActivateInferenceProfileVersionResponse, error) {
-		return admin.ManagedProfiles.ActivateInferenceProfileVersion(callCtx, &adminv1.ActivateInferenceProfileVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, InferenceProfileVersionId: semantic.InferenceProfileVersionID, Precondition: &commonv1.EtagPrecondition{Etag: profileETag}, IdempotencyKey: resources.RunID + ":semantic:profile-activate"})
+		return admin.ManagedProfiles.ActivateInferenceProfileVersion(callCtx, &adminv1.ActivateInferenceProfileVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, InferenceProfileVersionId: semantic.InferenceProfileVersionID, Precondition: &commonv1.EtagPrecondition{Etag: profileVersion.GetInferenceProfileVersion().GetEtag()}, IdempotencyKey: resources.RunID + ":semantic:profile-activate"})
 	})
 	if err != nil {
 		return semanticOperationFailed(semantic, "intelligence-profile", err)

@@ -1004,7 +1004,7 @@ func TestPlanProcedureInferenceCleanupIncludesRetainedPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resources.ProcedureInference == nil || len(resources.ProcedureInference.Cleanup) != 7 {
+	if resources.ProcedureInference == nil || len(resources.ProcedureInference.Cleanup) != 8 {
 		t.Fatalf("procedure inference managed cleanup=%+v", resources.ProcedureInference)
 	}
 	if resources.ProcedureInference.PackageID != "" {
@@ -1089,7 +1089,7 @@ func TestPlanScenarioCreatesDeterministicSafeSemanticPlan(t *testing.T) {
 			t.Fatalf("operation[%d]=%#v want resource %q", index, got, want)
 		}
 	}
-	wantCleanup := []string{"access-policy", "credential-grant", "retrieval-index", "semantic-rule", "credential", "intelligence-profile", "embedding-type", "capability", "model", "endpoint"}
+	wantCleanup := []string{"access-policy", "credential-grant", "retrieval-index", "semantic-rule", "inference-profile-version", "intelligence-profile", "credential", "embedding-type", "capability", "model", "endpoint"}
 	for index, want := range wantCleanup {
 		if got := first.Semantic.Cleanup[index]; got.Sequence != index+1 || got.Resource != want {
 			t.Fatalf("cleanup[%d]=%#v want resource %q", index, got, want)

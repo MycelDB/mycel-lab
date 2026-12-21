@@ -153,7 +153,7 @@ func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.Admi
 	activate, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.ActivateInferenceProfileVersionResponse, error) {
 		return admin.ManagedProfiles.ActivateInferenceProfileVersion(callCtx, &adminv1.ActivateInferenceProfileVersionRequest{
 			Scope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}, InferenceProfileVersionId: out.InferenceProfileVersionID,
-			Precondition: &commonv1.EtagPrecondition{Etag: profileETag}, IdempotencyKey: resources.RunID + ":profile-activate",
+			Precondition: &commonv1.EtagPrecondition{Etag: profileVersion.GetInferenceProfileVersion().GetEtag()}, IdempotencyKey: resources.RunID + ":profile-activate",
 		})
 	})
 	if err != nil || activate.GetInferenceProfileVersion() == nil {
