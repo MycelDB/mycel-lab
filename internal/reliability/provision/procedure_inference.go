@@ -96,9 +96,6 @@ func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.Admi
 	out.CapabilityID = capability.GetInferenceCapability().GetInferenceCapabilityId()
 	out.CapabilityVersionID = capability.GetInitialVersion().GetInferenceCatalogVersionId()
 	procedureInferenceOperationCompleted(out, "inference-capability")
-	out.PackageID = "managed:" + out.EndpointID + ":" + out.ModelID + ":" + out.CapabilityID
-	procedureInferenceOperationCompleted(out, "inference-package")
-
 	credentialAuth := commonv1.InferenceCredentialAuthType_INFERENCE_CREDENTIAL_AUTH_TYPE_NONE
 	if plan.Secret != "" {
 		credentialAuth = commonv1.InferenceCredentialAuthType_INFERENCE_CREDENTIAL_AUTH_TYPE_API_KEY
@@ -334,11 +331,6 @@ func (proof *procedureInferenceCleanupProof) clear() {
 func cleanupProcedureInferenceResources(ctx context.Context, admin *mycel.AdminClient, resources *ProcedureInferenceResources, pass procedureInferenceCleanupPass) []string {
 	if resources == nil {
 		return nil
-	}
-	if strings.TrimSpace(resources.PackageID) == "" {
-		setProcedureInferenceCleanupStatus(resources, "inference-package", "not-created", "", nil)
-	} else {
-		setProcedureInferenceCleanupStatus(resources, "inference-package", "retained-by-design", "", map[string]any{"retentionCategory": "catalog-package-no-delete-api"})
 	}
 	var failures []string
 	proof := procedureInferenceProof(resources)
@@ -582,7 +574,7 @@ func procedureInferenceRunOwnedReference(resources *ProcedureInferenceResources,
 	case "inference_policy":
 		return "access-policy", resources.AccessPolicyID
 	case "capability":
-		return "capability", resources.CapabilityID
+		return "capability", resources.CapabilityVersionID
 	default:
 		return "", ""
 	}
@@ -602,11 +594,11 @@ func procedureInferenceCleanupResourceID(resources *ProcedureInferenceResources,
 	case "intelligence-profile":
 		return strings.ToLower(strings.TrimSpace(resources.IntelligenceProfileID))
 	case "capability":
-		return strings.ToLower(strings.TrimSpace(resources.CapabilityID))
+		return strings.ToLower(strings.TrimSpace(resources.CapabilityVersionID))
 	case "model":
-		return strings.ToLower(strings.TrimSpace(resources.ModelID))
+		return strings.ToLower(strings.TrimSpace(resources.ModelVersionID))
 	case "endpoint":
-		return strings.ToLower(strings.TrimSpace(resources.EndpointID))
+		return strings.ToLower(strings.TrimSpace(resources.EndpointVersionID))
 	default:
 		return ""
 	}

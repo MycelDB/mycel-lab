@@ -370,15 +370,14 @@ func planProcedureInferenceResources(scenario spec.ResolvedScenario, resources S
 		TargetLabels: append([]string(nil), scenario.ProcedureInference.TargetLabels...),
 	}
 	for index, item := range []struct{ action, resource string }{
-		{"apply", "inference-package"}, {"create", "intelligence-profile"}, {"create", "credential"},
-		{"create", "credential-grant"}, {"create", "access-policy"},
+		{"create", "inference-endpoint"}, {"create", "inference-model"}, {"create", "inference-capability"},
+		{"create", "intelligence-profile"}, {"create", "credential"}, {"create", "credential-grant"}, {"create", "access-policy"},
 	} {
 		out.Operations = append(out.Operations, SemanticOperation{Sequence: index + 1, Action: item.action, Resource: item.resource, Status: "planned"})
 	}
 	for index, item := range []struct{ action, resource string }{
 		{"delete", "access-policy"}, {"delete", "credential-grant"}, {"delete", "credential"},
 		{"delete", "intelligence-profile"}, {"delete", "capability"}, {"delete", "model"}, {"delete", "endpoint"},
-		{"retain", "inference-package"},
 	} {
 		out.Cleanup = append(out.Cleanup, SemanticOperation{Sequence: index + 1, Action: item.action, Resource: item.resource, Status: "planned"})
 	}
