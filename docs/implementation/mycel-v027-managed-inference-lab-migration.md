@@ -15,15 +15,15 @@ manifest.
   `docker.io/myceldb/mycel:v0.27.2-candidate-8852717@sha256:c5e01f5825252576cad18d346b5b4b9e5300c8bc27a222977a5f102ede3f14dc`.
 - The candidate has native `linux/amd64` and `linux/arm64` manifests and clean
   daemon provenance labels.
-- Lab `develop` is `90bd6b1871fb1bd97cc5e3550d1a3aec0bbf53fe`, and its `go.mod`
-  declares `github.com/myceldb/mycel-go-sdk v0.26.0`.
+- This migration branch pins `github.com/myceldb/mycel-go-sdk v0.27.0` and
+  records the v0.27 SDK checksums in `go.sum`.
 - The v0.27 SDK/API line removes the legacy Semantic and Intelligence Access
-  generated clients. The local workspace therefore exposes the incompatibility
-  immediately, while `GOWORK=off` can misleadingly pass by resolving the old
-  v0.26 module from the public proxy.
+  generated clients. All compiled Lab paths now use managed inference,
+  embedding-definition, retrieval, and retrieval-maintenance services.
 
-The protected release-gate dry-run fails during Lab compilation, before image
-preflight or environment creation. Representative errors are:
+Before this branch, the protected release-gate dry-run failed during Lab
+compilation, before image preflight or environment creation. Representative
+errors were:
 
 ```text
 undefined: adminv1.SemanticProviderBudgetPolicy
@@ -32,17 +32,20 @@ undefined: adminv1.UnimplementedAdminSemanticMaintenanceServiceServer
 undefined: adminv1.AdminIntelligenceAccessGrantServiceCreateCredentialGrantRequest
 ```
 
-No qualification or protected acceptance result may be inferred from this
-failure.
+The current credential-free release-gate dry-run compiles and passes. This is
+implementation evidence only; it is not qualification, protected acceptance,
+or publication approval.
 
 ## Branch progress
 
-This branch now pins `mycel-go-sdk v0.27.0` and migrates procedure-inference
-fixture provisioning to managed versioned endpoint/model/capability resources,
-managed credentials, inference profiles/profile versions, grants, and
-authorization policies. Cleanup uses managed revoke/expire/delete/retire
-operations. The release-gate dry-run still fails because semantic provisioning
-and semantic event/test paths retain the removed legacy surfaces listed below.
+This branch pins `mycel-go-sdk v0.27.0` and migrates procedure-inference and
+semantic fixture paths to managed versioned endpoint/model/capability
+resources, embedding types/definitions, inference profiles/profile versions,
+managed credentials, grants, authorization policies, retrieval execution, and
+retrieval maintenance. Cleanup uses lifecycle-aware revoke/expire/delete/
+retire operations. `GOWORK=off go test -p 1 ./...` and the credential-free
+`cluster-release-gate --dry-run` pass on this branch. The PR remains draft and
+no release evidence is created by this implementation update.
 
 ## Required migration
 
@@ -74,8 +77,8 @@ aliases.
 
 ### 3. Replace legacy semantic provisioning and maintenance
 
-The following Lab paths still model removed daemon surfaces and must be
-replaced, not hidden behind build tags:
+The following Lab paths are migrated on this branch; the replacement must not
+recreate removed daemon surfaces as compatibility aliases:
 
 - `internal/reliability/provision/semantic.go`
 - `internal/reliability/provision/semantic_variants.go`
@@ -83,12 +86,12 @@ replaced, not hidden behind build tags:
   `internal/reliability/events/`
 - semantic mock servers and tests importing removed generated services
 
-The v0.27 replacement must bind semantic-search scenarios to the managed
+The v0.27 replacement binds semantic-search scenarios to the managed
 inference catalog, embedding definitions/types, inference profiles/profile
-versions, Search Profiles, and retrieval maintenance/storage APIs. Assertions
-must preserve scope, identity, readiness, authorization, generation/revision,
-cleanup, and fail-closed diagnostics. Removing an old assertion solely to make
-the release gate compile is not acceptable.
+versions, retrieval execution, and retrieval maintenance APIs. Assertions
+preserve scope, retained identities, readiness, authorization, cleanup, and
+fail-closed diagnostics. The remaining reliability event vocabulary is mapped
+to managed retrieval operations rather than legacy Semantic RPCs.
 
 ### 4. Update scenario and contract coverage
 

@@ -106,7 +106,7 @@ func sanitizeLiveSemanticResult(eventType string, result any) any {
 	case "semantic-rebuild":
 		return map[string]any{"completed": result != nil, "sensitiveSemanticOutputsRedacted": true}
 	case "semantic-provider-budget-reconcile":
-		if value, ok := result.(SemanticProviderBudgetReconciliation); ok {
+		if value, ok := result.(ManagedInferenceBudgetReconciliation); ok {
 			return map[string]any{"requests": value.Requests, "attempts": value.Attempts, "retryAttempts": value.RetryAttempts, "batchItems": value.BatchItems, "completedAttempts": value.CompletedAttempts, "ambiguousAttempts": value.AmbiguousAttempts, "reservedEvents": value.ReservedEvents, "terminalEvents": value.TerminalEvents, "historyComplete": value.HistoryComplete, "attemptPairsValid": value.AttemptPairsValid, "usageWithinLimits": value.UsageWithinLimits, "retainedScopeDiscovered": value.RetainedScopeDiscovered, "sensitiveSemanticIdentifiersRedacted": true}
 		}
 		return map[string]any{"reconciled": result != nil}

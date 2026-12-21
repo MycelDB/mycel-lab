@@ -574,7 +574,7 @@ func procedureInferenceRunOwnedReference(resources *ProcedureInferenceResources,
 	case "inference_policy":
 		return "access-policy", resources.AccessPolicyID
 	case "capability":
-		return "capability", resources.CapabilityVersionID
+		return "capability", firstNonEmpty(resources.CapabilityVersionID, resources.CapabilityID)
 	default:
 		return "", ""
 	}
@@ -594,11 +594,11 @@ func procedureInferenceCleanupResourceID(resources *ProcedureInferenceResources,
 	case "intelligence-profile":
 		return strings.ToLower(strings.TrimSpace(resources.IntelligenceProfileID))
 	case "capability":
-		return strings.ToLower(strings.TrimSpace(resources.CapabilityVersionID))
+		return strings.ToLower(strings.TrimSpace(firstNonEmpty(resources.CapabilityVersionID, resources.CapabilityID)))
 	case "model":
-		return strings.ToLower(strings.TrimSpace(resources.ModelVersionID))
+		return strings.ToLower(strings.TrimSpace(firstNonEmpty(resources.ModelVersionID, resources.ModelID)))
 	case "endpoint":
-		return strings.ToLower(strings.TrimSpace(resources.EndpointVersionID))
+		return strings.ToLower(strings.TrimSpace(firstNonEmpty(resources.EndpointVersionID, resources.EndpointID)))
 	default:
 		return ""
 	}
