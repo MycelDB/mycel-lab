@@ -1480,10 +1480,25 @@ func (d ComposeDriver) Create(ctx context.Context, scenario spec.ResolvedScenari
 		}
 		composeFiles = append(composeFiles, generatedEmulatorFile)
 	}
+	generatedAuthFile := ""
+	var err error
+	if strings.Contains(stringOption(environmentSpec.Options, "imageOverride", ""), "@sha256:") {
+		generatedAuthFile, err = writeComposeDaemonAuthOverride(stringSliceOption(environmentSpec.Options, "serviceNames"))
+		if err != nil {
+			return Environment{}, err
+		}
+		if generatedAuthFile != "" {
+			composeFiles = append(composeFiles, generatedAuthFile)
+		}
+	}
 	removeGeneratedEmulatorFile := generatedEmulatorFile != ""
+	removeGeneratedAuthFile := generatedAuthFile != ""
 	defer func() {
 		if removeGeneratedEmulatorFile {
 			_ = os.RemoveAll(filepath.Dir(generatedEmulatorFile))
+		}
+		if removeGeneratedAuthFile {
+			_ = os.RemoveAll(filepath.Dir(generatedAuthFile))
 		}
 	}()
 	projectName := stringOption(environmentSpec.Options, "projectName", "")
@@ -1501,6 +1516,9 @@ func (d ComposeDriver) Create(ctx context.Context, scenario spec.ResolvedScenari
 		metadata["providerEmulatorImage"] = stringOption(environmentSpec.Options, "providerEmulatorImage", "local/mycel-provider-emulator:dev")
 		metadata["providerEmulatorScriptSHA256"] = scriptHash
 		metadata["generatedProviderEmulatorFile"] = generatedEmulatorFile
+	}
+	if generatedAuthFile != "" {
+		metadata["generatedDaemonAuthFile"] = generatedAuthFile
 	}
 	if image := strings.TrimSpace(stringOption(environmentSpec.Options, "imageOverride", "")); image != "" {
 		metadata["imageOverride"] = image
@@ -1522,6 +1540,7 @@ func (d ComposeDriver) Create(ctx context.Context, scenario spec.ResolvedScenari
 	// Once project-scoped Compose cleanup begins, the runner owns bounded
 	// deletion, absence verification, evidence, and generated override removal.
 	removeGeneratedEmulatorFile = false
+	removeGeneratedAuthFile = false
 	if _, err := d.compose(ctx, environment, "down", "--volumes", "--remove-orphans"); err != nil {
 		return environment, err
 	}
@@ -2362,9 +2381,11 @@ func (d ComposeDriver) Delete(ctx context.Context, environment Environment) erro
 	if err != nil {
 		return err
 	}
-	if generated := strings.TrimSpace(environment.Metadata["generatedProviderEmulatorFile"]); generated != "" {
-		if removeErr := os.RemoveAll(filepath.Dir(generated)); removeErr != nil {
-			return errors.New("remove generated compose override failed")
+	for _, key := range []string{"generatedProviderEmulatorFile", "generatedDaemonAuthFile"} {
+		if generated := strings.TrimSpace(environment.Metadata[key]); generated != "" {
+			if removeErr := os.RemoveAll(filepath.Dir(generated)); removeErr != nil {
+				return errors.New("remove generated compose override failed")
+			}
 		}
 	}
 	return nil
@@ -2431,6 +2452,33 @@ func providerEmulatorScriptSHA256(scenario spec.ResolvedScenario) (string, error
 	}
 	digest := sha256.Sum256(raw)
 	return hex.EncodeToString(digest[:]), nil
+}
+
+const composeDaemonAccessTokenSigningSecretB64 = "bXljZWwtbGFiLWFjY2Vzcy10b2tlbi1zaWduaW5nLXNlY3JldC12MQ=="
+
+func writeComposeDaemonAuthOverride(serviceNames []string) (string, error) {
+	if len(serviceNames) < 2 {
+		return "", nil
+	}
+	directory, err := os.MkdirTemp("", "mycel-lab-daemon-auth-")
+	if err != nil {
+		return "", err
+	}
+	var content strings.Builder
+	content.WriteString("services:\n")
+	for _, service := range serviceNames {
+		service = strings.TrimSpace(service)
+		if service == "" {
+			continue
+		}
+		fmt.Fprintf(&content, "  %s:\n    environment:\n      MYCELD_ACCESS_TOKEN_SIGNING_SECRET_B64: %s\n", service, composeDaemonAccessTokenSigningSecretB64)
+	}
+	path := filepath.Join(directory, "compose.yml")
+	if err := os.WriteFile(path, []byte(content.String()), 0o600); err != nil {
+		_ = os.RemoveAll(directory)
+		return "", err
+	}
+	return path, nil
 }
 
 func writeComposeProviderEmulatorOverride(scenario spec.ResolvedScenario, image string) (string, error) {
