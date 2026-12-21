@@ -615,6 +615,26 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 		}
 	}
 	if resources.Semantic != nil {
+		// Control-plane writes require a linearizable system-group leader. The
+		// first Compose endpoint is not guaranteed to own that leadership after
+		// bootstrap, so select a live leader before creating managed inference
+		// resources and retain that endpoint for the remainder of provisioning.
+		primaryAdminAddr := resources.AdminAddr
+		_, leaderErr := ReadSemanticAdminAcrossDaemons(ctx, admin, primaryAdminAddr, resources, func(callCtx context.Context, client *mycel.AdminClient) (*adminv1.ListInferenceEndpointsResponse, error) {
+			return client.InferenceCatalog.ListInferenceEndpoints(callCtx, &adminv1.ListInferenceEndpointsRequest{})
+		})
+		if leaderErr != nil {
+			return fmt.Errorf("select semantic control-plane leader: %w", leaderErr)
+		}
+		if resources.AdminAddr != primaryAdminAddr {
+			newAdmin, newClose, dialErr := openScenarioAdmin(ctx, resources.AdminAddr, opts)
+			if dialErr != nil {
+				return fmt.Errorf("dial selected semantic control-plane leader %s: %w", resources.AdminAddr, dialErr)
+			}
+			oldClose := closeAdmin
+			admin, closeAdmin = newAdmin, newClose
+			oldClose()
+		}
 		refreshSemanticTargetAssignment(resources)
 		if strings.TrimSpace(resources.Semantic.TargetPrincipalID) == "" {
 			return fmt.Errorf("semantic target principal is unavailable after principal provisioning")
