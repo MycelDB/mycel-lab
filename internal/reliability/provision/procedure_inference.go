@@ -207,7 +207,7 @@ func procedureInferenceCredentialGrantRequest(resources *ProcedureInferenceResou
 		ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceCredentialId: resources.CredentialID,
 		WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, PrincipalId: strings.TrimSpace(writerPrincipalID), ProcedureId: resources.ProcedureID},
 		Operations:    []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
-		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID}, CapabilityVersionIds: []string{resources.CapabilityVersionID}, OnBehalfOfPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, IdempotencyKey: idempotencyKey + ":grant",
+		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID}, CapabilityVersionIds: []string{resources.CapabilityVersionID}, ActorPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, OnBehalfOfPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, IdempotencyKey: idempotencyKey + ":grant",
 	}
 }
 
