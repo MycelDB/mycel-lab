@@ -343,28 +343,44 @@ func cleanupProcedureInferenceResources(ctx context.Context, admin *mycel.AdminC
 		call     func(context.Context) error
 	}{
 		{"access-policy", resources.AccessPolicyID, func(callCtx context.Context) error {
-			_, err := admin.InferenceAuthorization.ExpireInferenceAuthorizationPolicy(callCtx, &adminv1.ExpireInferenceAuthorizationPolicyRequest{
-				ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceAuthorizationPolicyId: resources.AccessPolicyID,
-				Reason: "mycel-lab cleanup", IdempotencyKey: fmt.Sprintf("%s:cleanup:policy:%d", resources.ProcedureID, pass.Round),
+			item, err := admin.InferenceAuthorization.GetInferenceAuthorizationPolicy(callCtx, &adminv1.GetInferenceAuthorizationPolicyRequest{ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceAuthorization.ExpireInferenceAuthorizationPolicy(callCtx, &adminv1.ExpireInferenceAuthorizationPolicyRequest{
+				ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID,
+				Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetPolicy().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:policy:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
 		}},
 		{"credential-grant", resources.CredentialGrantID, func(callCtx context.Context) error {
-			_, err := admin.InferenceAuthorization.RevokeInferenceCredentialGrant(callCtx, &adminv1.RevokeInferenceCredentialGrantRequest{
-				ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceCredentialGrantId: resources.CredentialGrantID,
-				Reason: "mycel-lab cleanup", IdempotencyKey: fmt.Sprintf("%s:cleanup:grant:%d", resources.ProcedureID, pass.Round),
+			item, err := admin.InferenceAuthorization.GetInferenceCredentialGrant(callCtx, &adminv1.GetInferenceCredentialGrantRequest{ResourceScope: managedScope, InferenceCredentialGrantId: resources.CredentialGrantID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceAuthorization.RevokeInferenceCredentialGrant(callCtx, &adminv1.RevokeInferenceCredentialGrantRequest{
+				ResourceScope: managedScope, InferenceCredentialGrantId: resources.CredentialGrantID,
+				Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetGrant().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:grant:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
 		}},
 		{"inference-profile-version", resources.InferenceProfileVersionID, func(callCtx context.Context) error {
-			_, err := admin.ManagedProfiles.RetireInferenceProfileVersion(callCtx, &adminv1.RetireInferenceProfileVersionRequest{
-				Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID, IdempotencyKey: fmt.Sprintf("%s:cleanup:profile-version:%d", resources.ProcedureID, pass.Round),
+			item, err := admin.ManagedProfiles.GetInferenceProfileVersion(callCtx, &adminv1.GetInferenceProfileVersionRequest{Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.ManagedProfiles.RetireInferenceProfileVersion(callCtx, &adminv1.RetireInferenceProfileVersionRequest{
+				Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceProfileVersion().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:profile-version:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
 		}},
 		{"intelligence-profile", resources.IntelligenceProfileID, func(callCtx context.Context) error {
-			_, err := admin.ManagedProfiles.DeleteInferenceProfile(callCtx, &adminv1.DeleteInferenceProfileRequest{
-				Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID,
+			item, err := admin.ManagedProfiles.GetInferenceProfile(callCtx, &adminv1.GetInferenceProfileRequest{Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.ManagedProfiles.DeleteInferenceProfile(callCtx, &adminv1.DeleteInferenceProfileRequest{
+				Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceProfile().GetEtag()},
 				IdempotencyKey: fmt.Sprintf("%s:cleanup:profile:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
@@ -375,30 +391,44 @@ func cleanupProcedureInferenceResources(ctx context.Context, admin *mycel.AdminC
 				return err
 			}
 			if metadata.GetCredential().GetStatus() != commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED {
-				if _, err := admin.ManagedCredentials.SetInferenceCredentialStatus(callCtx, &adminv1.SetInferenceCredentialStatusRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, Status: commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED, Reason: "mycel-lab cleanup", IdempotencyKey: fmt.Sprintf("%s:cleanup:credential:revoke:%d", resources.ProcedureID, pass.Round)}); err != nil {
+				updated, err := admin.ManagedCredentials.SetInferenceCredentialStatus(callCtx, &adminv1.SetInferenceCredentialStatusRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, Status: commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED, Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: metadata.GetCredential().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:credential:revoke:%d", resources.ProcedureID, pass.Round)})
+				if err != nil {
 					return err
 				}
+				metadata.GetCredential().Etag = updated.GetCredential().GetEtag()
 			}
 			_, err = admin.ManagedCredentials.DeleteInferenceCredential(callCtx, &adminv1.DeleteInferenceCredentialRequest{
-				Scope: managedScope, InferenceCredentialId: resources.CredentialID, IdempotencyKey: fmt.Sprintf("%s:cleanup:credential:%d", resources.ProcedureID, pass.Round),
+				Scope: managedScope, InferenceCredentialId: resources.CredentialID, Precondition: &commonv1.EtagPrecondition{Etag: metadata.GetCredential().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:credential:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
 		}},
 		{"capability", resources.CapabilityVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
-				Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID, IdempotencyKey: fmt.Sprintf("%s:cleanup:capability:%d", resources.ProcedureID, pass.Round),
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
+				Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:capability:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
 		}},
 		{"model", resources.ModelVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
-				Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID, IdempotencyKey: fmt.Sprintf("%s:cleanup:model:%d", resources.ProcedureID, pass.Round),
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
+				Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:model:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
 		}},
 		{"endpoint", resources.EndpointVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
-				Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID, IdempotencyKey: fmt.Sprintf("%s:cleanup:endpoint:%d", resources.ProcedureID, pass.Round),
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
+				Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:endpoint:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
 		}},

@@ -90,12 +90,18 @@ type variantCleanupProbe struct {
 func (*variantCleanupProbe) Login(context.Context, *commonv1.LoginRequest) (*commonv1.LoginResponse, error) {
 	return &commonv1.LoginResponse{AccessToken: "cleanup-fixture-token", AccessTokenExpireTime: timestamppb.New(time.Now().Add(time.Hour))}, nil
 }
+func (p *variantCleanupProbe) GetEmbeddingDefinition(context.Context, *adminv1.GetEmbeddingDefinitionRequest) (*adminv1.GetEmbeddingDefinitionResponse, error) {
+	return &adminv1.GetEmbeddingDefinitionResponse{EmbeddingDefinition: &adminv1.EmbeddingDefinition{Etag: []byte("fixture-rule-etag")}}, nil
+}
 func (p *variantCleanupProbe) DeleteEmbeddingDefinition(context.Context, *adminv1.DeleteEmbeddingDefinitionRequest) (*adminv1.DeleteEmbeddingDefinitionResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.rootDeleted = true
 	p.calls = append(p.calls, "owning-rule")
 	return &adminv1.DeleteEmbeddingDefinitionResponse{}, nil
+}
+func (p *variantCleanupProbe) GetInferenceProfile(context.Context, *adminv1.GetInferenceProfileRequest) (*adminv1.GetInferenceProfileResponse, error) {
+	return &adminv1.GetInferenceProfileResponse{InferenceProfile: &adminv1.InferenceProfile{Etag: []byte("fixture-profile-etag")}}, nil
 }
 func (p *variantCleanupProbe) DeleteInferenceProfile(context.Context, *adminv1.DeleteInferenceProfileRequest) (*adminv1.DeleteInferenceProfileResponse, error) {
 	p.mu.Lock()
@@ -105,6 +111,9 @@ func (p *variantCleanupProbe) DeleteInferenceProfile(context.Context, *adminv1.D
 	}
 	p.calls = append(p.calls, "child-profile")
 	return &adminv1.DeleteInferenceProfileResponse{}, nil
+}
+func (p *variantCleanupProbe) GetInferenceCatalogVersion(context.Context, *adminv1.GetInferenceCatalogVersionRequest) (*adminv1.GetInferenceCatalogVersionResponse, error) {
+	return &adminv1.GetInferenceCatalogVersionResponse{InferenceCatalogVersion: &adminv1.InferenceCatalogVersion{Etag: []byte("fixture-model-etag")}}, nil
 }
 func (p *variantCleanupProbe) RetireInferenceCatalogVersion(context.Context, *adminv1.RetireInferenceCatalogVersionRequest) (*adminv1.RetireInferenceCatalogVersionResponse, error) {
 	p.mu.Lock()

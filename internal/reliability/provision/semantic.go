@@ -499,27 +499,51 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 		call         func(context.Context) error
 	}{
 		{"access-policy", resources.AccessPolicyID, func(callCtx context.Context) error {
-			_, err := admin.InferenceAuthorization.ExpireInferenceAuthorizationPolicy(callCtx, &adminv1.ExpireInferenceAuthorizationPolicyRequest{ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceAuthorizationPolicyId: resources.AccessPolicyID, Reason: "mycel-lab cleanup", IdempotencyKey: resources.SemanticRuleID + ":cleanup:policy"})
+			item, err := admin.InferenceAuthorization.GetInferenceAuthorizationPolicy(callCtx, &adminv1.GetInferenceAuthorizationPolicyRequest{ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceAuthorization.ExpireInferenceAuthorizationPolicy(callCtx, &adminv1.ExpireInferenceAuthorizationPolicyRequest{ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID, Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetPolicy().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:policy"})
 			return err
 		}},
 		{"credential-grant", resources.CredentialGrantID, func(callCtx context.Context) error {
-			_, err := admin.InferenceAuthorization.RevokeInferenceCredentialGrant(callCtx, &adminv1.RevokeInferenceCredentialGrantRequest{ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceCredentialGrantId: resources.CredentialGrantID, Reason: "mycel-lab cleanup", IdempotencyKey: resources.SemanticRuleID + ":cleanup:grant"})
+			item, err := admin.InferenceAuthorization.GetInferenceCredentialGrant(callCtx, &adminv1.GetInferenceCredentialGrantRequest{ResourceScope: managedScope, InferenceCredentialGrantId: resources.CredentialGrantID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceAuthorization.RevokeInferenceCredentialGrant(callCtx, &adminv1.RevokeInferenceCredentialGrantRequest{ResourceScope: managedScope, InferenceCredentialGrantId: resources.CredentialGrantID, Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetGrant().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:grant"})
 			return err
 		}},
 		{"retrieval-index", resources.IndexID, func(callCtx context.Context) error {
-			_, err := admin.Indexes.DeleteIndex(callCtx, &adminv1.DeleteIndexRequest{Scope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, IndexId: resources.IndexID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:index"})
+			item, err := admin.Indexes.GetIndex(callCtx, &adminv1.GetIndexRequest{Scope: managedScope, IndexId: resources.IndexID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.Indexes.DeleteIndex(callCtx, &adminv1.DeleteIndexRequest{Scope: managedScope, IndexId: resources.IndexID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetIndex().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:index"})
 			return err
 		}},
 		{"semantic-rule", resources.EmbeddingDefinitionID, func(callCtx context.Context) error {
-			_, err := admin.EmbeddingDefinitions.DeleteEmbeddingDefinition(callCtx, &adminv1.DeleteEmbeddingDefinitionRequest{Scope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, EmbeddingDefinitionId: resources.EmbeddingDefinitionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:definition"})
+			item, err := admin.EmbeddingDefinitions.GetEmbeddingDefinition(callCtx, &adminv1.GetEmbeddingDefinitionRequest{Scope: managedScope, EmbeddingDefinitionId: resources.EmbeddingDefinitionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.EmbeddingDefinitions.DeleteEmbeddingDefinition(callCtx, &adminv1.DeleteEmbeddingDefinitionRequest{Scope: managedScope, EmbeddingDefinitionId: resources.EmbeddingDefinitionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetEmbeddingDefinition().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:definition"})
 			return err
 		}},
 		{"inference-profile-version", resources.InferenceProfileVersionID, func(callCtx context.Context) error {
-			_, err := admin.ManagedProfiles.RetireInferenceProfileVersion(callCtx, &adminv1.RetireInferenceProfileVersionRequest{Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:profile-version"})
+			item, err := admin.ManagedProfiles.GetInferenceProfileVersion(callCtx, &adminv1.GetInferenceProfileVersionRequest{Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.ManagedProfiles.RetireInferenceProfileVersion(callCtx, &adminv1.RetireInferenceProfileVersionRequest{Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceProfileVersion().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:profile-version"})
 			return err
 		}},
 		{"intelligence-profile", resources.IntelligenceProfileID, func(callCtx context.Context) error {
-			_, err := admin.ManagedProfiles.DeleteInferenceProfile(callCtx, &adminv1.DeleteInferenceProfileRequest{Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:profile"})
+			item, err := admin.ManagedProfiles.GetInferenceProfile(callCtx, &adminv1.GetInferenceProfileRequest{Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.ManagedProfiles.DeleteInferenceProfile(callCtx, &adminv1.DeleteInferenceProfileRequest{Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceProfile().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:profile"})
 			return err
 		}},
 		{"credential", resources.CredentialID, func(callCtx context.Context) error {
@@ -528,11 +552,13 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 				return err
 			}
 			if metadata.GetCredential().GetStatus() != commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED {
-				if _, err := admin.ManagedCredentials.SetInferenceCredentialStatus(callCtx, &adminv1.SetInferenceCredentialStatusRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, Status: commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED, Reason: "mycel-lab cleanup", IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential:revoke"}); err != nil {
+				updated, err := admin.ManagedCredentials.SetInferenceCredentialStatus(callCtx, &adminv1.SetInferenceCredentialStatusRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, Status: commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED, Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: metadata.GetCredential().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential:revoke"})
+				if err != nil {
 					return err
 				}
+				metadata.GetCredential().Etag = updated.GetCredential().GetEtag()
 			}
-			_, err = admin.ManagedCredentials.DeleteInferenceCredential(callCtx, &adminv1.DeleteInferenceCredentialRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential"})
+			_, err = admin.ManagedCredentials.DeleteInferenceCredential(callCtx, &adminv1.DeleteInferenceCredentialRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, Precondition: &commonv1.EtagPrecondition{Etag: metadata.GetCredential().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential"})
 			return err
 		}},
 		{"embedding-type", resources.EmbeddingTypeID, func(callCtx context.Context) error {
@@ -545,19 +571,35 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 					return err
 				}
 			}
-			_, err = admin.EmbeddingTypes.DeleteEmbeddingType(callCtx, &adminv1.DeleteEmbeddingTypeRequest{EmbeddingTypeId: resources.EmbeddingTypeID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:embedding-type"})
+			item, err = admin.EmbeddingTypes.GetEmbeddingType(callCtx, &adminv1.GetEmbeddingTypeRequest{EmbeddingTypeId: resources.EmbeddingTypeID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.EmbeddingTypes.DeleteEmbeddingType(callCtx, &adminv1.DeleteEmbeddingTypeRequest{EmbeddingTypeId: resources.EmbeddingTypeID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetEmbeddingType().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:embedding-type"})
 			return err
 		}},
 		{"capability", resources.CapabilityVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:capability"})
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:capability"})
 			return err
 		}},
 		{"model", resources.ModelVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:model"})
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:model"})
 			return err
 		}},
 		{"endpoint", resources.EndpointVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:endpoint"})
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:endpoint"})
 			return err
 		}},
 	}
