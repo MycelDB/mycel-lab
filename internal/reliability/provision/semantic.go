@@ -59,7 +59,7 @@ func provisionSemanticResources(ctx context.Context, admin *mycel.AdminClient, r
 	} else {
 		setSemanticOperationStatus(semantic, "provider-budget-capability", "not-required", "")
 	}
-	catalogScope := &commonv1.ResourceScope{}
+	catalogScope := &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}
 	endpoint, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceEndpointResponse, error) {
 		authType := commonv1.InferenceCredentialAuthType_INFERENCE_CREDENTIAL_AUTH_TYPE_NONE
 		if plan.Secret != "" {
@@ -493,6 +493,7 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 		return []string{"semantic owned-resource graph is cyclic, aliased, or exceeds its finite bound"}
 	}
 	seen[resources] = true
+	managedScope := &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}
 	steps := []struct {
 		resource, id string
 		call         func(context.Context) error
@@ -514,7 +515,7 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 			return err
 		}},
 		{"credential", resources.CredentialID, func(callCtx context.Context) error {
-			_, err := admin.ManagedCredentials.DeleteInferenceCredential(callCtx, &adminv1.DeleteInferenceCredentialRequest{Scope: &commonv1.ResourceScope{}, InferenceCredentialId: resources.CredentialID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential"})
+			_, err := admin.ManagedCredentials.DeleteInferenceCredential(callCtx, &adminv1.DeleteInferenceCredentialRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:credential"})
 			return err
 		}},
 		{"intelligence-profile", resources.IntelligenceProfileID, func(callCtx context.Context) error {
@@ -526,15 +527,15 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 			return err
 		}},
 		{"capability", resources.CapabilityVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: &commonv1.ResourceScope{}, InferenceCatalogVersionId: resources.CapabilityVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:capability"})
+			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:capability"})
 			return err
 		}},
 		{"model", resources.ModelVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: &commonv1.ResourceScope{}, InferenceCatalogVersionId: resources.ModelVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:model"})
+			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:model"})
 			return err
 		}},
 		{"endpoint", resources.EndpointVersionID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: &commonv1.ResourceScope{}, InferenceCatalogVersionId: resources.EndpointVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:endpoint"})
+			_, err := admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID, IdempotencyKey: resources.SemanticRuleID + ":cleanup:endpoint"})
 			return err
 		}},
 	}
