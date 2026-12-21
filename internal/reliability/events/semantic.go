@@ -24,10 +24,13 @@ import (
 const maxSemanticMaintenanceObservations = 1024
 
 type SemanticBackfillResult struct {
-	SemanticRuleID                       string `json:"semanticRuleId"`
-	EmbeddingBindingKey                  string `json:"embeddingBindingKey"`
-	Selected, Generated, Skipped, Failed int32  `json:"selected,omitempty" json:"generated,omitempty" json:"skipped,omitempty" json:"failed,omitempty"`
-	OperationID                          string `json:"operationId,omitempty"`
+	SemanticRuleID      string `json:"semanticRuleId"`
+	EmbeddingBindingKey string `json:"embeddingBindingKey"`
+	Selected            int32  `json:"selected,omitempty"`
+	Generated           int32  `json:"generated,omitempty"`
+	Skipped             int32  `json:"skipped,omitempty"`
+	Failed              int32  `json:"failed,omitempty"`
+	OperationID         string `json:"operationId,omitempty"`
 }
 type SemanticMaintenanceObservation struct {
 	Sequence        int    `json:"sequence"`
@@ -83,18 +86,20 @@ type SemanticTransactionNegativeResult struct {
 	GraphAbsenceProved                                                                    bool
 }
 type SemanticFaultEvidence struct {
-	SchemaVersion                 int    `json:"schemaVersion"`
-	Disposition                   string `json:"disposition"`
-	FailureCategory               string `json:"failureCategory,omitempty"`
-	BackoffHonored, OperatorRetry bool   `json:"backoffHonored" json:"operatorRetry"`
+	SchemaVersion   int    `json:"schemaVersion"`
+	Disposition     string `json:"disposition"`
+	FailureCategory string `json:"failureCategory,omitempty"`
+	BackoffHonored  bool   `json:"backoffHonored"`
+	OperatorRetry   bool   `json:"operatorRetry"`
 }
 type SemanticOrderingEvidence struct {
-	SchemaVersion               int                         `json:"schemaVersion"`
-	OlderRevision               uint64                      `json:"olderRevision"`
-	NewerCommit                 SemanticGraphMutationResult `json:"newerCommit"`
-	GateSequence                int                         `json:"gateSequence"`
-	OlderSkipped                int32                       `json:"olderSkipped"`
-	BeforeRelease, AfterRelease SemanticSearchEvidence      `json:"beforeRelease" json:"afterRelease"`
+	SchemaVersion int                         `json:"schemaVersion"`
+	OlderRevision uint64                      `json:"olderRevision"`
+	NewerCommit   SemanticGraphMutationResult `json:"newerCommit"`
+	GateSequence  int                         `json:"gateSequence"`
+	OlderSkipped  int32                       `json:"olderSkipped"`
+	BeforeRelease SemanticSearchEvidence      `json:"beforeRelease"`
+	AfterRelease  SemanticSearchEvidence      `json:"afterRelease"`
 }
 type SemanticWorkCheckpointV1 struct {
 	SchemaVersion                                                                                    int
