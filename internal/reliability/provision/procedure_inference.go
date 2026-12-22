@@ -342,17 +342,6 @@ func cleanupProcedureInferenceResources(ctx context.Context, admin *mycel.AdminC
 		id       string
 		call     func(context.Context) error
 	}{
-		{"access-policy", resources.AccessPolicyID, func(callCtx context.Context) error {
-			item, err := admin.InferenceAuthorization.GetInferenceAuthorizationPolicy(callCtx, &adminv1.GetInferenceAuthorizationPolicyRequest{ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID})
-			if err != nil {
-				return err
-			}
-			_, err = admin.InferenceAuthorization.ExpireInferenceAuthorizationPolicy(callCtx, &adminv1.ExpireInferenceAuthorizationPolicyRequest{
-				ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID,
-				Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetPolicy().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:policy:%d", resources.ProcedureID, pass.Round),
-			})
-			return err
-		}},
 		{"credential-grant", resources.CredentialGrantID, func(callCtx context.Context) error {
 			item, err := admin.InferenceAuthorization.GetInferenceCredentialGrant(callCtx, &adminv1.GetInferenceCredentialGrantRequest{ResourceScope: managedScope, InferenceCredentialGrantId: resources.CredentialGrantID})
 			if err != nil {
@@ -361,6 +350,17 @@ func cleanupProcedureInferenceResources(ctx context.Context, admin *mycel.AdminC
 			_, err = admin.InferenceAuthorization.RevokeInferenceCredentialGrant(callCtx, &adminv1.RevokeInferenceCredentialGrantRequest{
 				ResourceScope: managedScope, InferenceCredentialGrantId: resources.CredentialGrantID,
 				Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetGrant().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:grant:%d", resources.ProcedureID, pass.Round),
+			})
+			return err
+		}},
+		{"access-policy", resources.AccessPolicyID, func(callCtx context.Context) error {
+			item, err := admin.InferenceAuthorization.GetInferenceAuthorizationPolicy(callCtx, &adminv1.GetInferenceAuthorizationPolicyRequest{ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceAuthorization.ExpireInferenceAuthorizationPolicy(callCtx, &adminv1.ExpireInferenceAuthorizationPolicyRequest{
+				ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID,
+				Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetPolicy().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:policy:%d", resources.ProcedureID, pass.Round),
 			})
 			return err
 		}},
