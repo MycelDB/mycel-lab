@@ -223,14 +223,25 @@ func semanticRuleForCreate(resources *ScenarioResources) (*semanticDefinitionReq
 }
 
 func CreateSemanticRule(ctx context.Context, admin *mycel.AdminClient, resources *ScenarioResources) error {
+	return CreateSemanticRuleWithGraphAdmin(ctx, admin, admin, resources)
+}
+
+// CreateSemanticRuleWithGraphAdmin uses the system-group admin for catalog and
+// index mutations, while routing the initial embedding-definition creation to
+// the owning graph-partition leader. Those leaders are not required to be the
+// same daemon in a multi-node cluster.
+func CreateSemanticRuleWithGraphAdmin(ctx context.Context, admin, graphAdmin *mycel.AdminClient, resources *ScenarioResources) error {
 	request, err := semanticRuleForCreate(resources)
 	if err != nil {
 		return err
 	}
 	semantic := resources.Semantic
 	if semantic.EmbeddingDefinitionID == "" {
-		definition, callErr := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateEmbeddingDefinitionResponse, error) {
-			return admin.EmbeddingDefinitions.CreateEmbeddingDefinition(callCtx, &adminv1.CreateEmbeddingDefinitionRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, Key: semantic.SemanticRuleKey, DisplayName: semantic.SemanticRuleKey, IdempotencyKey: resources.RunID + ":semantic:definition"})
+		if graphAdmin == nil {
+			graphAdmin = admin
+		}
+		definition, callErr := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.CreateEmbeddingDefinitionResponse, error) {
+			return graphAdmin.EmbeddingDefinitions.CreateEmbeddingDefinition(callCtx, &adminv1.CreateEmbeddingDefinitionRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, Key: semantic.SemanticRuleKey, DisplayName: semantic.SemanticRuleKey, IdempotencyKey: resources.RunID + ":semantic:definition"})
 		})
 		if callErr != nil {
 			return semanticOperationFailed(semantic, "embedding-definition", callErr)
@@ -487,11 +498,15 @@ func semanticOperationFailed(resources *SemanticResources, resource string, err 
 	setSemanticOperationStatus(resources, resource, "failed", recorded)
 	return returned
 }
-func cleanupSemanticResources(ctx context.Context, admin *mycel.AdminClient, resources *SemanticResources) []string {
-	return cleanupSemanticResourceGraph(ctx, admin, resources, map[*SemanticResources]bool{})
+func cleanupSemanticResources(ctx context.Context, admin *mycel.AdminClient, resources *SemanticResources, graphAdmins ...*mycel.AdminClient) []string {
+	graphAdmin := admin
+	if len(graphAdmins) > 0 && graphAdmins[0] != nil {
+		graphAdmin = graphAdmins[0]
+	}
+	return cleanupSemanticResourceGraph(ctx, admin, graphAdmin, resources, map[*SemanticResources]bool{})
 }
 
-func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient, resources *SemanticResources, seen map[*SemanticResources]bool) []string {
+func cleanupSemanticResourceGraph(ctx context.Context, admin, graphAdmin *mycel.AdminClient, resources *SemanticResources, seen map[*SemanticResources]bool) []string {
 	if resources == nil {
 		return nil
 	}
@@ -521,19 +536,19 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 			return err
 		}},
 		{"retrieval-index", resources.IndexID, func(callCtx context.Context) error {
-			item, err := admin.Indexes.GetIndex(callCtx, &adminv1.GetIndexRequest{Scope: managedScope, IndexId: resources.IndexID})
+			item, err := graphAdmin.Indexes.GetIndex(callCtx, &adminv1.GetIndexRequest{Scope: managedScope, IndexId: resources.IndexID})
 			if err != nil {
 				return err
 			}
-			_, err = admin.Indexes.DeleteIndex(callCtx, &adminv1.DeleteIndexRequest{Scope: managedScope, IndexId: resources.IndexID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetIndex().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:index"})
+			_, err = graphAdmin.Indexes.DeleteIndex(callCtx, &adminv1.DeleteIndexRequest{Scope: managedScope, IndexId: resources.IndexID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetIndex().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:index"})
 			return err
 		}},
 		{"semantic-rule", resources.EmbeddingDefinitionID, func(callCtx context.Context) error {
-			item, err := admin.EmbeddingDefinitions.GetEmbeddingDefinition(callCtx, &adminv1.GetEmbeddingDefinitionRequest{Scope: managedScope, EmbeddingDefinitionId: resources.EmbeddingDefinitionID})
+			item, err := graphAdmin.EmbeddingDefinitions.GetEmbeddingDefinition(callCtx, &adminv1.GetEmbeddingDefinitionRequest{Scope: managedScope, EmbeddingDefinitionId: resources.EmbeddingDefinitionID})
 			if err != nil {
 				return err
 			}
-			_, err = admin.EmbeddingDefinitions.DeleteEmbeddingDefinition(callCtx, &adminv1.DeleteEmbeddingDefinitionRequest{Scope: managedScope, EmbeddingDefinitionId: resources.EmbeddingDefinitionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetEmbeddingDefinition().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:definition"})
+			_, err = graphAdmin.EmbeddingDefinitions.DeleteEmbeddingDefinition(callCtx, &adminv1.DeleteEmbeddingDefinitionRequest{Scope: managedScope, EmbeddingDefinitionId: resources.EmbeddingDefinitionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetEmbeddingDefinition().GetEtag()}, IdempotencyKey: resources.SemanticRuleID + ":cleanup:definition"})
 			return err
 		}},
 		{"inference-profile-version", resources.InferenceProfileVersionID, func(callCtx context.Context) error {
@@ -620,7 +635,11 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 			setSemanticCleanupStatus(resources, step.resource, "not-created", "", nil)
 			continue
 		}
-		callCtx, cancel := admin.AuthCallContext(ctx)
+		callAdmin := admin
+		if step.resource == "retrieval-index" || step.resource == "semantic-rule" {
+			callAdmin = graphAdmin
+		}
+		callCtx, cancel := callAdmin.AuthCallContext(ctx)
 		err := step.call(callCtx)
 		cancel()
 		if err != nil && status.Code(err) != codes.NotFound {
@@ -650,7 +669,7 @@ func cleanupSemanticResourceGraph(ctx context.Context, admin *mycel.AdminClient,
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			failures = append(failures, cleanupSemanticResourceGraph(ctx, admin, children[key], seen)...)
+			failures = append(failures, cleanupSemanticResourceGraph(ctx, admin, graphAdmin, children[key], seen)...)
 		}
 	}
 	return failures

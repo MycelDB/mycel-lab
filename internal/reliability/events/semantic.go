@@ -164,11 +164,7 @@ func executeSemanticEvent(ctx context.Context, resources *provision.ScenarioReso
 	if semantic == nil || semantic.SpaceID == "" || semantic.DomainID == "" {
 		return nil, errors.New("managed semantic scope is incomplete")
 	}
-	adminAddr := view.AdminAddr
-	if eventType == "semantic-rule-create" && semantic.GraphAdminAddr != "" {
-		adminAddr = semantic.GraphAdminAddr
-	}
-	admin, err := mycel.DialAdmin(ctx, mycel.Config{Addr: adminAddr, Username: firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), Password: firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), ClientName: "mycel-lab-managed-retrieval"})
+	admin, err := mycel.DialAdmin(ctx, mycel.Config{Addr: view.AdminAddr, Username: firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), Password: firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), ClientName: "mycel-lab-managed-retrieval"})
 	if err != nil {
 		return nil, fmt.Errorf("dial managed semantic admin: %w", err)
 	}
@@ -178,7 +174,17 @@ func executeSemanticEvent(ctx context.Context, resources *provision.ScenarioReso
 		if err := provision.ValidateSemanticRuleForCreate(ctx, admin, view); err != nil {
 			return nil, err
 		}
-		if err := provision.CreateSemanticRule(ctx, admin, view); err != nil {
+		graphAdmin := admin
+		closeGraphAdmin := func() {}
+		if semantic.GraphAdminAddr != "" && semantic.GraphAdminAddr != view.AdminAddr {
+			graphAdmin, err = mycel.DialAdmin(ctx, mycel.Config{Addr: semantic.GraphAdminAddr, Username: firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), Password: firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), ClientName: "mycel-lab-semantic-graph"})
+			if err != nil {
+				return nil, fmt.Errorf("dial semantic graph admin: %w", err)
+			}
+			closeGraphAdmin = func() { _ = graphAdmin.Close() }
+		}
+		defer closeGraphAdmin()
+		if err := provision.CreateSemanticRuleWithGraphAdmin(ctx, admin, graphAdmin, view); err != nil {
 			return nil, err
 		}
 		return map[string]any{"embeddingDefinitionId": semantic.EmbeddingDefinitionID, "embeddingDefinitionVersionId": semantic.EmbeddingDefinitionVersionID}, nil

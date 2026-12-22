@@ -763,7 +763,41 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 		resources.Cleanup.ErrorCategories = []string{"daemon_connect_failed"}
 		return err
 	}
-	defer func() { closeAdmin() }()
+	var graphAdmin *mycel.AdminClient
+	closeGraphAdmin := func() {}
+	defer func() {
+		closeGraphAdmin()
+		closeAdmin()
+	}()
+	refreshGraphAdmin := func() []string {
+		if resources.Semantic == nil || resources.Semantic.DomainID == "" {
+			return nil
+		}
+		graphAddr, probeErr := SelectSemanticGraphAdminAddr(ctx, resources, opts)
+		if probeErr != nil {
+			return []string{fmt.Sprintf("refresh semantic graph leader: %v", probeErr)}
+		}
+		resources.Semantic.GraphAdminAddr = graphAddr
+		if graphAddr == resources.AdminAddr {
+			if graphAdmin != admin {
+				closeGraphAdmin()
+				graphAdmin = admin
+				closeGraphAdmin = func() {}
+			}
+			return nil
+		}
+		if graphAdmin != nil && graphAdmin.Conn != nil && graphAdmin.Conn.Target() == graphAddr {
+			return nil
+		}
+		newGraphAdmin, newClose, dialErr := openScenarioAdmin(ctx, graphAddr, opts)
+		if dialErr != nil {
+			return []string{fmt.Sprintf("dial refreshed semantic graph leader %s: %v", graphAddr, dialErr)}
+		}
+		oldClose := closeGraphAdmin
+		graphAdmin, closeGraphAdmin = newGraphAdmin, newClose
+		oldClose()
+		return nil
+	}
 	refreshControlPlaneAdmin := func() []string {
 		if resources.Semantic == nil {
 			return nil
@@ -782,8 +816,13 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 		if dialErr != nil {
 			return []string{fmt.Sprintf("dial refreshed semantic control-plane leader %s: %v", resources.AdminAddr, dialErr)}
 		}
+		oldAdmin := admin
 		oldClose := closeAdmin
 		admin, closeAdmin = newAdmin, newClose
+		if graphAdmin == oldAdmin {
+			graphAdmin = admin
+			closeGraphAdmin = func() {}
+		}
 		oldClose()
 		return nil
 	}
@@ -791,17 +830,17 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 	procedurePass := 0
 	errs := cleanupAcrossSpaceBarrier(
 		func() []string {
-			failures := refreshControlPlaneAdmin()
+			failures := append(refreshControlPlaneAdmin(), refreshGraphAdmin()...)
 			procedurePass++
 			passName := "pre-space-barrier"
 			if procedurePass > 1 {
 				passName = "post-space-barrier"
 			}
 			failures = append(failures, cleanupProcedureInferenceResources(ctx, admin, resources.ProcedureInference, procedureInferenceCleanupPass{Round: procedureRound, Name: passName})...)
-			return append(failures, cleanupSemanticResources(ctx, admin, resources.Semantic)...)
+			return append(failures, cleanupSemanticResources(ctx, admin, resources.Semantic, graphAdmin)...)
 		},
 		func() []string {
-			failures := refreshControlPlaneAdmin()
+			failures := append(refreshControlPlaneAdmin(), refreshGraphAdmin()...)
 			seenSpaces := map[string]bool{}
 			spaces := append([]Space(nil), resources.Spaces...)
 			sort.Slice(spaces, func(i, j int) bool { return spaces[i].Name > spaces[j].Name })
@@ -821,6 +860,7 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 		},
 	)
 	errs = append(errs, refreshControlPlaneAdmin()...)
+	errs = append(errs, refreshGraphAdmin()...)
 	for _, p := range resources.Principals {
 		if p.PrincipalID == "" {
 			continue
