@@ -32,6 +32,8 @@ func ValidateManagedProviderBudgetStatusIdentity(value *ManagedProviderBudgetSta
 	return nil
 }
 
+const managedGenerationActorPrincipalID = "6ba449d3-61a1-57e8-97a8-b053466f14ae"
+
 type semanticDefinitionRequest struct {
 	SpaceID                 string
 	DomainID                string
@@ -167,7 +169,7 @@ func provisionSemanticResources(ctx context.Context, admin *mycel.AdminClient, r
 	semanticOperationCompleted(semantic, "intelligence-profile")
 
 	grant, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceCredentialGrantResponse, error) {
-		return admin.InferenceAuthorization.CreateInferenceCredentialGrant(callCtx, &adminv1.CreateInferenceCredentialGrantRequest{ResourceScope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, InferenceCredentialId: semantic.CredentialID, WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, PrincipalId: semantic.TargetPrincipalID}, Operations: []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_EMBEDDINGS}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_MANAGED_GENERATION, commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_RETRIEVAL}, InferenceProfileVersionIds: []string{semantic.InferenceProfileVersionID}, CapabilityVersionIds: []string{semantic.CapabilityVersionID}, ActorPrincipalIds: []string{semantic.TargetPrincipalID}, OnBehalfOfPrincipalIds: []string{semantic.TargetPrincipalID}, IdempotencyKey: resources.RunID + ":semantic:grant"})
+		return admin.InferenceAuthorization.CreateInferenceCredentialGrant(callCtx, &adminv1.CreateInferenceCredentialGrantRequest{ResourceScope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, InferenceCredentialId: semantic.CredentialID, WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, PrincipalId: semantic.TargetPrincipalID}, Operations: []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_EMBEDDINGS}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_MANAGED_GENERATION, commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_RETRIEVAL}, InferenceProfileVersionIds: []string{semantic.InferenceProfileVersionID}, CapabilityVersionIds: []string{semantic.CapabilityVersionID}, ActorPrincipalIds: []string{semantic.TargetPrincipalID, managedGenerationActorPrincipalID}, OnBehalfOfPrincipalIds: []string{semantic.TargetPrincipalID}, IdempotencyKey: resources.RunID + ":semantic:grant"})
 	})
 	if err != nil {
 		return semanticOperationFailed(semantic, "credential-grant", err)
