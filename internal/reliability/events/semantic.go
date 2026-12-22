@@ -169,57 +169,58 @@ func executeSemanticEvent(ctx context.Context, resources *provision.ScenarioReso
 		return nil, fmt.Errorf("dial managed semantic admin: %w", err)
 	}
 	defer admin.Close()
+	graphAdmin := admin
+	closeGraphAdmin := func() {}
+	if semantic.GraphAdminAddr != "" && semantic.GraphAdminAddr != view.AdminAddr {
+		graphAdmin, err = mycel.DialAdmin(ctx, mycel.Config{Addr: semantic.GraphAdminAddr, Username: firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), Password: firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), ClientName: "mycel-lab-semantic-graph"})
+		if err != nil {
+			return nil, fmt.Errorf("dial semantic graph admin: %w", err)
+		}
+		closeGraphAdmin = func() { _ = graphAdmin.Close() }
+	}
+	defer closeGraphAdmin()
 	switch eventType {
 	case "semantic-rule-create":
 		if err := provision.ValidateSemanticRuleForCreate(ctx, admin, view); err != nil {
 			return nil, err
 		}
-		graphAdmin := admin
-		closeGraphAdmin := func() {}
-		if semantic.GraphAdminAddr != "" && semantic.GraphAdminAddr != view.AdminAddr {
-			graphAdmin, err = mycel.DialAdmin(ctx, mycel.Config{Addr: semantic.GraphAdminAddr, Username: firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), Password: firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), ClientName: "mycel-lab-semantic-graph"})
-			if err != nil {
-				return nil, fmt.Errorf("dial semantic graph admin: %w", err)
-			}
-			closeGraphAdmin = func() { _ = graphAdmin.Close() }
-		}
-		defer closeGraphAdmin()
+
 		if err := provision.CreateSemanticRuleWithGraphAdmin(ctx, admin, graphAdmin, view); err != nil {
 			return nil, err
 		}
 		return map[string]any{"embeddingDefinitionId": semantic.EmbeddingDefinitionID, "embeddingDefinitionVersionId": semantic.EmbeddingDefinitionVersionID}, nil
 	case "semantic-backfill":
-		return startSemanticBackfill(ctx, admin, semantic, view.RunID)
+		return startSemanticBackfill(ctx, graphAdmin, semantic, view.RunID)
 	case "semantic-maintenance-await":
-		return awaitSemanticMaintenance(ctx, admin, semantic, target)
+		return awaitSemanticMaintenance(ctx, graphAdmin, semantic, target)
 	case "semantic-work-assert":
-		return awaitSemanticMaintenance(ctx, admin, semantic, target)
+		return awaitSemanticMaintenance(ctx, graphAdmin, semantic, target)
 	case "semantic-search-assert":
 		return executeSemanticSearchAssertion(ctx, view, target)
 	case "semantic-unauthorized-search":
 		return executeSemanticUnauthorizedSearch(ctx, view, target)
 	case "semantic-reliability-assert":
-		evidence, err := assertSemanticReliability(ctx, admin, semantic, target)
+		evidence, err := assertSemanticReliability(ctx, graphAdmin, semantic, target)
 		if err == nil {
 			captureSemanticReliability(view, target, evidence)
 		}
 		return evidence, err
 	case "semantic-provider-budget-reconcile":
-		return reconcileManagedInferenceBudget(ctx, admin, semantic, target)
+		return reconcileManagedInferenceBudget(ctx, graphAdmin, semantic, target)
 	case "semantic-rebuild":
-		return startSemanticRebuild(ctx, admin, semantic, view.RunID)
+		return startSemanticRebuild(ctx, graphAdmin, semantic, view.RunID)
 	case "semantic-rule-enable":
-		return setManagedDefinitionEnabled(ctx, admin, semantic, boolTarget(target, "enabled", true), view.RunID)
+		return setManagedDefinitionEnabled(ctx, graphAdmin, semantic, boolTarget(target, "enabled", true), view.RunID)
 	case "semantic-rule-projection-update":
 		return nil, errors.New("managed embedding definitions are immutable; create and activate a new definition version")
 	case "semantic-transaction-negative":
 		return executeSemanticTransactionNegative(ctx, view, target)
 	case "semantic-domain-peer-create":
-		return executeSemanticDomainPeerCreate(ctx, admin, view, target)
+		return executeSemanticDomainPeerCreate(ctx, graphAdmin, view, target)
 	case "semantic-domain-isolation-assert":
 		return executeSemanticDomainIsolation(ctx, view, target)
 	case "semantic-route-create":
-		return executeSemanticRouteCreate(ctx, admin, view, target)
+		return executeSemanticRouteCreate(ctx, graphAdmin, view, target)
 	case "semantic-route-bind", "semantic-model-config-update":
 		return nil, errors.New("managed inference routes are immutable profile-version dependencies")
 	default:

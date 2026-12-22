@@ -256,8 +256,11 @@ func CreateSemanticRuleWithGraphAdmin(ctx context.Context, admin, graphAdmin *my
 	if request.DefinitionID == "" {
 		request.DefinitionID = semantic.EmbeddingDefinitionID
 	}
-	version, callErr := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateEmbeddingDefinitionVersionResponse, error) {
-		return admin.EmbeddingDefinitions.CreateEmbeddingDefinitionVersion(callCtx, &adminv1.CreateEmbeddingDefinitionVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, EmbeddingDefinitionId: request.DefinitionID, EmbeddingTypeId: request.EmbeddingTypeID, GenerationMode: adminv1.EmbeddingGenerationMode_EMBEDDING_GENERATION_MODE_MYCEL_MANAGED, FieldBindings: request.Fields, ManagedGenerationProfileVersionId: request.ManagedProfileVersionID, QueryInferenceProfileVersionId: request.QueryProfileVersionID, IdempotencyKey: resources.RunID + ":semantic:definition-version"})
+	if graphAdmin == nil {
+		graphAdmin = admin
+	}
+	version, callErr := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.CreateEmbeddingDefinitionVersionResponse, error) {
+		return graphAdmin.EmbeddingDefinitions.CreateEmbeddingDefinitionVersion(callCtx, &adminv1.CreateEmbeddingDefinitionVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, EmbeddingDefinitionId: request.DefinitionID, EmbeddingTypeId: request.EmbeddingTypeID, GenerationMode: adminv1.EmbeddingGenerationMode_EMBEDDING_GENERATION_MODE_MYCEL_MANAGED, FieldBindings: request.Fields, ManagedGenerationProfileVersionId: request.ManagedProfileVersionID, QueryInferenceProfileVersionId: request.QueryProfileVersionID, IdempotencyKey: resources.RunID + ":semantic:definition-version"})
 	})
 	if callErr != nil {
 		return semanticOperationFailed(semantic, "embedding-definition", callErr)
@@ -268,8 +271,8 @@ func CreateSemanticRuleWithGraphAdmin(ctx context.Context, admin, graphAdmin *my
 	semantic.EmbeddingDefinitionVersionID = version.GetEmbeddingDefinitionVersion().GetEmbeddingDefinitionVersionId()
 	semantic.SemanticRuleID = semantic.EmbeddingDefinitionID
 	semanticOperationCompleted(semantic, "embedding-definition")
-	index, indexErr := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateIndexResponse, error) {
-		return admin.Indexes.CreateIndex(callCtx, &adminv1.CreateIndexRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, Key: semantic.SemanticRuleKey + ":vector-index", DisplayName: semantic.SemanticRuleKey + " vector index", Kind: adminv1.IndexKind_INDEX_KIND_VECTOR, IdempotencyKey: resources.RunID + ":semantic:index"})
+	index, indexErr := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.CreateIndexResponse, error) {
+		return graphAdmin.Indexes.CreateIndex(callCtx, &adminv1.CreateIndexRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, Key: semantic.SemanticRuleKey + ":vector-index", DisplayName: semantic.SemanticRuleKey + " vector index", Kind: adminv1.IndexKind_INDEX_KIND_VECTOR, IdempotencyKey: resources.RunID + ":semantic:index"})
 	})
 	if indexErr != nil {
 		return semanticOperationFailed(semantic, "retrieval-index", indexErr)
@@ -278,12 +281,12 @@ func CreateSemanticRuleWithGraphAdmin(ctx context.Context, admin, graphAdmin *my
 		return semanticOperationFailed(semantic, "retrieval-index", errors.New("managed vector index response is incomplete"))
 	}
 	semantic.IndexID = index.GetIndex().GetIndexId()
-	indexVersion, indexErr := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateIndexVersionResponse, error) {
-		current, err := admin.Indexes.GetIndex(callCtx, &adminv1.GetIndexRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, IndexId: semantic.IndexID})
+	indexVersion, indexErr := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.CreateIndexVersionResponse, error) {
+		current, err := graphAdmin.Indexes.GetIndex(callCtx, &adminv1.GetIndexRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, IndexId: semantic.IndexID})
 		if err != nil {
 			return nil, err
 		}
-		return admin.Indexes.CreateIndexVersion(callCtx, &adminv1.CreateIndexVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, IndexId: semantic.IndexID, Membership: &adminv1.IndexMembershipDefinition{EmbeddingDefinitionVersionIds: []string{semantic.EmbeddingDefinitionVersionID}}, IndexPrecondition: &commonv1.EtagPrecondition{Etag: current.GetIndex().GetEtag()}, VectorConfiguration: &adminv1.VectorIndexConfiguration{EmbeddingTypeId: semantic.EmbeddingTypeID, EmbeddingTypeFingerprint: semantic.EmbeddingTypeFingerprint, Metric: commonv1.VectorMetric_VECTOR_METRIC_COSINE, PermittedAlgorithms: []adminv1.IndexAlgorithm{adminv1.IndexAlgorithm_INDEX_ALGORITHM_FLAT, adminv1.IndexAlgorithm_INDEX_ALGORITHM_HNSW}}, IdempotencyKey: resources.RunID + ":semantic:index-version"})
+		return graphAdmin.Indexes.CreateIndexVersion(callCtx, &adminv1.CreateIndexVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, IndexId: semantic.IndexID, Membership: &adminv1.IndexMembershipDefinition{EmbeddingDefinitionVersionIds: []string{semantic.EmbeddingDefinitionVersionID}}, IndexPrecondition: &commonv1.EtagPrecondition{Etag: current.GetIndex().GetEtag()}, VectorConfiguration: &adminv1.VectorIndexConfiguration{EmbeddingTypeId: semantic.EmbeddingTypeID, EmbeddingTypeFingerprint: semantic.EmbeddingTypeFingerprint, Metric: commonv1.VectorMetric_VECTOR_METRIC_COSINE, PermittedAlgorithms: []adminv1.IndexAlgorithm{adminv1.IndexAlgorithm_INDEX_ALGORITHM_FLAT, adminv1.IndexAlgorithm_INDEX_ALGORITHM_HNSW}}, IdempotencyKey: resources.RunID + ":semantic:index-version"})
 	})
 	if indexErr != nil {
 		return semanticOperationFailed(semantic, "retrieval-index", indexErr)
@@ -293,7 +296,7 @@ func CreateSemanticRuleWithGraphAdmin(ctx context.Context, admin, graphAdmin *my
 	}
 	semantic.IndexVersionID = indexVersion.GetIndexVersion().GetIndexVersionId()
 	semanticOperationCompleted(semantic, "retrieval-index")
-	return waitForSemanticRuleReadiness(ctx, admin, resources, semantic.LiveProvider)
+	return waitForSemanticRuleReadiness(ctx, graphAdmin, resources, semantic.LiveProvider)
 }
 
 func waitForSemanticRuleReadiness(ctx context.Context, admin *mycel.AdminClient, scenario *ScenarioResources, requireBudget bool) error {
