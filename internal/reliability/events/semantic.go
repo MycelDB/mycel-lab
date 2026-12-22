@@ -587,7 +587,14 @@ func dialGraphActorGroup(ctx context.Context, resources *provision.ScenarioResou
 		if assignment.AccessToken == "" {
 			return nil, assignment, errors.New("graph actor access token is unavailable")
 		}
-		client, err := mycel.Dial(ctx, mycel.Config{Addr: assignment.DaemonAddr, AccessToken: assignment.AccessToken, RefreshToken: assignment.RefreshToken, ClientName: "mycel-lab-managed-retrieval"})
+		addr := assignment.DaemonAddr
+		if groupName == "" && resources.Semantic != nil && resources.Semantic.GraphAdminAddr != "" {
+			// Semantic retrieval is graph-scoped: send the request to the
+			// owning graph-partition leader. Managed inference control-plane
+			// reads are bridged explicitly to the System leader by myceld.
+			addr = resources.Semantic.GraphAdminAddr
+		}
+		client, err := mycel.Dial(ctx, mycel.Config{Addr: addr, AccessToken: assignment.AccessToken, RefreshToken: assignment.RefreshToken, ClientName: "mycel-lab-managed-retrieval"})
 		if err != nil {
 			return nil, assignment, err
 		}
