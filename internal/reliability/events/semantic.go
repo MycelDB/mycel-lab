@@ -298,6 +298,9 @@ func awaitSemanticMaintenance(ctx context.Context, admin *mycel.AdminClient, sem
 		}
 		result.Observations = append(result.Observations, observation)
 		if observation.Converged {
+			if err := activateSemanticIndexVersion(ctx, admin, semantic); err != nil {
+				return result, err
+			}
 			result.Converged = true
 			return result, nil
 		}
@@ -311,6 +314,41 @@ func awaitSemanticMaintenance(ctx context.Context, admin *mycel.AdminClient, sem
 }
 func awaitScopedSemanticMaintenance(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources, _ time.Duration, _ any) (SemanticMaintenanceResult, error) {
 	return awaitSemanticMaintenance(ctx, admin, semantic, nil)
+}
+
+func activateSemanticIndexVersion(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources) error {
+	if admin == nil || semantic == nil || semantic.IndexID == "" || semantic.IndexVersionID == "" {
+		return nil
+	}
+	getCtx, cancel := admin.AuthCallContext(ctx)
+	current, err := admin.Indexes.GetIndexVersion(getCtx, &adminv1.GetIndexVersionRequest{
+		Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
+		IndexVersionId: semantic.IndexVersionID,
+	})
+	cancel()
+	if err != nil {
+		return err
+	}
+	version := current.GetIndexVersion()
+	if version == nil {
+		return errors.New("managed retrieval index version response is incomplete")
+	}
+	if version.GetLifecycle() == adminv1.IndexVersionLifecycle_INDEX_VERSION_LIFECYCLE_ACTIVE {
+		return nil
+	}
+	if version.GetLifecycle() != adminv1.IndexVersionLifecycle_INDEX_VERSION_LIFECYCLE_PREPARING {
+		return fmt.Errorf("managed retrieval index version is not activatable: %s", version.GetLifecycle().String())
+	}
+	idempotencyKey := semantic.IndexVersionID + ":semantic:index-activate"
+	callCtx, cancel := admin.AuthCallContext(ctx)
+	_, err = admin.Indexes.ActivateIndexVersion(callCtx, &adminv1.ActivateIndexVersionRequest{
+		Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
+		IndexVersionId: semantic.IndexVersionID,
+		Precondition: &commonv1.EtagPrecondition{Etag: version.GetEtag()},
+		IdempotencyKey: idempotencyKey,
+	})
+	cancel()
+	return err
 }
 
 func assertSemanticReliability(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources, target map[string]any) (SemanticReliabilityEvidence, error) {
