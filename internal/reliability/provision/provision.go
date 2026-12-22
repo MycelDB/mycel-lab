@@ -174,6 +174,7 @@ type SemanticResources struct {
 	Routes                            map[string]*SemanticResources `json:"routes,omitempty"`
 	TargetActorID                     string                        `json:"targetActorId"`
 	TargetPrincipalID                 string                        `json:"-"`
+	GraphAdminAddr                    string                        `json:"graphAdminAddr,omitempty"`
 	LiveProvider                      bool                          `json:"-"`
 	ExpectedManagedBudget             *ManagedProviderBudgetPolicy  `json:"-"`
 	SpaceID                           string                        `json:"spaceId,omitempty"`
@@ -648,6 +649,17 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 			}
 			return fmt.Errorf("provision semantic resources: %w", err)
 		}
+		graphAdminAddr, graphErr := SelectSemanticGraphAdminAddr(ctx, resources, opts)
+		if graphErr != nil {
+			rollbackCtx, rollbackCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			rollbackFailures := cleanupSemanticResources(rollbackCtx, admin, resources.Semantic)
+			rollbackCancel()
+			if len(rollbackFailures) > 0 {
+				return errors.Join(fmt.Errorf("select semantic graph leader: %w", graphErr), fmt.Errorf("semantic rollback: %s", strings.Join(rollbackFailures, "; ")))
+			}
+			return fmt.Errorf("select semantic graph leader: %w", graphErr)
+		}
+		resources.Semantic.GraphAdminAddr = graphAdminAddr
 	}
 	for i := range resources.Assignments {
 		a := &resources.Assignments[i]
@@ -672,6 +684,49 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 		a.TokenExpires = session.AccessTokenExpireTime
 	}
 	return nil
+}
+
+// SelectSemanticGraphAdminAddr probes a domain-scoped linearizable admin read
+// on every daemon and returns the endpoint serving the owning graph partition
+// leader. The system-group leader is not sufficient for semantic definition and
+// index writes because those operations also fence the target graph domain.
+func SelectSemanticGraphAdminAddr(ctx context.Context, resources *ScenarioResources, opts Options) (string, error) {
+	if resources == nil || resources.Semantic == nil || resources.Semantic.DomainID == "" {
+		return "", errors.New("semantic graph leader probe requires a semantic domain")
+	}
+	addresses := make([]string, 0, len(resources.DaemonAddrs)+1)
+	seen := map[string]struct{}{}
+	for _, raw := range append([]string{resources.AdminAddr}, resources.DaemonAddrs...) {
+		addr := strings.TrimSpace(raw)
+		if addr == "" {
+			continue
+		}
+		if _, ok := seen[addr]; ok {
+			continue
+		}
+		seen[addr] = struct{}{}
+		addresses = append(addresses, addr)
+	}
+	var lastErr error
+	for _, addr := range addresses {
+		probe, closeProbe, err := openScenarioAdmin(ctx, addr, opts)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		callCtx, cancel := probe.AuthCallContext(ctx)
+		_, err = probe.Schema.GetDomainSchema(callCtx, &adminv1.GetDomainSchemaRequest{DomainId: resources.Semantic.DomainID})
+		cancel()
+		closeProbe()
+		if err == nil || status.Code(err) == codes.NotFound {
+			return addr, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = errors.New("no daemon endpoints available")
+	}
+	return "", fmt.Errorf("semantic graph leader probe did not find a linearizable endpoint: %w", lastErr)
 }
 
 func refreshSemanticTargetAssignment(resources *ScenarioResources) {
@@ -708,21 +763,45 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 		resources.Cleanup.ErrorCategories = []string{"daemon_connect_failed"}
 		return err
 	}
-	defer closeAdmin()
+	defer func() { closeAdmin() }()
+	refreshControlPlaneAdmin := func() []string {
+		if resources.Semantic == nil {
+			return nil
+		}
+		previousAddr := resources.AdminAddr
+		_, probeErr := ReadSemanticAdminAcrossDaemons(ctx, admin, previousAddr, resources, func(callCtx context.Context, client *mycel.AdminClient) (*adminv1.ListInferenceEndpointsResponse, error) {
+			return client.InferenceCatalog.ListInferenceEndpoints(callCtx, &adminv1.ListInferenceEndpointsRequest{})
+		})
+		if probeErr != nil {
+			return []string{fmt.Sprintf("refresh semantic control-plane leader: %v", probeErr)}
+		}
+		if resources.AdminAddr == previousAddr {
+			return nil
+		}
+		newAdmin, newClose, dialErr := openScenarioAdmin(ctx, resources.AdminAddr, opts)
+		if dialErr != nil {
+			return []string{fmt.Sprintf("dial refreshed semantic control-plane leader %s: %v", resources.AdminAddr, dialErr)}
+		}
+		oldClose := closeAdmin
+		admin, closeAdmin = newAdmin, newClose
+		oldClose()
+		return nil
+	}
 	procedureRound := nextProcedureInferenceCleanupRound(resources.ProcedureInference)
 	procedurePass := 0
 	errs := cleanupAcrossSpaceBarrier(
 		func() []string {
+			failures := refreshControlPlaneAdmin()
 			procedurePass++
 			passName := "pre-space-barrier"
 			if procedurePass > 1 {
 				passName = "post-space-barrier"
 			}
-			failures := cleanupProcedureInferenceResources(ctx, admin, resources.ProcedureInference, procedureInferenceCleanupPass{Round: procedureRound, Name: passName})
+			failures = append(failures, cleanupProcedureInferenceResources(ctx, admin, resources.ProcedureInference, procedureInferenceCleanupPass{Round: procedureRound, Name: passName})...)
 			return append(failures, cleanupSemanticResources(ctx, admin, resources.Semantic)...)
 		},
 		func() []string {
-			var failures []string
+			failures := refreshControlPlaneAdmin()
 			seenSpaces := map[string]bool{}
 			spaces := append([]Space(nil), resources.Spaces...)
 			sort.Slice(spaces, func(i, j int) bool { return spaces[i].Name > spaces[j].Name })
@@ -741,6 +820,7 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 			return failures
 		},
 	)
+	errs = append(errs, refreshControlPlaneAdmin()...)
 	for _, p := range resources.Principals {
 		if p.PrincipalID == "" {
 			continue

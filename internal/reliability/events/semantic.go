@@ -164,7 +164,11 @@ func executeSemanticEvent(ctx context.Context, resources *provision.ScenarioReso
 	if semantic == nil || semantic.SpaceID == "" || semantic.DomainID == "" {
 		return nil, errors.New("managed semantic scope is incomplete")
 	}
-	admin, err := mycel.DialAdmin(ctx, mycel.Config{Addr: view.AdminAddr, Username: firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), Password: firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), ClientName: "mycel-lab-managed-retrieval"})
+	adminAddr := view.AdminAddr
+	if eventType == "semantic-rule-create" && semantic.GraphAdminAddr != "" {
+		adminAddr = semantic.GraphAdminAddr
+	}
+	admin, err := mycel.DialAdmin(ctx, mycel.Config{Addr: adminAddr, Username: firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), Password: firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), ClientName: "mycel-lab-managed-retrieval"})
 	if err != nil {
 		return nil, fmt.Errorf("dial managed semantic admin: %w", err)
 	}
@@ -322,7 +326,7 @@ func activateSemanticIndexVersion(ctx context.Context, admin *mycel.AdminClient,
 	}
 	getCtx, cancel := admin.AuthCallContext(ctx)
 	current, err := admin.Indexes.GetIndexVersion(getCtx, &adminv1.GetIndexVersionRequest{
-		Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
+		Scope:          &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
 		IndexVersionId: semantic.IndexVersionID,
 	})
 	cancel()
@@ -342,9 +346,9 @@ func activateSemanticIndexVersion(ctx context.Context, admin *mycel.AdminClient,
 	idempotencyKey := semantic.IndexVersionID + ":semantic:index-activate"
 	callCtx, cancel := admin.AuthCallContext(ctx)
 	_, err = admin.Indexes.ActivateIndexVersion(callCtx, &adminv1.ActivateIndexVersionRequest{
-		Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
+		Scope:          &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
 		IndexVersionId: semantic.IndexVersionID,
-		Precondition: &commonv1.EtagPrecondition{Etag: version.GetEtag()},
+		Precondition:   &commonv1.EtagPrecondition{Etag: version.GetEtag()},
 		IdempotencyKey: idempotencyKey,
 	})
 	cancel()
