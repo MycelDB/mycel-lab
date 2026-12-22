@@ -204,6 +204,8 @@ type SemanticResources struct {
 	CredentialKey                     string                        `json:"credentialKey"`
 	CredentialID                      string                        `json:"credentialId,omitempty"`
 	CredentialGrantID                 string                        `json:"credentialGrantId,omitempty"`
+	InferenceBudgetPolicyID           string                        `json:"inferenceBudgetPolicyId,omitempty"`
+	InferenceBudgetPolicyVersionID    string                        `json:"inferenceBudgetPolicyVersionId,omitempty"`
 	AccessPolicyID                    string                        `json:"accessPolicyId,omitempty"`
 	SemanticRuleKey                   string                        `json:"semanticRuleKey"`
 	SemanticRuleID                    string                        `json:"semanticRuleId,omitempty"`
@@ -439,6 +441,8 @@ func semanticOperationPlan() []struct{ action, resource string } {
 		{"create", "inference-capability"},
 		{"create", "embedding-type"},
 		{"create", "credential"},
+		{"create", "inference-budget-policy"},
+		{"create", "inference-budget-policy-version"},
 		{"create", "intelligence-profile"},
 		{"create", "inference-profile-version"},
 		{"create", "credential-grant"},

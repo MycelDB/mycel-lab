@@ -1083,7 +1083,7 @@ func TestPlanScenarioCreatesDeterministicSafeSemanticPlan(t *testing.T) {
 	if first.Semantic == nil || !reflect.DeepEqual(first.Semantic, second.Semantic) {
 		t.Fatalf("semantic plans are not deterministic: first=%#v second=%#v", first.Semantic, second.Semantic)
 	}
-	wantOperations := []string{"provider-budget-capability", "inference-endpoint", "inference-model", "inference-capability", "embedding-type", "credential", "intelligence-profile", "inference-profile-version", "credential-grant", "access-policy", "embedding-definition", "retrieval-index"}
+	wantOperations := []string{"provider-budget-capability", "inference-endpoint", "inference-model", "inference-capability", "embedding-type", "credential", "inference-budget-policy", "inference-budget-policy-version", "intelligence-profile", "inference-profile-version", "credential-grant", "access-policy", "embedding-definition", "retrieval-index"}
 	for index, want := range wantOperations {
 		if got := first.Semantic.Operations[index]; got.Sequence != index+1 || got.Resource != want || got.Status != "planned" {
 			t.Fatalf("operation[%d]=%#v want resource %q", index, got, want)

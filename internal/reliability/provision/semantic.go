@@ -137,6 +137,47 @@ func provisionSemanticResources(ctx context.Context, admin *mycel.AdminClient, r
 	semantic.CredentialID = credential.GetCredential().GetInferenceCredentialId()
 	semanticOperationCompleted(semantic, "credential")
 
+	budgetPolicy, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceBudgetPolicyResponse, error) {
+		return admin.InferenceBudgets.CreateInferenceBudgetPolicy(callCtx, &adminv1.CreateInferenceBudgetPolicyRequest{
+			Scope: catalogScope, Key: semantic.IntelligenceProfileKey + ":budget", DisplayName: semantic.IntelligenceProfileKey + ":budget",
+			IdempotencyKey: resources.RunID + ":semantic:budget-policy",
+		})
+	})
+	if err != nil {
+		return semanticOperationFailed(semantic, "inference-budget-policy", err)
+	}
+	if budgetPolicy.GetInferenceBudgetPolicy() == nil {
+		return semanticOperationFailed(semantic, "inference-budget-policy", errors.New("managed budget policy response is incomplete"))
+	}
+	semantic.InferenceBudgetPolicyID = budgetPolicy.GetInferenceBudgetPolicy().GetInferenceBudgetPolicyId()
+	semanticOperationCompleted(semantic, "inference-budget-policy")
+	budgetVersion, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceBudgetPolicyVersionResponse, error) {
+		return admin.InferenceBudgets.CreateInferenceBudgetPolicyVersion(callCtx, &adminv1.CreateInferenceBudgetPolicyVersionRequest{
+			Scope: catalogScope, InferenceBudgetPolicyId: semantic.InferenceBudgetPolicyID,
+			Operations: []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_EMBEDDINGS},
+			UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_MANAGED_GENERATION, commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_RETRIEVAL},
+			Limits:     managedInferenceBudgetLimits(plan), PolicyPrecondition: &commonv1.EtagPrecondition{Etag: budgetPolicy.GetInferenceBudgetPolicy().GetEtag()},
+			IdempotencyKey: resources.RunID + ":semantic:budget-version",
+		})
+	})
+	if err != nil {
+		return semanticOperationFailed(semantic, "inference-budget-policy-version", err)
+	}
+	if budgetVersion.GetInferenceBudgetPolicyVersion() == nil {
+		return semanticOperationFailed(semantic, "inference-budget-policy-version", errors.New("managed budget policy version response is incomplete"))
+	}
+	semantic.InferenceBudgetPolicyVersionID = budgetVersion.GetInferenceBudgetPolicyVersion().GetInferenceBudgetPolicyVersionId()
+	semanticOperationCompleted(semantic, "inference-budget-policy-version")
+	_, err = withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.ActivateInferenceBudgetPolicyVersionResponse, error) {
+		return admin.InferenceBudgets.ActivateInferenceBudgetPolicyVersion(callCtx, &adminv1.ActivateInferenceBudgetPolicyVersionRequest{
+			Scope: catalogScope, InferenceBudgetPolicyVersionId: semantic.InferenceBudgetPolicyVersionID,
+			Precondition: &commonv1.EtagPrecondition{Etag: budgetVersion.GetInferenceBudgetPolicyVersion().GetEtag()}, IdempotencyKey: resources.RunID + ":semantic:budget-activate",
+		})
+	})
+	if err != nil {
+		return semanticOperationFailed(semantic, "inference-budget-policy-version", err)
+	}
+
 	profile, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceProfileResponse, error) {
 		return admin.ManagedProfiles.CreateInferenceProfile(callCtx, &adminv1.CreateInferenceProfileRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, Key: semantic.IntelligenceProfileKey, DisplayName: semantic.IntelligenceProfileKey, IdempotencyKey: resources.RunID + ":semantic:profile"})
 	})
@@ -150,7 +191,7 @@ func provisionSemanticResources(ctx context.Context, admin *mycel.AdminClient, r
 	semanticOperationCompleted(semantic, "intelligence-profile")
 	profileETag := append([]byte(nil), profile.GetInferenceProfile().GetEtag()...)
 	profileVersion, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceProfileVersionResponse, error) {
-		return admin.ManagedProfiles.CreateInferenceProfileVersion(callCtx, &adminv1.CreateInferenceProfileVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, InferenceProfileId: semantic.IntelligenceProfileID, Operation: commonv1.InferenceOperation_INFERENCE_OPERATION_EMBEDDINGS, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_MANAGED_GENERATION, commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_RETRIEVAL}, EmbeddingTypeId: semantic.EmbeddingTypeID, ModelVersionId: semantic.ModelVersionID, PreprocessingContract: model.GetInitialVersion().GetModel().GetPreprocessingContract(), OutputContract: model.GetInitialVersion().GetModel().GetOutputContract(), PrivacyRequirement: semanticPrivacyRequirement(plan.Capability.PrivacyClass), RoutePolicy: &commonv1.InferenceRoutePolicy{OrderedTargets: []*commonv1.InferenceRouteTarget{{EndpointVersionId: semantic.EndpointVersionID, ModelVersionId: semantic.ModelVersionID, CapabilityVersionId: semantic.CapabilityVersionID, CredentialId: semantic.CredentialID, Priority: 1}}, MaximumAttempts: 1}, ProfilePrecondition: &commonv1.EtagPrecondition{Etag: profileETag}, IdempotencyKey: resources.RunID + ":semantic:profile-version"})
+		return admin.ManagedProfiles.CreateInferenceProfileVersion(callCtx, &adminv1.CreateInferenceProfileVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, InferenceProfileId: semantic.IntelligenceProfileID, Operation: commonv1.InferenceOperation_INFERENCE_OPERATION_EMBEDDINGS, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_MANAGED_GENERATION, commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_RETRIEVAL}, EmbeddingTypeId: semantic.EmbeddingTypeID, ModelVersionId: semantic.ModelVersionID, BudgetPolicyVersionId: semantic.InferenceBudgetPolicyVersionID, PreprocessingContract: model.GetInitialVersion().GetModel().GetPreprocessingContract(), OutputContract: model.GetInitialVersion().GetModel().GetOutputContract(), PrivacyRequirement: semanticPrivacyRequirement(plan.Capability.PrivacyClass), RoutePolicy: &commonv1.InferenceRoutePolicy{OrderedTargets: []*commonv1.InferenceRouteTarget{{EndpointVersionId: semantic.EndpointVersionID, ModelVersionId: semantic.ModelVersionID, CapabilityVersionId: semantic.CapabilityVersionID, CredentialId: semantic.CredentialID, Priority: 1}}, MaximumAttempts: 1}, ProfilePrecondition: &commonv1.EtagPrecondition{Etag: profileETag}, IdempotencyKey: resources.RunID + ":semantic:profile-version"})
 	})
 	if err != nil {
 		return semanticOperationFailed(semantic, "intelligence-profile", err)
@@ -448,6 +489,55 @@ func semanticEndpointAuthMode(secret string) string {
 func semanticPrivacyRequirement(value string) *commonv1.InferencePrivacyRequirement {
 	class := semanticPrivacyClass(value)
 	return &commonv1.InferencePrivacyRequirement{AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{class}, RequireLocalEndpoint: class == commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY, DisallowThirdParty: class != commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_THIRD_PARTY}
+}
+
+func managedInferenceBudgetLimits(plan *semanticProvisionPlan) *commonv1.InferenceBudgetLimits {
+	if plan == nil || plan.ProviderProfile == nil {
+		return &commonv1.InferenceBudgetLimits{BatchingMode: commonv1.InferenceBatchingMode_INFERENCE_BATCHING_MODE_SINGLE}
+	}
+	budget := plan.ProviderProfile.Profile.Budgets
+	maxRequests := budget.MaxRequests
+	if maxRequests == 0 {
+		maxRequests = budget.MaxOperations
+	}
+	if maxRequests < 0 {
+		maxRequests = 0
+	}
+	maxRetries := budget.MaxRetriesPerRequest
+	if maxRetries < 0 {
+		maxRetries = 0
+	}
+	maxAttempts := maxRequests
+	if maxRetries > 0 && maxRequests > 0 {
+		maxAttempts += maxRequests * maxRetries
+	}
+	maxConcurrent := budget.MaxConcurrentRequests
+	if maxConcurrent == 0 {
+		maxConcurrent = budget.MaxConcurrentOperations
+	}
+	if maxConcurrent < 0 {
+		maxConcurrent = 0
+	}
+	capability := plan.ProviderProfile.Profile.Capabilities.Embedding
+	maxBatchItems := int64(0)
+	if capability != nil && capability.Batching.MaxItems > 0 {
+		maxBatchItems = int64(capability.Batching.MaxItems)
+	}
+	var providerMillisPerRequest, providerMillis int64
+	if budget.RequestTimeout.Duration > 0 {
+		providerMillisPerRequest = budget.RequestTimeout.Duration.Milliseconds()
+	}
+	if budget.TotalTimeout.Duration > 0 {
+		providerMillis = budget.TotalTimeout.Duration.Milliseconds()
+	}
+	return &commonv1.InferenceBudgetLimits{
+		MaximumRequests: maxRequests, MaximumAttempts: maxAttempts, MaximumRetryAttempts: maxRequests * maxRetries,
+		MaximumConcurrentProviderCalls: maxConcurrent, BatchingMode: commonv1.InferenceBatchingMode_INFERENCE_BATCHING_MODE_SINGLE,
+		MaximumBatchItems: maxBatchItems, MaximumInputTokensPerRequest: budget.MaxInputTokensPerRequest,
+		MaximumOutputTokensPerRequest: 0, MaximumInputTokens: budget.MaxInputTokens,
+		MaximumOutputTokens: budget.MaxOutputTokens, MaximumProviderMillisPerRequest: providerMillisPerRequest,
+		MaximumProviderMillis: providerMillis,
+	}
 }
 
 func managedProviderBudgetPolicy(plan *semanticProvisionPlan) *ManagedProviderBudgetPolicy {
