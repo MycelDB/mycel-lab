@@ -12,6 +12,7 @@ capabilities:
     networkClass: local
     privacyClass: local_only
     modelKey: mycel/token-basis-v1-8
+    providerModelName: mycel/token-basis-v1-8
     dimensions: 8
     vectorSpaceKey: mycel/token-basis-v1/8
     fixtureStrategy: token-basis-v1

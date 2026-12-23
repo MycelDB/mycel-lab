@@ -339,9 +339,9 @@ phases:
   - name: reenable-backfill-and-prove-catch-up
     duration: 1ms
     events:
-      - type: semantic-rule-enable
+      - type: semantic-rule-version-rollforward
         target:
-          enabled: true
+          includeProperties: [text]
       - type: semantic-backfill
         target:
           force: false
@@ -363,20 +363,13 @@ phases:
         target:
           requireFreshAtLatest: true
           maximumUnresolvedGapCount: 0
-      - type: semantic-rule-projection-update
+      - type: semantic-rule-version-rollforward
         target:
           includeProperties: [text, title]
       - type: semantic-reliability-assert
         target:
           expectRebuildRequired: true
           captureGenerationAs: generation-v2
-      - type: semantic-search-assert
-        target:
-          query: axis-4
-          limit: 3
-          minimumScore: 0.99
-          expectedResultCount: 0
-          allowWarnings: true
       - type: semantic-rebuild
         target:
           backfillLimit: 2

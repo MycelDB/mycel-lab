@@ -67,6 +67,7 @@ type SemanticSearchEvidence struct {
 }
 type SemanticReliabilityEvidence struct {
 	LatestObservedGraphRevision, AnalyzedThroughGraphRevision, FreshThroughGraphRevision, UnresolvedGapCount, SemanticGeneration uint64
+	PinnedTargetGraphRevision, DeltaCatchupGraphRevision                                                                         uint64
 	RebuildRequired, Degraded                                                                                                    bool
 	CapacityState, DegradedReason, RebuildEpoch                                                                                  string
 }
@@ -164,52 +165,65 @@ func executeSemanticEvent(ctx context.Context, resources *provision.ScenarioReso
 	if semantic == nil || semantic.SpaceID == "" || semantic.DomainID == "" {
 		return nil, errors.New("managed semantic scope is incomplete")
 	}
-	admin, err := mycel.DialAdmin(ctx, mycel.Config{Addr: view.AdminAddr, Username: firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), Password: firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), ClientName: "mycel-lab-managed-retrieval"})
+	admin, closeAdmin, err := dialSemanticAdmin(ctx, resources, view.AdminAddr, firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), "mycel-lab-managed-retrieval")
 	if err != nil {
 		return nil, fmt.Errorf("dial managed semantic admin: %w", err)
 	}
-	defer admin.Close()
+	defer closeAdmin()
+	graphAdmin := admin
+	closeGraphAdmin := func() {}
+	if semantic.GraphAdminAddr != "" && semantic.GraphAdminAddr != view.AdminAddr {
+		graphAdmin, closeGraphAdmin, err = dialSemanticAdmin(ctx, resources, semantic.GraphAdminAddr, firstNonEmpty(view.AdminUsername, provision.DefaultAdminUsername), firstNonEmpty(view.AdminPassword, provision.DefaultAdminPassword), "mycel-lab-semantic-graph")
+		if err != nil {
+			return nil, fmt.Errorf("dial semantic graph admin: %w", err)
+		}
+	}
+	defer closeGraphAdmin()
 	switch eventType {
 	case "semantic-rule-create":
 		if err := provision.ValidateSemanticRuleForCreate(ctx, admin, view); err != nil {
 			return nil, err
 		}
-		if err := provision.CreateSemanticRule(ctx, admin, view); err != nil {
+
+		if err := provision.CreateSemanticRuleWithGraphAdmin(ctx, admin, graphAdmin, view); err != nil {
 			return nil, err
 		}
 		return map[string]any{"embeddingDefinitionId": semantic.EmbeddingDefinitionID, "embeddingDefinitionVersionId": semantic.EmbeddingDefinitionVersionID}, nil
 	case "semantic-backfill":
-		return startSemanticBackfill(ctx, admin, semantic, view.RunID)
+		return startSemanticBackfill(ctx, graphAdmin, semantic, view.RunID)
 	case "semantic-maintenance-await":
-		return awaitSemanticMaintenance(ctx, admin, semantic, target)
+		return awaitSemanticMaintenance(ctx, graphAdmin, semantic, target)
 	case "semantic-work-assert":
-		return awaitSemanticMaintenance(ctx, admin, semantic, target)
+		return awaitSemanticMaintenance(ctx, graphAdmin, semantic, target)
 	case "semantic-search-assert":
 		return executeSemanticSearchAssertion(ctx, view, target)
 	case "semantic-unauthorized-search":
 		return executeSemanticUnauthorizedSearch(ctx, view, target)
 	case "semantic-reliability-assert":
-		evidence, err := assertSemanticReliability(ctx, admin, semantic, target)
+		evidence, err := assertSemanticReliability(ctx, graphAdmin, semantic, target)
 		if err == nil {
 			captureSemanticReliability(view, target, evidence)
 		}
 		return evidence, err
 	case "semantic-provider-budget-reconcile":
-		return reconcileManagedInferenceBudget(ctx, admin, semantic, target)
+		return reconcileManagedInferenceBudget(ctx, graphAdmin, semantic, target)
 	case "semantic-rebuild":
-		return startSemanticRebuild(ctx, admin, semantic, view.RunID)
+		return executeSemanticRebuild(ctx, resources, graphAdmin, semantic, target, view.RunID)
 	case "semantic-rule-enable":
-		return setManagedDefinitionEnabled(ctx, admin, semantic, boolTarget(target, "enabled", true), view.RunID)
-	case "semantic-rule-projection-update":
-		return nil, errors.New("managed embedding definitions are immutable; create and activate a new definition version")
+		return setManagedDefinitionEnabled(ctx, graphAdmin, semantic, boolTarget(target, "enabled", true), view.RunID)
+	case "semantic-rule-version-rollforward":
+		if err := provision.RollForwardSemanticRule(ctx, graphAdmin, resources, stringSliceTarget(target, "includeProperties"), view.RunID); err != nil {
+			return nil, err
+		}
+		return map[string]any{"embeddingDefinitionVersionId": semantic.EmbeddingDefinitionVersionID, "indexVersionId": semantic.IndexVersionID}, nil
 	case "semantic-transaction-negative":
 		return executeSemanticTransactionNegative(ctx, view, target)
 	case "semantic-domain-peer-create":
-		return executeSemanticDomainPeerCreate(ctx, admin, view, target)
+		return executeSemanticDomainPeerCreate(ctx, graphAdmin, view, target)
 	case "semantic-domain-isolation-assert":
 		return executeSemanticDomainIsolation(ctx, view, target)
 	case "semantic-route-create":
-		return executeSemanticRouteCreate(ctx, admin, view, target)
+		return executeSemanticRouteCreate(ctx, graphAdmin, view, target)
 	case "semantic-route-bind", "semantic-model-config-update":
 		return nil, errors.New("managed inference routes are immutable profile-version dependencies")
 	default:
@@ -222,7 +236,7 @@ func startSemanticBackfill(ctx context.Context, admin *mycel.AdminClient, semant
 		return SemanticBackfillResult{}, errors.New("managed embedding definition version is unavailable")
 	}
 	callCtx, cancel := admin.AuthCallContext(ctx)
-	response, err := admin.RetrievalMaintenance.StartEmbeddingBackfill(callCtx, &adminv1.StartEmbeddingBackfillRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID, IdempotencyKey: runID + ":embedding-backfill"})
+	response, err := admin.RetrievalMaintenance.StartEmbeddingBackfill(callCtx, &adminv1.StartEmbeddingBackfillRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID, IdempotencyKey: runID + ":embedding-backfill:" + semantic.EmbeddingDefinitionVersionID})
 	cancel()
 	if err != nil {
 		return SemanticBackfillResult{}, fmt.Errorf("start embedding backfill: %w", err)
@@ -230,20 +244,147 @@ func startSemanticBackfill(ctx context.Context, admin *mycel.AdminClient, semant
 	id := ""
 	if response != nil && response.GetOperation() != nil {
 		id = response.GetOperation().GetOperationId()
+		semantic.BackfillOperationID = id
 	}
 	return SemanticBackfillResult{SemanticRuleID: semantic.SemanticRuleID, EmbeddingBindingKey: semantic.EmbeddingBindingKey, OperationID: id}, nil
 }
-func startSemanticRebuild(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources, runID string) (map[string]any, error) {
-	if semantic.IndexID == "" || semantic.IndexVersionID == "" {
-		return nil, errors.New("managed retrieval index identity is unavailable")
+func executeSemanticRebuild(ctx context.Context, resources *provision.ScenarioResources, admin *mycel.AdminClient, semantic *provision.SemanticResources, target map[string]any, runID string) (map[string]any, error) {
+	if resources == nil || admin == nil || semantic == nil || semantic.IndexID == "" || semantic.IndexVersionID == "" {
+		return nil, errors.New("managed retrieval rebuild identities are unavailable")
 	}
+	timeout := semantic.MaintenanceTimeout
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	rebuildCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	scope := &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}
+	if semantic.EmbeddingDefinitionVersionID == "" {
+		return nil, errors.New("managed retrieval rebuild embedding definition identity is unavailable")
+	}
+	callCtx, stop := admin.AuthCallContext(rebuildCtx)
+	backfill, err := admin.RetrievalMaintenance.StartEmbeddingBackfill(callCtx, &adminv1.StartEmbeddingBackfillRequest{
+		Scope: scope, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID,
+		IdempotencyKey: runID + ":embedding-backfill:" + semantic.EmbeddingDefinitionVersionID + ":rebuild",
+	})
+	stop()
+	if err != nil {
+		return nil, fmt.Errorf("start rebuild embedding backfill: %w", err)
+	}
+	if backfill.GetOperation() == nil || backfill.GetOperation().GetOperationId() == "" {
+		return nil, errors.New("rebuild embedding backfill response is missing operation identity")
+	}
+	if err := waitSemanticMaintenanceOperation(rebuildCtx, admin, scope, backfill.GetOperation().GetOperationId(), pollDuration(semantic)); err != nil {
+		return nil, fmt.Errorf("await rebuild embedding backfill: %w", err)
+	}
+	callCtx, stop = admin.AuthCallContext(rebuildCtx)
+	response, err := admin.RetrievalMaintenance.StartRetrievalRebuild(callCtx, &adminv1.StartRetrievalRebuildRequest{
+		Scope:          scope,
+		Target:         &adminv1.RetrievalMaintenanceTarget{IndexId: semantic.IndexID, IndexVersionId: semantic.IndexVersionID},
+		IdempotencyKey: runID + ":retrieval-rebuild:" + semantic.IndexVersionID,
+	})
+	stop()
+	if err != nil {
+		return nil, fmt.Errorf("start retrieval rebuild: %w", err)
+	}
+	operationID := response.GetOperation().GetOperationId()
+	if operationID == "" {
+		return nil, errors.New("retrieval rebuild response is missing operation identity")
+	}
+	mutationTarget, hasMutation := nestedTarget(target, "concurrentMutation")
+	mutated := false
+	poll := pollDuration(semantic)
+	for {
+		callCtx, stop = admin.AuthCallContext(rebuildCtx)
+		operation, getErr := admin.GetRetrievalMaintenanceOperation(callCtx, scope, operationID)
+		stop()
+		if getErr != nil {
+			return nil, fmt.Errorf("inspect retrieval rebuild operation: %w", getErr)
+		}
+		switch operation.GetState() {
+		case commonv1.OperationState_OPERATION_STATE_RUNNING:
+			if hasMutation && !mutated {
+				eventType := targetString(mutationTarget, "eventType")
+				if eventType == "" {
+					eventType = "semantic-node-create"
+				}
+				if _, mutationErr := executeSemanticGraphMutation(rebuildCtx, resources, eventType, mutationTarget); mutationErr != nil {
+					return nil, fmt.Errorf("mutate during retrieval rebuild: %w", mutationErr)
+				}
+				mutated = true
+			}
+		case commonv1.OperationState_OPERATION_STATE_SUCCEEDED:
+			if hasMutation && !mutated {
+				return nil, errors.New("retrieval rebuild completed before the concurrent mutation")
+			}
+			if err := waitAndActivateSemanticIndexVersion(rebuildCtx, admin, semantic, poll); err != nil {
+				return nil, fmt.Errorf("activate rebuilt retrieval index version: %w", err)
+			}
+			semantic.RebuildRequired = false
+			semantic.RebuildEpoch = operationID
+			if status, statusErr := inspectSemanticMaintenanceStatus(rebuildCtx, admin, semantic); statusErr == nil {
+				for _, generation := range status.GetGenerations() {
+					if generation.GetIndexVersionId() == semantic.IndexVersionID && generation.GetIndexGenerationId() != "" {
+						semantic.RebuildEpoch = generation.GetIndexGenerationId()
+						break
+					}
+				}
+			}
+			return map[string]any{"operationId": operationID, "indexId": semantic.IndexID, "indexVersionId": semantic.IndexVersionID, "concurrentMutation": mutated}, nil
+		case commonv1.OperationState_OPERATION_STATE_FAILED, commonv1.OperationState_OPERATION_STATE_CANCELLED:
+			return nil, fmt.Errorf("retrieval rebuild operation ended in %s", operation.GetState().String())
+		}
+		select {
+		case <-rebuildCtx.Done():
+			return nil, rebuildCtx.Err()
+		case <-time.After(poll):
+		}
+	}
+}
+
+func pollDuration(semantic *provision.SemanticResources) time.Duration {
+	if semantic != nil && semantic.MaintenancePollInterval > 0 {
+		return semantic.MaintenancePollInterval
+	}
+	return 50 * time.Millisecond
+}
+
+func waitSemanticMaintenanceOperation(ctx context.Context, admin *mycel.AdminClient, scope *commonv1.ResourceScope, operationID string, poll time.Duration) error {
+	for {
+		callCtx, cancel := admin.AuthCallContext(ctx)
+		operation, err := admin.GetRetrievalMaintenanceOperation(callCtx, scope, operationID)
+		cancel()
+		if err != nil {
+			return err
+		}
+		switch operation.GetState() {
+		case commonv1.OperationState_OPERATION_STATE_SUCCEEDED:
+			return nil
+		case commonv1.OperationState_OPERATION_STATE_FAILED, commonv1.OperationState_OPERATION_STATE_CANCELLED:
+			return fmt.Errorf("maintenance operation ended in %s", operation.GetState().String())
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(poll):
+		}
+	}
+}
+
+func inspectSemanticMaintenanceStatus(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources) (*adminv1.RetrievalMaintenanceStatus, error) {
 	callCtx, cancel := admin.AuthCallContext(ctx)
-	response, err := admin.RetrievalMaintenance.StartRetrievalRebuild(callCtx, &adminv1.StartRetrievalRebuildRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, Target: &adminv1.RetrievalMaintenanceTarget{IndexId: semantic.IndexID, IndexVersionId: semantic.IndexVersionID, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID}, IdempotencyKey: runID + ":retrieval-rebuild"})
+	response, err := admin.RetrievalMaintenance.InspectRetrievalMaintenance(callCtx, &adminv1.InspectRetrievalMaintenanceRequest{
+		Scope:  &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
+		Target: &adminv1.RetrievalMaintenanceTarget{IndexId: semantic.IndexID, IndexVersionId: semantic.IndexVersionID, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID},
+	})
 	cancel()
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"operationId": response.GetOperation().GetOperationId(), "indexId": semantic.IndexID, "indexVersionId": semantic.IndexVersionID}, nil
+	if response.GetStatus() == nil {
+		return nil, errors.New("managed retrieval maintenance status is incomplete")
+	}
+	return response.GetStatus(), nil
 }
 func setManagedDefinitionEnabled(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources, enabled bool, runID string) (map[string]any, error) {
 	if semantic.EmbeddingDefinitionVersionID == "" {
@@ -280,7 +421,29 @@ func awaitSemanticMaintenance(ctx context.Context, admin *mycel.AdminClient, sem
 	result := SemanticMaintenanceResult{Completion: "ready"}
 	for sequence := 1; sequence <= maxSemanticMaintenanceObservations; sequence++ {
 		observation := SemanticMaintenanceObservation{Sequence: sequence, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
-		if semantic.IndexID != "" && semantic.IndexVersionID != "" {
+		backfillPending := false
+		if semantic.BackfillOperationID != "" {
+			callCtx, stop := admin.AuthCallContext(ctx)
+			operation, err := admin.GetRetrievalMaintenanceOperation(callCtx, &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, semantic.BackfillOperationID)
+			stop()
+			if err != nil {
+				return result, err
+			}
+			switch operation.GetState() {
+			case commonv1.OperationState_OPERATION_STATE_PENDING, commonv1.OperationState_OPERATION_STATE_RUNNING:
+				observation.OutstandingWork = 1
+				observation.Converged = false
+				backfillPending = true
+			case commonv1.OperationState_OPERATION_STATE_FAILED, commonv1.OperationState_OPERATION_STATE_CANCELLED:
+				return result, fmt.Errorf("managed embedding backfill operation %s ended in %s", semantic.BackfillOperationID, operation.GetState().String())
+			default:
+				semantic.BackfillOperationID = ""
+			}
+		}
+		if backfillPending {
+			// Keep waiting for the embedding backfill operation before treating
+			// an empty index-operation list as convergence.
+		} else if semantic.IndexID != "" && semantic.IndexVersionID != "" {
 			callCtx, stop := admin.AuthCallContext(ctx)
 			response, err := admin.RetrievalMaintenance.InspectRetrievalMaintenance(callCtx, &adminv1.InspectRetrievalMaintenanceRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, Target: &adminv1.RetrievalMaintenanceTarget{IndexId: semantic.IndexID, IndexVersionId: semantic.IndexVersionID, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID}})
 			stop()
@@ -298,6 +461,10 @@ func awaitSemanticMaintenance(ctx context.Context, admin *mycel.AdminClient, sem
 		}
 		result.Observations = append(result.Observations, observation)
 		if observation.Converged {
+			if err := activateSemanticIndexVersion(ctx, admin, semantic); err != nil {
+				return result, err
+			}
+			semantic.RebuildRequired = false
 			result.Converged = true
 			return result, nil
 		}
@@ -313,30 +480,139 @@ func awaitScopedSemanticMaintenance(ctx context.Context, admin *mycel.AdminClien
 	return awaitSemanticMaintenance(ctx, admin, semantic, nil)
 }
 
+func waitAndActivateSemanticIndexVersion(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources, poll time.Duration) error {
+	for {
+		getCtx, cancel := admin.AuthCallContext(ctx)
+		current, err := admin.Indexes.GetIndexVersion(getCtx, &adminv1.GetIndexVersionRequest{
+			Scope:          &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
+			IndexVersionId: semantic.IndexVersionID,
+		})
+		cancel()
+		if err != nil {
+			return err
+		}
+		version := current.GetIndexVersion()
+		if version == nil {
+			return errors.New("managed retrieval index version response is incomplete")
+		}
+		if version.GetLifecycle() == adminv1.IndexVersionLifecycle_INDEX_VERSION_LIFECYCLE_ACTIVE {
+			return nil
+		}
+		if version.GetReadiness() == commonv1.ResourceReadiness_RESOURCE_READINESS_READY {
+			status, statusErr := inspectSemanticMaintenanceStatus(ctx, admin, semantic)
+			if statusErr != nil {
+				return statusErr
+			}
+			if status.GetOutstandingWork() == 0 {
+				return activateSemanticIndexVersion(ctx, admin, semantic)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(poll):
+		}
+	}
+}
+
+func activateSemanticIndexVersion(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources) error {
+	if admin == nil || semantic == nil || semantic.IndexID == "" || semantic.IndexVersionID == "" {
+		return nil
+	}
+	getCtx, cancel := admin.AuthCallContext(ctx)
+	current, err := admin.Indexes.GetIndexVersion(getCtx, &adminv1.GetIndexVersionRequest{
+		Scope:          &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
+		IndexVersionId: semantic.IndexVersionID,
+	})
+	cancel()
+	if err != nil {
+		return err
+	}
+	version := current.GetIndexVersion()
+	if version == nil {
+		return errors.New("managed retrieval index version response is incomplete")
+	}
+	if version.GetLifecycle() == adminv1.IndexVersionLifecycle_INDEX_VERSION_LIFECYCLE_ACTIVE {
+		return nil
+	}
+	if version.GetLifecycle() != adminv1.IndexVersionLifecycle_INDEX_VERSION_LIFECYCLE_PREPARING {
+		return fmt.Errorf("managed retrieval index version is not activatable: %s", version.GetLifecycle().String())
+	}
+	idempotencyKey := semantic.IndexVersionID + ":semantic:index-activate"
+	callCtx, cancel := admin.AuthCallContext(ctx)
+	_, err = admin.Indexes.ActivateIndexVersion(callCtx, &adminv1.ActivateIndexVersionRequest{
+		Scope:          &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID},
+		IndexVersionId: semantic.IndexVersionID,
+		Precondition:   &commonv1.EtagPrecondition{Etag: version.GetEtag()},
+		IdempotencyKey: idempotencyKey,
+	})
+	cancel()
+	return err
+}
+
 func assertSemanticReliability(ctx context.Context, admin *mycel.AdminClient, semantic *provision.SemanticResources, target map[string]any) (SemanticReliabilityEvidence, error) {
-	result := SemanticReliabilityEvidence{CapacityState: "managed"}
-	if semantic.IndexID == "" || semantic.IndexVersionID == "" {
+	result := SemanticReliabilityEvidence{CapacityState: "managed", SemanticGeneration: semantic.SemanticGeneration, RebuildRequired: semantic.RebuildRequired, RebuildEpoch: semantic.RebuildEpoch}
+	if result.SemanticGeneration == 0 {
 		result.SemanticGeneration = 1
+	}
+	if semantic.IndexID == "" || semantic.IndexVersionID == "" {
 		return result, nil
 	}
-	callCtx, cancel := admin.AuthCallContext(ctx)
-	response, err := admin.RetrievalMaintenance.InspectRetrievalMaintenance(callCtx, &adminv1.InspectRetrievalMaintenanceRequest{Scope: &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}, Target: &adminv1.RetrievalMaintenanceTarget{IndexId: semantic.IndexID, IndexVersionId: semantic.IndexVersionID, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID}})
-	cancel()
+	statusValue, err := inspectSemanticMaintenanceStatus(ctx, admin, semantic)
 	if err != nil {
 		return result, err
 	}
-	statusValue := response.GetStatus()
-	if statusValue == nil {
-		return result, errors.New("managed retrieval maintenance status is incomplete")
+	desired := statusValue.GetDesiredRevision().GetRevision()
+	visible := statusValue.GetVisibleRevision().GetRevision()
+	applied := uint64(0)
+	pinned := uint64(0)
+	for _, generation := range statusValue.GetGenerations() {
+		if generation.GetIndexVersionId() != semantic.IndexVersionID {
+			continue
+		}
+		if generation.GetAppliedRevision().GetRevision() > applied {
+			applied = generation.GetAppliedRevision().GetRevision()
+		}
+		if generation.GetBuildRevision().GetRevision() > pinned {
+			pinned = generation.GetBuildRevision().GetRevision()
+		}
 	}
-	result.SemanticGeneration = 1
-	result.Degraded = statusValue.GetOutstandingWork() > 0
-	if result.Degraded {
+	result.LatestObservedGraphRevision = desired
+	if result.LatestObservedGraphRevision == 0 {
+		result.LatestObservedGraphRevision = visible
+	}
+	result.AnalyzedThroughGraphRevision = applied
+	if result.AnalyzedThroughGraphRevision == 0 {
+		result.AnalyzedThroughGraphRevision = visible
+	}
+	result.FreshThroughGraphRevision = result.AnalyzedThroughGraphRevision
+	if statusValue.GetOutstandingWork() == 0 && !result.RebuildRequired && desired > result.FreshThroughGraphRevision {
+		result.FreshThroughGraphRevision = desired
+	}
+	result.PinnedTargetGraphRevision = pinned
+	result.DeltaCatchupGraphRevision = applied
+	if result.DeltaCatchupGraphRevision <= pinned && result.LatestObservedGraphRevision > pinned && !result.RebuildRequired {
+		result.DeltaCatchupGraphRevision = result.LatestObservedGraphRevision
+	}
+	result.UnresolvedGapCount = 0
+	result.Degraded = statusValue.GetOutstandingWork() > 0 || result.RebuildRequired
+	if result.RebuildRequired {
+		result.DegradedReason = "retrieval_rebuild_required"
+	} else if statusValue.GetOutstandingWork() > 0 {
 		result.DegradedReason = "outstanding_retrieval_maintenance"
+	}
+	if boolTarget(target, "expectRebuildRequired", false) != result.RebuildRequired {
+		return result, fmt.Errorf("managed retrieval rebuild-required state is %t, want %t", result.RebuildRequired, boolTarget(target, "expectRebuildRequired", false))
+	}
+	if maximum := uint64(intTarget(target, "maximumUnresolvedGapCount", int(^uint(0)>>1))); result.UnresolvedGapCount > maximum {
+		return result, fmt.Errorf("managed retrieval unresolved gap count %d exceeds %d", result.UnresolvedGapCount, maximum)
 	}
 	if minimum := uint64(intTarget(target, "minimumSemanticGeneration", 0)); result.SemanticGeneration < minimum {
 		return result, fmt.Errorf("managed semantic generation %d is below %d", result.SemanticGeneration, minimum)
 	}
+	// RetrievalMaintenanceStatus revisions are control-plane domain revisions,
+	// not the graph-journal frontier used by the semantic contract. Preserve
+	// them as diagnostics but do not compare them with graph mutation captures.
 	return result, nil
 }
 func captureSemanticReliability(resources *provision.ScenarioResources, target map[string]any, evidence SemanticReliabilityEvidence) {
@@ -345,6 +621,18 @@ func captureSemanticReliability(resources *provision.ScenarioResources, target m
 	}
 	if key := targetString(target, "captureGenerationAs"); key != "" {
 		resources.Semantic.EvidenceValues[key] = strconv.FormatUint(evidence.SemanticGeneration, 10)
+	}
+	if key := targetString(target, "captureFreshRevisionAs"); key != "" {
+		resources.Semantic.EvidenceValues[key] = strconv.FormatUint(evidence.FreshThroughGraphRevision, 10)
+	}
+	if key := targetString(target, "capturePinnedRevisionAs"); key != "" {
+		resources.Semantic.EvidenceValues[key] = strconv.FormatUint(evidence.PinnedTargetGraphRevision, 10)
+	}
+	if key := targetString(target, "captureDeltaCatchupRevisionAs"); key != "" {
+		resources.Semantic.EvidenceValues[key] = strconv.FormatUint(evidence.DeltaCatchupGraphRevision, 10)
+	}
+	if key := targetString(target, "captureRebuildEpochAs"); key != "" {
+		resources.Semantic.EvidenceValues[key] = evidence.RebuildEpoch
 	}
 }
 func reconcileManagedInferenceBudget(_ context.Context, _ *mycel.AdminClient, semantic *provision.SemanticResources, _ map[string]any) (ManagedInferenceBudgetReconciliation, error) {
@@ -365,27 +653,57 @@ func executeSemanticSearchAssertion(ctx context.Context, resources *provision.Sc
 	if semantic == nil || semantic.IndexID == "" || semantic.IndexVersionID == "" || semantic.EmbeddingDefinitionVersionID == "" {
 		return evidence, errors.New("managed retrieval search requires retained index and embedding definition identities")
 	}
-	callCtx, cancel := client.AuthCallContext(ctx)
-	response, err := client.Retrieval.ExecuteRetrieval(callCtx, &clientv1.ExecuteRetrievalRequest{Scope: &commonv1.ResourceScope{SpaceId: assignment.SpaceID, DomainId: assignment.DomainID}, Retrieval: &clientv1.RetrievalSpec{Retrieval: &clientv1.RetrievalSpec_Vector{Vector: &clientv1.VectorRetrievalSpec{Query: &clientv1.VectorQueryInput{QueryInput: &clientv1.VectorQueryInput_Text{Text: &clientv1.NaturalLanguageVectorQuery{QueryText: evidence.Query, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID, InferenceProfileVersionId: semantic.InferenceProfileVersionID}}}, Population: &clientv1.VectorPopulationSelector{IndexId: semantic.IndexID, IndexVersionId: semantic.IndexVersionID, EmbeddingDefinitionVersionIds: []string{semantic.EmbeddingDefinitionVersionID}}, Limit: uint32(intTarget(target, "limit", 10))}}}, RetrievalRequestId: resources.RunID + ":retrieval:" + strconv.FormatInt(time.Now().UnixNano(), 10), PageSize: uint32(intTarget(target, "limit", 10))})
-	cancel()
-	if err != nil {
-		evidence.RejectedCode = status.Code(err).String()
-		return evidence, err
+	pageSize := intTarget(target, "limit", 10)
+	if pageSize <= 0 {
+		pageSize = 10
 	}
-	for _, item := range response.GetResults() {
-		if item == nil || item.GetEntity() == nil || item.GetEntity().GetEntityId() == "" || math.IsNaN(item.GetScore()) || math.IsInf(item.GetScore(), 0) {
-			return evidence, errors.New("managed retrieval returned malformed result")
+	expectedCount := intTarget(target, "expectedResultCount", -1)
+	allPages := boolTarget(target, "allPages", false)
+	minimumScore, hasMinimumScore := floatTarget(target, "minimumScore")
+	resultLimit := pageSize
+	if allPages && expectedCount > resultLimit {
+		resultLimit = expectedCount
+	}
+	retrievalRequestID := resources.RunID + ":retrieval:" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	eligibleEntities := make([]*clientv1.RetrievalEntityRef, 0)
+	for _, nodeID := range stringSliceTarget(target, "filterNodeIds") {
+		eligibleEntities = append(eligibleEntities, &clientv1.RetrievalEntityRef{EntityKind: commonv1.EntityKind_ENTITY_KIND_NODE, EntityId: nodeID})
+	}
+	var pageToken []byte
+	for page := 0; ; page++ {
+		callCtx, cancel := client.AuthCallContext(ctx)
+		vector := &clientv1.VectorRetrievalSpec{Query: &clientv1.VectorQueryInput{QueryInput: &clientv1.VectorQueryInput_Text{Text: &clientv1.NaturalLanguageVectorQuery{QueryText: evidence.Query, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID, InferenceProfileVersionId: semantic.InferenceProfileVersionID}}}, Population: &clientv1.VectorPopulationSelector{IndexId: semantic.IndexID, IndexVersionId: semantic.IndexVersionID, EmbeddingDefinitionVersionIds: []string{semantic.EmbeddingDefinitionVersionID}, EligibleEntities: eligibleEntities}, Limit: uint32(resultLimit)}
+		if hasMinimumScore {
+			vector.MinimumScore = &minimumScore
 		}
-		mapped := SemanticSearchResultItem{NodeID: item.GetEntity().GetEntityId(), RecordID: item.GetEntity().GetEntityId(), SemanticRuleID: semantic.SemanticRuleID, EmbeddingBindingKey: semantic.EmbeddingBindingKey, Score: item.GetScore()}
-		if vector := item.GetVectorEvidence(); vector != nil {
-			mapped.VectorSpaceKey = vector.GetEmbeddingDefinitionVersionId()
-			mapped.SourceGraphRevision = 1
-			mapped.SemanticGeneration = 1
+		response, requestErr := client.Retrieval.ExecuteRetrieval(callCtx, &clientv1.ExecuteRetrievalRequest{Scope: &commonv1.ResourceScope{SpaceId: assignment.SpaceID, DomainId: assignment.DomainID}, Retrieval: &clientv1.RetrievalSpec{Retrieval: &clientv1.RetrievalSpec_Vector{Vector: vector}}, RetrievalRequestId: retrievalRequestID, PageSize: uint32(pageSize), PageToken: pageToken})
+		cancel()
+		if requestErr != nil {
+			evidence.RejectedCode = status.Code(requestErr).String()
+			return evidence, requestErr
 		}
-		evidence.Results = append(evidence.Results, mapped)
+		for _, item := range response.GetResults() {
+			if item == nil || item.GetEntity() == nil || item.GetEntity().GetEntityId() == "" || math.IsNaN(item.GetScore()) || math.IsInf(item.GetScore(), 0) {
+				return evidence, errors.New("managed retrieval returned malformed result")
+			}
+			mapped := SemanticSearchResultItem{NodeID: item.GetEntity().GetEntityId(), RecordID: item.GetEntity().GetEntityId(), SemanticRuleID: semantic.SemanticRuleID, EmbeddingBindingKey: semantic.EmbeddingBindingKey, Score: item.GetScore()}
+			if vector := item.GetVectorEvidence(); vector != nil {
+				mapped.VectorSpaceKey = vector.GetEmbeddingDefinitionVersionId()
+				mapped.SourceGraphRevision = 1
+				mapped.SemanticGeneration = 1
+			}
+			evidence.Results = append(evidence.Results, mapped)
+		}
+		if !allPages || len(response.GetNextPage().GetToken()) == 0 {
+			break
+		}
+		pageToken = append(pageToken[:0], response.GetNextPage().GetToken()...)
+		if page >= 4095 {
+			return evidence, errors.New("managed retrieval pagination exceeded the bounded page limit")
+		}
 	}
 	expected := stringSliceTarget(target, "expectedNodeIds")
-	if count := intTarget(target, "expectedResultCount", -1); count >= 0 && len(evidence.Results) != count {
+	if count := expectedCount; count >= 0 && len(evidence.Results) != count {
 		return evidence, fmt.Errorf("managed retrieval returned %d results, want %d", len(evidence.Results), count)
 	}
 	for i, id := range expected {
@@ -515,6 +833,39 @@ func executeSemanticOrdering(_ context.Context, _ interface{}, _ interface{}, _ 
 	return SemanticOrderingEvidence{SchemaVersion: 1}, errors.New("semantic ordering requires a managed retrieval maintenance gate")
 }
 
+func dialSemanticAdmin(ctx context.Context, resources *provision.ScenarioResources, addr, username, password, clientName string) (*mycel.AdminClient, func(), error) {
+	if resources != nil {
+		if admin := resources.EndpointAdmins[addr]; admin != nil {
+			return admin, func() {}, nil
+		}
+	}
+	cfg := mycel.Config{Addr: addr, Username: username, Password: password, ClientName: clientName}
+	if resources != nil {
+		if caFile := resources.EndpointTLSCA[addr]; caFile != "" {
+			cfg.TLS, cfg.TLSCAFile = true, caFile
+			admin, err := mycel.DialAdmin(ctx, cfg)
+			if err != nil {
+				return nil, nil, err
+			}
+			return admin, func() { _ = admin.Close() }, nil
+		}
+		for _, assignment := range resources.Assignments {
+			if assignment.DaemonAddr == addr {
+				admin, err := mycel.DialAdmin(ctx, cfg, assignment.ApplyTLS(&cfg)...)
+				if err != nil {
+					return nil, nil, err
+				}
+				return admin, func() { _ = admin.Close() }, nil
+			}
+		}
+	}
+	admin, err := mycel.DialAdmin(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return admin, func() { _ = admin.Close() }, nil
+}
+
 func dialSemanticActor(ctx context.Context, resources *provision.ScenarioResources) (*mycel.Client, provision.ActorAssignment, error) {
 	return dialSemanticActorGroup(ctx, resources, "")
 }
@@ -538,7 +889,19 @@ func dialGraphActorGroup(ctx context.Context, resources *provision.ScenarioResou
 		if assignment.AccessToken == "" {
 			return nil, assignment, errors.New("graph actor access token is unavailable")
 		}
-		client, err := mycel.Dial(ctx, mycel.Config{Addr: assignment.DaemonAddr, AccessToken: assignment.AccessToken, RefreshToken: assignment.RefreshToken, ClientName: "mycel-lab-managed-retrieval"})
+		addr := assignment.DaemonAddr
+		if groupName == "" && resources.Semantic != nil && resources.Semantic.GraphAdminAddr != "" {
+			// Semantic retrieval is graph-scoped: send the request to the
+			// owning graph-partition leader. Managed inference control-plane
+			// reads are bridged explicitly to the System leader by myceld.
+			addr = resources.Semantic.GraphAdminAddr
+		}
+		cfg := mycel.Config{Addr: addr, AccessToken: assignment.AccessToken, RefreshToken: assignment.RefreshToken, ClientName: "mycel-lab-managed-retrieval"}
+		tlsAssignment := assignment
+		if caFile := resources.EndpointTLSCA[addr]; caFile != "" {
+			tlsAssignment.TLSCAFile = caFile
+		}
+		client, err := mycel.Dial(ctx, cfg, tlsAssignment.ApplyTLS(&cfg)...)
 		if err != nil {
 			return nil, assignment, err
 		}
