@@ -24,20 +24,22 @@ const (
 )
 
 type ScenarioResources struct {
-	ScenarioName           string                       `json:"scenarioName"`
-	RunID                  string                       `json:"runId"`
-	DryRun                 bool                         `json:"dryRun"`
-	AdminAddr              string                       `json:"adminAddr,omitempty"`
-	AdminUsername          string                       `json:"-"`
-	AdminPassword          string                       `json:"-"`
-	DaemonAddrs            []string                     `json:"daemonAddrs,omitempty"`
-	Principals             []Principal                  `json:"principals"`
-	Spaces                 []Space                      `json:"spaces"`
-	Domains                []Domain                     `json:"domains"`
-	Assignments            []ActorAssignment            `json:"assignments"`
-	Semantic               *SemanticResources           `json:"semantic,omitempty"`
-	ProcedureInference     *ProcedureInferenceResources `json:"procedureInference,omitempty"`
-	Cleanup                CleanupStatus                `json:"cleanup,omitempty"`
+	ScenarioName           string                        `json:"scenarioName"`
+	RunID                  string                        `json:"runId"`
+	DryRun                 bool                          `json:"dryRun"`
+	AdminAddr              string                        `json:"adminAddr,omitempty"`
+	AdminUsername          string                        `json:"-"`
+	AdminPassword          string                        `json:"-"`
+	DaemonAddrs            []string                      `json:"daemonAddrs,omitempty"`
+	Principals             []Principal                   `json:"principals"`
+	Spaces                 []Space                       `json:"spaces"`
+	Domains                []Domain                      `json:"domains"`
+	Assignments            []ActorAssignment             `json:"assignments"`
+	Semantic               *SemanticResources            `json:"semantic,omitempty"`
+	ProcedureInference     *ProcedureInferenceResources  `json:"procedureInference,omitempty"`
+	Cleanup                CleanupStatus                 `json:"cleanup,omitempty"`
+	EndpointTLSCA          map[string]string             `json:"-"`
+	EndpointAdmins         map[string]*mycel.AdminClient `json:"-"`
 	semanticPlan           *semanticProvisionPlan
 	procedureInferencePlan *procedureInferenceProvisionPlan
 	CreatedAt              time.Time `json:"createdAt"`
@@ -170,58 +172,64 @@ type ManagedProviderBudgetStatus struct {
 }
 
 type SemanticResources struct {
-	DomainPeers                       map[string]*SemanticResources `json:"domainPeers,omitempty"`
-	Routes                            map[string]*SemanticResources `json:"routes,omitempty"`
-	TargetActorID                     string                        `json:"targetActorId"`
-	TargetPrincipalID                 string                        `json:"-"`
-	GraphAdminAddr                    string                        `json:"graphAdminAddr,omitempty"`
-	LiveProvider                      bool                          `json:"-"`
-	ExpectedManagedBudget             *ManagedProviderBudgetPolicy  `json:"-"`
-	SpaceID                           string                        `json:"spaceId,omitempty"`
-	DomainID                          string                        `json:"domainId,omitempty"`
-	PackageName                       string                        `json:"packageName"`
-	PackageVersion                    string                        `json:"packageVersion"`
-	PackageID                         string                        `json:"packageId,omitempty"`
-	EndpointKey                       string                        `json:"endpointKey"`
-	EndpointID                        string                        `json:"endpointId,omitempty"`
-	EndpointVersionID                 string                        `json:"endpointVersionId,omitempty"`
-	ModelKey                          string                        `json:"modelKey"`
-	ModelID                           string                        `json:"modelId,omitempty"`
-	ModelVersionID                    string                        `json:"modelVersionId,omitempty"`
-	CapabilityID                      string                        `json:"capabilityId,omitempty"`
-	CapabilityVersionID               string                        `json:"capabilityVersionId,omitempty"`
-	VectorStoreKey                    string                        `json:"vectorStoreKey"`
-	VectorStoreID                     string                        `json:"vectorStoreId,omitempty"`
-	IntelligenceProfileKey            string                        `json:"intelligenceProfileKey"`
-	IntelligenceProfileID             string                        `json:"intelligenceProfileId,omitempty"`
-	InferenceProfileVersionID         string                        `json:"inferenceProfileVersionId,omitempty"`
-	EmbeddingTypeID                   string                        `json:"embeddingTypeId,omitempty"`
-	EmbeddingTypeFingerprint          []byte                        `json:"-"`
-	EmbeddingDefinitionID             string                        `json:"embeddingDefinitionId,omitempty"`
-	EmbeddingDefinitionVersionID      string                        `json:"embeddingDefinitionVersionId,omitempty"`
-	IndexID                           string                        `json:"indexId,omitempty"`
-	IndexVersionID                    string                        `json:"indexVersionId,omitempty"`
-	CredentialKey                     string                        `json:"credentialKey"`
-	CredentialID                      string                        `json:"credentialId,omitempty"`
-	CredentialGrantID                 string                        `json:"credentialGrantId,omitempty"`
-	InferenceBudgetPolicyID           string                        `json:"inferenceBudgetPolicyId,omitempty"`
-	InferenceBudgetPolicyVersionID    string                        `json:"inferenceBudgetPolicyVersionId,omitempty"`
-	AccessPolicyID                    string                        `json:"accessPolicyId,omitempty"`
-	SemanticRuleKey                   string                        `json:"semanticRuleKey"`
-	SemanticRuleID                    string                        `json:"semanticRuleId,omitempty"`
-	EmbeddingBindingKey               string                        `json:"embeddingBindingKey"`
-	Operations                        []SemanticOperation           `json:"operations"`
-	Cleanup                           []SemanticOperation           `json:"cleanup"`
-	MaintenanceTimeout                time.Duration                 `json:"maintenanceTimeout"`
-	MaintenancePollInterval           time.Duration                 `json:"maintenancePollInterval"`
-	MaintenanceAnalyzeLimit           int                           `json:"maintenanceAnalyzeLimit"`
-	MaintenanceProcessLimit           int                           `json:"maintenanceProcessLimit"`
-	EvidenceValues                    map[string]string             `json:"evidenceValues,omitempty"`
-	ProviderBudgetCapabilities        []string                      `json:"providerBudgetCapabilities,omitempty"`
-	ProviderBudgetContractVersion     string                        `json:"providerBudgetContractVersion,omitempty"`
-	ProviderBudgetMaxAttemptEventPage int32                         `json:"providerBudgetMaxAttemptEventPage,omitempty"`
-	ProviderBudgetMaxScopePage        int32                         `json:"providerBudgetMaxScopePage,omitempty"`
-	ProviderBudgetScopeID             string                        `json:"providerBudgetScopeId,omitempty"`
+	DomainPeers                  map[string]*SemanticResources `json:"domainPeers,omitempty"`
+	Routes                       map[string]*SemanticResources `json:"routes,omitempty"`
+	TargetActorID                string                        `json:"targetActorId"`
+	TargetPrincipalID            string                        `json:"-"`
+	GraphAdminAddr               string                        `json:"graphAdminAddr,omitempty"`
+	LiveProvider                 bool                          `json:"-"`
+	ExpectedManagedBudget        *ManagedProviderBudgetPolicy  `json:"-"`
+	SpaceID                      string                        `json:"spaceId,omitempty"`
+	DomainID                     string                        `json:"domainId,omitempty"`
+	PackageName                  string                        `json:"packageName"`
+	PackageVersion               string                        `json:"packageVersion"`
+	PackageID                    string                        `json:"packageId,omitempty"`
+	EndpointKey                  string                        `json:"endpointKey"`
+	EndpointID                   string                        `json:"endpointId,omitempty"`
+	EndpointVersionID            string                        `json:"endpointVersionId,omitempty"`
+	ModelKey                     string                        `json:"modelKey"`
+	ModelID                      string                        `json:"modelId,omitempty"`
+	ModelVersionID               string                        `json:"modelVersionId,omitempty"`
+	CapabilityID                 string                        `json:"capabilityId,omitempty"`
+	CapabilityVersionID          string                        `json:"capabilityVersionId,omitempty"`
+	VectorStoreKey               string                        `json:"vectorStoreKey"`
+	VectorStoreID                string                        `json:"vectorStoreId,omitempty"`
+	IntelligenceProfileKey       string                        `json:"intelligenceProfileKey"`
+	IntelligenceProfileID        string                        `json:"intelligenceProfileId,omitempty"`
+	InferenceProfileVersionID    string                        `json:"inferenceProfileVersionId,omitempty"`
+	EmbeddingTypeID              string                        `json:"embeddingTypeId,omitempty"`
+	EmbeddingTypeFingerprint     []byte                        `json:"-"`
+	EmbeddingDefinitionID        string                        `json:"embeddingDefinitionId,omitempty"`
+	EmbeddingDefinitionVersionID string                        `json:"embeddingDefinitionVersionId,omitempty"`
+	BackfillOperationID          string                        `json:"backfillOperationId,omitempty"`
+	IndexID                      string                        `json:"indexId,omitempty"`
+	IndexVersionID               string                        `json:"indexVersionId,omitempty"`
+	// These harness-local fields track immutable version roll-forwards and the
+	// currently selected rebuild target; they are not daemon resource identity.
+	SemanticGeneration                uint64              `json:"semanticGeneration,omitempty"`
+	RebuildRequired                   bool                `json:"rebuildRequired,omitempty"`
+	RebuildEpoch                      string              `json:"rebuildEpoch,omitempty"`
+	CredentialKey                     string              `json:"credentialKey"`
+	CredentialID                      string              `json:"credentialId,omitempty"`
+	CredentialGrantID                 string              `json:"credentialGrantId,omitempty"`
+	InferenceBudgetPolicyID           string              `json:"inferenceBudgetPolicyId,omitempty"`
+	InferenceBudgetPolicyVersionID    string              `json:"inferenceBudgetPolicyVersionId,omitempty"`
+	AccessPolicyID                    string              `json:"accessPolicyId,omitempty"`
+	SemanticRuleKey                   string              `json:"semanticRuleKey"`
+	SemanticRuleID                    string              `json:"semanticRuleId,omitempty"`
+	EmbeddingBindingKey               string              `json:"embeddingBindingKey"`
+	Operations                        []SemanticOperation `json:"operations"`
+	Cleanup                           []SemanticOperation `json:"cleanup"`
+	MaintenanceTimeout                time.Duration       `json:"maintenanceTimeout"`
+	MaintenancePollInterval           time.Duration       `json:"maintenancePollInterval"`
+	MaintenanceAnalyzeLimit           int                 `json:"maintenanceAnalyzeLimit"`
+	MaintenanceProcessLimit           int                 `json:"maintenanceProcessLimit"`
+	EvidenceValues                    map[string]string   `json:"evidenceValues,omitempty"`
+	ProviderBudgetCapabilities        []string            `json:"providerBudgetCapabilities,omitempty"`
+	ProviderBudgetContractVersion     string              `json:"providerBudgetContractVersion,omitempty"`
+	ProviderBudgetMaxAttemptEventPage int32               `json:"providerBudgetMaxAttemptEventPage,omitempty"`
+	ProviderBudgetMaxScopePage        int32               `json:"providerBudgetMaxScopePage,omitempty"`
+	ProviderBudgetScopeID             string              `json:"providerBudgetScopeId,omitempty"`
 	cleanupProof                      *procedureInferenceCleanupProof
 }
 
@@ -293,6 +301,14 @@ func PlanScenario(scenario spec.ResolvedScenario, opts Options) (ScenarioResourc
 		runID = sanitizeName(scenario.Metadata.Name)
 	}
 	resources := ScenarioResources{ScenarioName: scenario.Metadata.Name, RunID: runID, DryRun: opts.DryRun, CreatedAt: time.Now().UTC(), DaemonAddrs: append([]string(nil), opts.DaemonAddrs...), AdminUsername: firstNonEmpty(opts.AdminUsername, DefaultAdminUsername), AdminPassword: firstNonEmpty(opts.AdminPassword, DefaultAdminPassword)}
+	if opts.VerifiedEndpoints != nil {
+		resources.EndpointTLSCA = make(map[string]string, len(opts.VerifiedEndpoints))
+		resources.EndpointAdmins = make(map[string]*mycel.AdminClient, len(opts.VerifiedEndpoints))
+		for addr, endpoint := range opts.VerifiedEndpoints {
+			resources.EndpointTLSCA[addr] = endpoint.TLSCAFile
+			resources.EndpointAdmins[addr] = endpoint.Admin
+		}
+	}
 	if len(resources.DaemonAddrs) > 0 {
 		resources.AdminAddr = resources.DaemonAddrs[0]
 	}
@@ -627,7 +643,7 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 		primaryAdminAddr := resources.AdminAddr
 		_, leaderErr := ReadSemanticAdminAcrossDaemons(ctx, admin, primaryAdminAddr, resources, func(callCtx context.Context, client *mycel.AdminClient) (*adminv1.ListInferenceEndpointsResponse, error) {
 			return client.InferenceCatalog.ListInferenceEndpoints(callCtx, &adminv1.ListInferenceEndpointsRequest{})
-		})
+		}, opts)
 		if leaderErr != nil {
 			return fmt.Errorf("select semantic control-plane leader: %w", leaderErr)
 		}
@@ -809,7 +825,7 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 		previousAddr := resources.AdminAddr
 		_, probeErr := ReadSemanticAdminAcrossDaemons(ctx, admin, previousAddr, resources, func(callCtx context.Context, client *mycel.AdminClient) (*adminv1.ListInferenceEndpointsResponse, error) {
 			return client.InferenceCatalog.ListInferenceEndpoints(callCtx, &adminv1.ListInferenceEndpointsRequest{})
-		})
+		}, opts)
 		if probeErr != nil {
 			return []string{fmt.Sprintf("refresh semantic control-plane leader: %v", probeErr)}
 		}
@@ -832,8 +848,12 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 	}
 	procedureRound := nextProcedureInferenceCleanupRound(resources.ProcedureInference)
 	procedurePass := 0
+	spaceBarrierPassed := false
 	errs := cleanupAcrossSpaceBarrier(
 		func() []string {
+			if spaceBarrierPassed {
+				return nil
+			}
 			failures := append(refreshControlPlaneAdmin(), refreshGraphAdmin()...)
 			procedurePass++
 			passName := "pre-space-barrier"
@@ -860,11 +880,16 @@ func CleanupScenario(ctx context.Context, resources *ScenarioResources, opts Opt
 					failures = append(failures, fmt.Sprintf("delete space %s: %v", sp.SpaceID, err))
 				}
 			}
+			if len(failures) == 0 {
+				spaceBarrierPassed = true
+			}
 			return failures
 		},
 	)
-	errs = append(errs, refreshControlPlaneAdmin()...)
-	errs = append(errs, refreshGraphAdmin()...)
+	if !spaceBarrierPassed {
+		errs = append(errs, refreshControlPlaneAdmin()...)
+		errs = append(errs, refreshGraphAdmin()...)
+	}
 	for _, p := range resources.Principals {
 		if p.PrincipalID == "" {
 			continue

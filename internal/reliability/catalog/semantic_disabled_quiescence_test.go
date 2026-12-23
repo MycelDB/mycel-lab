@@ -52,7 +52,7 @@ func TestSemanticContractDisabledQuiescenceIsNarrowAndReenableStaysStrict(t *tes
 		t.Fatal("disabled direct-search rejection was dropped")
 	}
 	reenable := phases["reenable-backfill-and-prove-catch-up"].Events
-	if reenable[0].Type != "semantic-rule-enable" || reenable[0].Target["enabled"] != true || reenable[1].Type != "semantic-backfill" || reenable[2].Type != "semantic-maintenance-await" || reenable[2].Target["completion"] != nil {
+	if reenable[0].Type != "semantic-rule-version-rollforward" || len(reenable[0].Target["includeProperties"].([]any)) != 1 || reenable[1].Type != "semantic-backfill" || reenable[2].Type != "semantic-maintenance-await" || reenable[2].Target["completion"] != nil {
 		t.Fatal("re-enable stopped using ordinary indexed completion")
 	}
 	fresh, search := false, false

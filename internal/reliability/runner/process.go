@@ -48,7 +48,11 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 	if strings.TrimSpace(opts.ImageOverride) != "" {
 		return nil, errors.New("process does not support --image; use a local binary")
 	}
-	if scenario.Semantic != nil || scenario.ProcedureInference != nil || scenario.ProviderProfile != nil || scenario.ProviderProfileRef != "" {
+	semanticDebug := false
+	if value, ok := scenario.Environment.Options["semanticDebug"].(bool); ok {
+		semanticDebug = value
+	}
+	if !semanticDebug && (scenario.Semantic != nil || scenario.ProcedureInference != nil || scenario.ProviderProfile != nil || scenario.ProviderProfileRef != "") {
 		return nil, errors.New("process supports only graph workloads without a provider profile")
 	}
 	cluster := scenario.Cluster
@@ -78,6 +82,10 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 			}
 		case "gql-read":
 			readerCounts[group.Name] = group.Count
+		case "semantic-control":
+			if !semanticDebug {
+				return nil, fmt.Errorf("process actor group %q requires semanticDebug", group.Name)
+			}
 		default:
 			return nil, fmt.Errorf("process actor group %q requires graph-transaction or gql-read behavior", group.Name)
 		}
@@ -111,6 +119,9 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 			}
 		}
 		for _, event := range phase.Events {
+			if semanticDebug && strings.HasPrefix(event.Type, "semantic-") {
+				continue // semantic events use direct authenticated native endpoints
+			}
 			if event.Type == spec.ProcessCrashSoakEvent {
 				continue // checked by the shared crash planner before process selection
 			}
@@ -130,10 +141,12 @@ func validateProcessPlan(scenario spec.ResolvedScenario, opts Options) (*process
 		if err := env.ValidateLiveProcessCapabilities(cluster.Nodes, scenario.Environment.Capabilities.Required); err != nil {
 			return nil, err
 		}
-		var err error
-		restartPhase, err = validateLiveProcessRestart(scenario, opts)
-		if err != nil {
-			return nil, err
+		if !semanticDebug {
+			var err error
+			restartPhase, err = validateLiveProcessRestart(scenario, opts)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if err := env.RequireDestructiveConfirmation(env.Options{ConfirmDestructive: opts.ConfirmDestructive}); err != nil {
 			return nil, err

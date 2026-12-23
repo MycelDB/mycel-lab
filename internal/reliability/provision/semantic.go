@@ -248,7 +248,11 @@ func semanticRuleForCreate(resources *ScenarioResources) (*semanticDefinitionReq
 		return nil, errors.New("semantic resources are incomplete")
 	}
 	semantic := resources.Semantic
-	fields := resources.semanticPlan.Spec.Rule.IncludeProperties
+	bindings := semanticFieldBindings(resources.semanticPlan.Spec.Rule.IncludeProperties)
+	return &semanticDefinitionRequest{SpaceID: semantic.SpaceID, DomainID: semantic.DomainID, DefinitionID: semantic.EmbeddingDefinitionID, DefinitionVersionID: semantic.EmbeddingDefinitionVersionID, EmbeddingTypeID: semantic.EmbeddingTypeID, ManagedProfileVersionID: semantic.InferenceProfileVersionID, QueryProfileVersionID: semantic.InferenceProfileVersionID, Fields: bindings}, nil
+}
+
+func semanticFieldBindings(fields []string) []*adminv1.EmbeddingFieldBinding {
 	bindings := make([]*adminv1.EmbeddingFieldBinding, 0, len(fields))
 	for index, field := range fields {
 		field = strings.TrimSpace(field)
@@ -260,11 +264,91 @@ func semanticRuleForCreate(resources *ScenarioResources) (*semanticDefinitionReq
 	if len(bindings) == 0 {
 		bindings = append(bindings, &adminv1.EmbeddingFieldBinding{BindingId: "field-0", OutputName: "text", Order: 0, Source: &adminv1.EmbeddingSourceSelector{ValueKind: adminv1.EmbeddingSourceValueKind_EMBEDDING_SOURCE_VALUE_KIND_DYNAMIC_PATH, DynamicPath: "payload.text", Cardinality: adminv1.EmbeddingSourceCardinality_EMBEDDING_SOURCE_CARDINALITY_SINGLE, Required: false}})
 	}
-	return &semanticDefinitionRequest{SpaceID: semantic.SpaceID, DomainID: semantic.DomainID, DefinitionID: semantic.EmbeddingDefinitionID, DefinitionVersionID: semantic.EmbeddingDefinitionVersionID, EmbeddingTypeID: semantic.EmbeddingTypeID, ManagedProfileVersionID: semantic.InferenceProfileVersionID, QueryProfileVersionID: semantic.InferenceProfileVersionID, Fields: bindings}, nil
+	return bindings
 }
 
 func CreateSemanticRule(ctx context.Context, admin *mycel.AdminClient, resources *ScenarioResources) error {
 	return CreateSemanticRuleWithGraphAdmin(ctx, admin, admin, resources)
+}
+
+// RollForwardSemanticRule creates and activates a new immutable embedding
+// definition version, then creates a preparing index version bound to it. The
+// retrieval maintenance rebuild activates that index version after it has been
+// populated; the old active index remains untouched until then.
+func RollForwardSemanticRule(ctx context.Context, graphAdmin *mycel.AdminClient, resources *ScenarioResources, includeProperties []string, runID string) error {
+	if graphAdmin == nil || resources == nil || resources.Semantic == nil {
+		return errors.New("semantic roll-forward resources are incomplete")
+	}
+	semantic := resources.Semantic
+	if semantic.SpaceID == "" || semantic.DomainID == "" || semantic.EmbeddingDefinitionID == "" || semantic.EmbeddingTypeID == "" || semantic.InferenceProfileVersionID == "" || semantic.IndexID == "" {
+		return errors.New("semantic roll-forward identities are incomplete")
+	}
+	if strings.TrimSpace(runID) == "" {
+		runID = resources.RunID
+	}
+	scope := &commonv1.ResourceScope{SpaceId: semantic.SpaceID, DomainId: semantic.DomainID}
+	fields := semanticFieldBindings(includeProperties)
+	version, err := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.CreateEmbeddingDefinitionVersionResponse, error) {
+		return graphAdmin.EmbeddingDefinitions.CreateEmbeddingDefinitionVersion(callCtx, &adminv1.CreateEmbeddingDefinitionVersionRequest{
+			Scope: scope, EmbeddingDefinitionId: semantic.EmbeddingDefinitionID, EmbeddingTypeId: semantic.EmbeddingTypeID,
+			GenerationMode: adminv1.EmbeddingGenerationMode_EMBEDDING_GENERATION_MODE_MYCEL_MANAGED, FieldBindings: fields,
+			ManagedGenerationProfileVersionId: semantic.InferenceProfileVersionID, QueryInferenceProfileVersionId: semantic.InferenceProfileVersionID,
+			IdempotencyKey: runID + ":semantic:definition-version-rollforward:" + semantic.EmbeddingDefinitionVersionID,
+		})
+	})
+	if err != nil {
+		return semanticOperationFailed(semantic, "embedding-definition", err)
+	}
+	if version.GetEmbeddingDefinitionVersion() == nil {
+		return semanticOperationFailed(semantic, "embedding-definition", errors.New("rolled-forward embedding definition response is incomplete"))
+	}
+	newDefinitionVersionID := version.GetEmbeddingDefinitionVersion().GetEmbeddingDefinitionVersionId()
+	_, callErr := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (struct{}, error) {
+		_, activateErr := graphAdmin.EmbeddingDefinitions.ActivateEmbeddingDefinitionVersion(callCtx, &adminv1.ActivateEmbeddingDefinitionVersionRequest{
+			Scope: scope, EmbeddingDefinitionVersionId: newDefinitionVersionID,
+			Precondition:   &commonv1.EtagPrecondition{Etag: version.GetEmbeddingDefinitionVersion().GetEtag()},
+			IdempotencyKey: runID + ":semantic:definition-rollforward-activate:" + newDefinitionVersionID,
+		})
+		return struct{}{}, activateErr
+	})
+	if callErr != nil {
+		return semanticOperationFailed(semantic, "embedding-definition", callErr)
+	}
+	semantic.EmbeddingDefinitionVersionID = newDefinitionVersionID
+	semanticOperationCompleted(semantic, "embedding-definition")
+
+	index, err := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.GetIndexResponse, error) {
+		return graphAdmin.Indexes.GetIndex(callCtx, &adminv1.GetIndexRequest{Scope: scope, IndexId: semantic.IndexID})
+	})
+	if err != nil {
+		return semanticOperationFailed(semantic, "retrieval-index", err)
+	}
+	if index.GetIndex() == nil {
+		return semanticOperationFailed(semantic, "retrieval-index", errors.New("rolled-forward retrieval index response is incomplete"))
+	}
+	indexVersion, err := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.CreateIndexVersionResponse, error) {
+		return graphAdmin.Indexes.CreateIndexVersion(callCtx, &adminv1.CreateIndexVersionRequest{
+			Scope: scope, IndexId: semantic.IndexID,
+			Membership:          &adminv1.IndexMembershipDefinition{EmbeddingDefinitionVersionIds: []string{newDefinitionVersionID}},
+			IndexPrecondition:   &commonv1.EtagPrecondition{Etag: index.GetIndex().GetEtag()},
+			VectorConfiguration: &adminv1.VectorIndexConfiguration{EmbeddingTypeId: semantic.EmbeddingTypeID, EmbeddingTypeFingerprint: semantic.EmbeddingTypeFingerprint, Metric: commonv1.VectorMetric_VECTOR_METRIC_COSINE, PermittedAlgorithms: []adminv1.IndexAlgorithm{adminv1.IndexAlgorithm_INDEX_ALGORITHM_FLAT, adminv1.IndexAlgorithm_INDEX_ALGORITHM_HNSW}},
+			IdempotencyKey:      runID + ":semantic:index-version-rollforward:" + newDefinitionVersionID,
+		})
+	})
+	if err != nil {
+		return semanticOperationFailed(semantic, "retrieval-index", err)
+	}
+	if indexVersion.GetIndexVersion() == nil {
+		return semanticOperationFailed(semantic, "retrieval-index", errors.New("rolled-forward retrieval index version response is incomplete"))
+	}
+	semantic.IndexVersionID = indexVersion.GetIndexVersion().GetIndexVersionId()
+	if semantic.SemanticGeneration == 0 {
+		semantic.SemanticGeneration = 1
+	}
+	semantic.SemanticGeneration++
+	semantic.RebuildRequired = true
+	semanticOperationCompleted(semantic, "retrieval-index")
+	return nil
 }
 
 // CreateSemanticRuleWithGraphAdmin uses the system-group admin for catalog and
@@ -312,6 +396,12 @@ func CreateSemanticRuleWithGraphAdmin(ctx context.Context, admin, graphAdmin *my
 	semantic.EmbeddingDefinitionVersionID = version.GetEmbeddingDefinitionVersion().GetEmbeddingDefinitionVersionId()
 	semantic.SemanticRuleID = semantic.EmbeddingDefinitionID
 	semanticOperationCompleted(semantic, "embedding-definition")
+	_, callErr = withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.ActivateEmbeddingDefinitionVersionResponse, error) {
+		return graphAdmin.EmbeddingDefinitions.ActivateEmbeddingDefinitionVersion(callCtx, &adminv1.ActivateEmbeddingDefinitionVersionRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, EmbeddingDefinitionVersionId: semantic.EmbeddingDefinitionVersionID, Precondition: &commonv1.EtagPrecondition{Etag: version.GetEmbeddingDefinitionVersion().GetEtag()}, IdempotencyKey: resources.RunID + ":semantic:definition-activate"})
+	})
+	if callErr != nil {
+		return semanticOperationFailed(semantic, "embedding-definition", callErr)
+	}
 	index, indexErr := withAdminAuth(ctx, graphAdmin, func(callCtx context.Context) (*adminv1.CreateIndexResponse, error) {
 		return graphAdmin.Indexes.CreateIndex(callCtx, &adminv1.CreateIndexRequest{Scope: &commonv1.ResourceScope{SpaceId: request.SpaceID, DomainId: request.DomainID}, Key: semantic.SemanticRuleKey + ":vector-index", DisplayName: semantic.SemanticRuleKey + " vector index", Kind: adminv1.IndexKind_INDEX_KIND_VECTOR, IdempotencyKey: resources.RunID + ":semantic:index"})
 	})
@@ -336,6 +426,8 @@ func CreateSemanticRuleWithGraphAdmin(ctx context.Context, admin, graphAdmin *my
 		return semanticOperationFailed(semantic, "retrieval-index", errors.New("managed vector index version response is incomplete"))
 	}
 	semantic.IndexVersionID = indexVersion.GetIndexVersion().GetIndexVersionId()
+	semantic.SemanticGeneration = 1
+	semantic.RebuildRequired = false
 	semanticOperationCompleted(semantic, "retrieval-index")
 	return waitForSemanticRuleReadiness(ctx, graphAdmin, resources, semantic.LiveProvider)
 }
@@ -363,7 +455,7 @@ func waitForSemanticRuleReadiness(ctx context.Context, admin *mycel.AdminClient,
 	return nil
 }
 
-func ReadSemanticAdminAcrossDaemons[T any](ctx context.Context, primary *mycel.AdminClient, primaryAddr string, scenario *ScenarioResources, read func(context.Context, *mycel.AdminClient) (T, error)) (T, error) {
+func ReadSemanticAdminAcrossDaemons[T any](ctx context.Context, primary *mycel.AdminClient, primaryAddr string, scenario *ScenarioResources, read func(context.Context, *mycel.AdminClient) (T, error), options ...Options) (T, error) {
 	var zero T
 	if primary == nil || scenario == nil {
 		return zero, errors.New("semantic admin read requires a primary client and scenario resources")
@@ -389,10 +481,11 @@ func ReadSemanticAdminAcrossDaemons[T any](ctx context.Context, primary *mycel.A
 		return zero, status.Error(codes.Unavailable, "semantic admin read has no daemon endpoints")
 	}
 	clients := map[string]*mycel.AdminClient{strings.TrimSpace(primaryAddr): primary}
+	closers := map[string]func(){}
 	defer func() {
-		for addr, client := range clients {
-			if addr != strings.TrimSpace(primaryAddr) && client != nil {
-				_ = client.Close()
+		for addr, closeClient := range closers {
+			if addr != strings.TrimSpace(primaryAddr) && closeClient != nil {
+				closeClient()
 			}
 		}
 	}()
@@ -402,12 +495,18 @@ func ReadSemanticAdminAcrossDaemons[T any](ctx context.Context, primary *mycel.A
 			client := clients[addr]
 			if client == nil {
 				var err error
-				client, err = mycel.DialAdmin(readCtx, mycel.Config{Addr: addr, Username: firstNonEmpty(scenario.AdminUsername, DefaultAdminUsername), Password: firstNonEmpty(scenario.AdminPassword, DefaultAdminPassword), ClientName: "mycel-lab-semantic-read"})
+				var closeClient func()
+				if len(options) > 0 && options[0].VerifiedEndpoints != nil {
+					client, closeClient, err = openScenarioAdmin(readCtx, addr, options[0])
+				} else {
+					client, err = mycel.DialAdmin(readCtx, mycel.Config{Addr: addr, Username: firstNonEmpty(scenario.AdminUsername, DefaultAdminUsername), Password: firstNonEmpty(scenario.AdminPassword, DefaultAdminPassword), ClientName: "mycel-lab-semantic-read"})
+				}
 				if err != nil {
 					lastErr = err
 					continue
 				}
 				clients[addr] = client
+				closers[addr] = closeClient
 			}
 			result, err := withAdminAuth(readCtx, client, func(callCtx context.Context) (T, error) { return read(callCtx, client) })
 			if err == nil {
