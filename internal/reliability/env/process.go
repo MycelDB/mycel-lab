@@ -10,13 +10,14 @@ import (
 )
 
 type processOptions struct {
-	binary string
+	binary        string
+	semanticDebug bool
 }
 
 func parseProcessOptions(options map[string]any) (processOptions, error) {
 	var out processOptions
 	for key := range options {
-		if key != "binary" {
+		if key != "binary" && key != "semanticDebug" {
 			return out, fmt.Errorf("process: unsupported environment option %q", key)
 		}
 	}
@@ -27,6 +28,13 @@ func parseProcessOptions(options map[string]any) (processOptions, error) {
 			return out, errors.New("process: environment option binary must be an absolute executable path")
 		}
 		out.binary = binary
+	}
+	if value, exists := options["semanticDebug"]; exists {
+		semanticDebug, ok := value.(bool)
+		if !ok || !semanticDebug {
+			return out, errors.New("process: semanticDebug must be true when specified")
+		}
+		out.semanticDebug = true
 	}
 	return out, nil
 }

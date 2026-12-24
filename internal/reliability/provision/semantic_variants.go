@@ -53,7 +53,7 @@ func CreateSemanticVariant(ctx context.Context, admin *mycel.AdminClient, resour
 	if err != nil {
 		return nil, err
 	}
-	peer.SpaceID, peer.DomainID, peer.TargetPrincipalID = root.SpaceID, domainID, root.TargetPrincipalID
+	peer.SpaceID, peer.DomainID, peer.TargetPrincipalID, peer.GraphAdminAddr = root.SpaceID, domainID, root.TargetPrincipalID, root.GraphAdminAddr
 	if route {
 		if dimensions < 1 || dimensions > 65536 || vectorSpace == "" {
 			return nil, errors.New("configured route requires a positive vector shape")

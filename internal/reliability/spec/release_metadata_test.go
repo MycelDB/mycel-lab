@@ -15,7 +15,7 @@ import (
 const (
 	v027LabCompatibilitySource = "760c7be94d8fdea57f20ea6361f50b7dd164f789"
 	v027GoSDKRevision          = "973dd96b86d87eb61658c10b28771b35a097b3f1"
-	labBuildGoSDKVersion       = "v0.26.0"
+	labBuildGoSDKVersion       = "v0.27.0"
 )
 
 type releaseCompatibilityV1 struct {
@@ -88,7 +88,7 @@ func TestV027ReleaseMetadata(t *testing.T) {
 	if !pins.QualificationRequiresExactSixSourceBundle || pins.FinalLabIdentity != "capture-current-clean-head-in-release-execution-bundle" {
 		t.Fatalf("final Lab identity is not delegated to the hermetic bundle: %+v", pins)
 	}
-	if pins.LabBuildGoSDKVersion != labBuildGoSDKVersion || pins.LabBuildDependencyScope != "legacy-harness-preserved-rpcs-only" {
+	if pins.LabBuildGoSDKVersion != labBuildGoSDKVersion || pins.LabBuildDependencyScope != "managed-inference-v027-contracts" {
 		t.Fatalf("unexpected Lab build dependency declaration: version=%q scope=%q", pins.LabBuildGoSDKVersion, pins.LabBuildDependencyScope)
 	}
 

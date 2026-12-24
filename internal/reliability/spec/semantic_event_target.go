@@ -254,7 +254,7 @@ func semanticTargetFields(eventType string) (map[string]semanticTargetField, err
 		}, nil
 	case "semantic-rule-enable":
 		return map[string]semanticTargetField{"enabled": required(semanticBool)}, nil
-	case "semantic-rule-projection-update":
+	case "semantic-rule-version-rollforward":
 		return map[string]semanticTargetField{"includeProperties": required(semanticStringList)}, nil
 	case "semantic-reliability-assert":
 		fields := map[string]semanticTargetField{

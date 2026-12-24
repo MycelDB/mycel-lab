@@ -9,6 +9,8 @@ capabilities:
     connectorType: "openai-compatible"
     endpointKey: "local-openai-emulator"
     baseURL: "http://mycel-provider-emulator:18080/v1"
+    networkClass: "local"
+    privacyClass: "local_only"
     modelKey: "emulator/embedding-v1"
     providerModelName: "embedding-v1"
     dimensions: 8

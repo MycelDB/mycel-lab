@@ -106,11 +106,11 @@ func sanitizeLiveSemanticResult(eventType string, result any) any {
 	case "semantic-rebuild":
 		return map[string]any{"completed": result != nil, "sensitiveSemanticOutputsRedacted": true}
 	case "semantic-provider-budget-reconcile":
-		if value, ok := result.(SemanticProviderBudgetReconciliation); ok {
+		if value, ok := result.(ManagedInferenceBudgetReconciliation); ok {
 			return map[string]any{"requests": value.Requests, "attempts": value.Attempts, "retryAttempts": value.RetryAttempts, "batchItems": value.BatchItems, "completedAttempts": value.CompletedAttempts, "ambiguousAttempts": value.AmbiguousAttempts, "reservedEvents": value.ReservedEvents, "terminalEvents": value.TerminalEvents, "historyComplete": value.HistoryComplete, "attemptPairsValid": value.AttemptPairsValid, "usageWithinLimits": value.UsageWithinLimits, "retainedScopeDiscovered": value.RetainedScopeDiscovered, "sensitiveSemanticIdentifiersRedacted": true}
 		}
 		return map[string]any{"reconciled": result != nil}
-	case "semantic-rule-enable", "semantic-rule-projection-update":
+	case "semantic-rule-enable", "semantic-rule-version-rollforward":
 		return map[string]any{"completed": result != nil}
 	}
 	switch value := result.(type) {
@@ -268,7 +268,7 @@ func (r *DriverRuntime) applyEvent(ctx context.Context, event spec.EventSpec) (m
 		}
 		recovery, recoveryErr := r.restartNodeAndRecoverEndpoint(ctx, event.Target)
 		return map[string]any{"semanticBaselineLoss": result, "endpointRecovery": recovery}, recoveryErr
-	case "semantic-node-create", "semantic-node-update", "semantic-node-delete", "semantic-transaction-negative", "semantic-rule-create", "semantic-backfill", "semantic-maintenance-await", "semantic-work-assert", "semantic-domain-peer-create", "semantic-domain-isolation-assert", "semantic-route-create", "semantic-route-bind", "semantic-model-config-update", "semantic-search-assert", "semantic-unauthorized-search", "semantic-rule-enable", "semantic-rule-projection-update", "semantic-reliability-assert", "semantic-rebuild", "semantic-provider-budget-reconcile":
+	case "semantic-node-create", "semantic-node-update", "semantic-node-delete", "semantic-transaction-negative", "semantic-rule-create", "semantic-backfill", "semantic-maintenance-await", "semantic-work-assert", "semantic-domain-peer-create", "semantic-domain-isolation-assert", "semantic-route-create", "semantic-route-bind", "semantic-model-config-update", "semantic-search-assert", "semantic-unauthorized-search", "semantic-rule-enable", "semantic-rule-version-rollforward", "semantic-reliability-assert", "semantic-rebuild", "semantic-provider-budget-reconcile":
 		result, err := executeSemanticEvent(ctx, r.Resources, event.Type, event.Target)
 		if r.liveSemanticProvider() {
 			result = sanitizeLiveSemanticResult(event.Type, result)

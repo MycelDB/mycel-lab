@@ -239,7 +239,7 @@ phases:
   - name: rebuild-from-graph-truth-with-delta
     duration: 1ms
     events:
-      - type: semantic-rule-projection-update
+      - type: semantic-rule-version-rollforward
         target:
           includeProperties: [text, title]
       - type: semantic-reliability-assert

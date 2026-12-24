@@ -14,8 +14,6 @@ import (
 	commonv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/common/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.AdminClient, resources *ScenarioResources) error {
@@ -35,114 +33,181 @@ func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.Admi
 	if modelName == "" {
 		modelName = out.ModelKey
 	}
-	metadata, err := structpb.NewStruct(map[string]any{"mycel_lab_mode": plan.Capability.Mode})
-	if err != nil {
-		return err
-	}
-	applyResponse, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.AdminInferenceCatalogServiceApplyInferencePackageResponse, error) {
-		return admin.InferenceCatalog.ApplyInferencePackage(callCtx, &adminv1.AdminInferenceCatalogServiceApplyInferencePackageRequest{
-			Name: out.PackageName, Version: out.PackageVersion, Source: "mycel-lab", Checksum: out.PackageName,
-			ModelEndpoints: []*adminv1.ModelEndpoint{{
-				Key: out.EndpointKey, Name: out.EndpointKey, ConnectorType: plan.Capability.ConnectorType,
-				EndpointUrl: strings.TrimSpace(plan.Capability.BaseURL), NetworkClass: "local", PrivacyClass: "local_only",
-				AuthModes: []string{"none"}, Operations: []string{"chat"}, Enabled: true, Metadata: metadata,
-			}},
-			Models: []*adminv1.InferenceModel{{
-				Key: out.ModelKey, Kind: "generative", ModelName: modelName, ConnectorTypes: []string{plan.Capability.ConnectorType},
-				InputModalities: []string{"text"}, OutputModalities: []string{"text"}, Enabled: true, Metadata: metadata,
-			}},
-			ModelEndpointCapabilities: []*adminv1.ModelEndpointCapabilityDefinition{{
-				ModelEndpoint: out.EndpointKey, Model: out.ModelKey, Operation: "chat", Enabled: proto.Bool(true), ModelNameOverride: modelName,
-			}},
+	catalogScope := &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}
+	endpoint, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceEndpointResponse, error) {
+		return admin.InferenceCatalog.CreateInferenceEndpoint(callCtx, &adminv1.CreateInferenceEndpointRequest{
+			Scope: catalogScope, Key: out.EndpointKey, DisplayName: out.EndpointKey,
+			IdempotencyKey: out.PackageName + ":endpoint",
+			InitialVersion: &adminv1.InferenceEndpointVersion{
+				ConnectorType: strings.TrimSpace(plan.Capability.ConnectorType), EndpointUrl: strings.TrimSpace(plan.Capability.BaseURL),
+				NetworkClass:        commonv1.InferenceNetworkClass_INFERENCE_NETWORK_CLASS_LOCAL,
+				PrivacyClass:        commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY,
+				CredentialAuthTypes: []commonv1.InferenceCredentialAuthType{commonv1.InferenceCredentialAuthType_INFERENCE_CREDENTIAL_AUTH_TYPE_NONE, commonv1.InferenceCredentialAuthType_INFERENCE_CREDENTIAL_AUTH_TYPE_API_KEY},
+			},
 		})
 	})
 	if err != nil {
-		return procedureInferenceOperationFailed(out, "inference-package", err)
+		return procedureInferenceOperationFailed(out, "inference-endpoint", err)
 	}
-	if applyResponse.GetPackage() == nil || len(applyResponse.GetModelEndpoints()) != 1 || len(applyResponse.GetModels()) != 1 || len(applyResponse.GetModelEndpointCapabilities()) != 1 {
-		return procedureInferenceOperationFailed(out, "inference-package", errors.New("catalog package response is incomplete"))
+	if endpoint.GetInferenceEndpoint() == nil || endpoint.GetInitialVersion() == nil || endpoint.GetInitialVersion().GetInferenceCatalogVersionId() == "" {
+		return procedureInferenceOperationFailed(out, "inference-endpoint", errors.New("managed endpoint response is incomplete"))
 	}
-	out.PackageID = applyResponse.GetPackage().GetInferencePackageId()
-	out.EndpointID = applyResponse.GetModelEndpoints()[0].GetModelEndpointId()
-	out.ModelID = applyResponse.GetModels()[0].GetModelId()
-	out.CapabilityID = applyResponse.GetModelEndpointCapabilities()[0].GetModelEndpointCapabilityId()
-	procedureInferenceOperationCompleted(out, "inference-package")
+	out.EndpointID = endpoint.GetInferenceEndpoint().GetInferenceEndpointId()
+	out.EndpointVersionID = endpoint.GetInitialVersion().GetInferenceCatalogVersionId()
+	procedureInferenceOperationCompleted(out, "inference-endpoint")
 
-	profileResponse, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.AdminIntelligenceAccessProfileServiceCreateIntelligenceProfileResponse, error) {
-		return admin.InferenceProfiles.CreateIntelligenceProfile(callCtx, &adminv1.AdminIntelligenceAccessProfileServiceCreateIntelligenceProfileRequest{
-			SpaceId: out.SpaceID, Key: out.IntelligenceProfileKey, DisplayName: out.IntelligenceProfileKey,
-			Operation: commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT, Purpose: "automation", DomainIds: []string{out.DomainID},
-			CapabilityRefs: []string{out.CapabilityID}, EndpointRefs: []string{out.EndpointID}, ModelRefs: []string{out.ModelID},
-			PrivacyRequirement: &commonv1.InferencePrivacyRequirement{AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY}, RequireLocalEndpoint: true, DisallowThirdParty: true}, Enabled: true,
+	model, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceModelResponse, error) {
+		return admin.InferenceCatalog.CreateInferenceModel(callCtx, &adminv1.CreateInferenceModelRequest{
+			Scope: catalogScope, Key: out.ModelKey, DisplayName: out.ModelKey, IdempotencyKey: out.PackageName + ":model",
+			InitialVersion: &adminv1.InferenceModelVersion{
+				Kind: commonv1.InferenceModelKind_INFERENCE_MODEL_KIND_GENERATIVE, ProviderModelName: modelName,
+				InputModalities: []string{"text"}, OutputModalities: []string{"text"},
+				PreprocessingContract: &commonv1.InferencePreprocessingContract{ContractId: "mycel-lab-procedure", ContractVersion: 1, StructuralFingerprint: []byte("mycel-lab-procedure")},
+				OutputContract:        &commonv1.InferenceOutputContract{OutputSchemaId: "text", StructuralFingerprint: []byte("text")},
+			},
 		})
 	})
 	if err != nil {
-		return procedureInferenceOperationFailed(out, "intelligence-profile", err)
+		return procedureInferenceOperationFailed(out, "inference-model", err)
 	}
-	if profileResponse.GetIntelligenceProfile() == nil {
-		return procedureInferenceOperationFailed(out, "intelligence-profile", errors.New("profile response is incomplete"))
+	if model.GetInferenceModel() == nil || model.GetInitialVersion() == nil || model.GetInitialVersion().GetInferenceCatalogVersionId() == "" || model.GetInitialVersion().GetModel() == nil {
+		return procedureInferenceOperationFailed(out, "inference-model", errors.New("managed model response is incomplete"))
 	}
-	out.IntelligenceProfileID = profileResponse.GetIntelligenceProfile().GetIntelligenceProfileId()
-	procedureInferenceOperationCompleted(out, "intelligence-profile")
+	out.ModelID = model.GetInferenceModel().GetInferenceModelId()
+	out.ModelVersionID = model.GetInitialVersion().GetInferenceCatalogVersionId()
+	procedureInferenceOperationCompleted(out, "inference-model")
 
-	credentialResponse, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.AdminIntelligenceAccessCredentialServiceCreateCredentialResponse, error) {
-		authType := "none"
-		if plan.Secret != "" {
-			authType = "api_key"
-		}
-		return admin.InferenceCredentials.CreateCredential(callCtx, &adminv1.AdminIntelligenceAccessCredentialServiceCreateCredentialRequest{
-			Key: out.CredentialKey, DisplayName: out.CredentialKey, ModelEndpointId: out.EndpointID,
-			OwnerType: "space", OwnerId: out.SpaceID, AuthType: authType, IsDefault: true, SecretValue: plan.Secret,
+	capability, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceCapabilityResponse, error) {
+		return admin.InferenceCatalog.CreateInferenceCapability(callCtx, &adminv1.CreateInferenceCapabilityRequest{
+			Scope: catalogScope, Key: out.EndpointKey + ":chat", DisplayName: out.EndpointKey + ":chat", IdempotencyKey: out.PackageName + ":capability",
+			InitialVersion: &adminv1.InferenceCapabilityVersion{
+				EndpointVersionId: endpoint.GetInitialVersion().GetInferenceCatalogVersionId(), ModelVersionId: model.GetInitialVersion().GetInferenceCatalogVersionId(),
+				Operation: commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT, BatchingMode: commonv1.InferenceBatchingMode_INFERENCE_BATCHING_MODE_SINGLE,
+				MaximumOutputTokens: 256,
+			},
+		})
+	})
+	if err != nil {
+		return procedureInferenceOperationFailed(out, "inference-capability", err)
+	}
+	if capability.GetInferenceCapability() == nil || capability.GetInitialVersion() == nil || capability.GetInitialVersion().GetInferenceCatalogVersionId() == "" {
+		return procedureInferenceOperationFailed(out, "inference-capability", errors.New("managed capability response is incomplete"))
+	}
+	out.CapabilityID = capability.GetInferenceCapability().GetInferenceCapabilityId()
+	out.CapabilityVersionID = capability.GetInitialVersion().GetInferenceCatalogVersionId()
+	procedureInferenceOperationCompleted(out, "inference-capability")
+	credentialAuth := commonv1.InferenceCredentialAuthType_INFERENCE_CREDENTIAL_AUTH_TYPE_NONE
+	if plan.Secret != "" {
+		credentialAuth = commonv1.InferenceCredentialAuthType_INFERENCE_CREDENTIAL_AUTH_TYPE_API_KEY
+	}
+	credential, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceCredentialResponse, error) {
+		return admin.ManagedCredentials.CreateInferenceCredential(callCtx, &adminv1.CreateInferenceCredentialRequest{
+			Scope: catalogScope, Key: out.CredentialKey, DisplayName: out.CredentialKey, EndpointId: out.EndpointID,
+			AuthType: credentialAuth, SecretValue: []byte(plan.Secret), IdempotencyKey: resources.RunID + ":credential",
 		})
 	})
 	if err != nil {
 		return procedureInferenceOperationFailed(out, "credential", err)
 	}
-	if credentialResponse.GetCredential() == nil {
-		return procedureInferenceOperationFailed(out, "credential", errors.New("credential response is incomplete"))
+	if credential.GetCredential() == nil || credential.GetCredential().GetInferenceCredentialId() == "" {
+		return procedureInferenceOperationFailed(out, "credential", errors.New("managed credential response is incomplete"))
 	}
-	out.CredentialID = credentialResponse.GetCredential().GetCredentialId()
+	out.CredentialID = credential.GetCredential().GetInferenceCredentialId()
 	procedureInferenceOperationCompleted(out, "credential")
 
-	grantResponse, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.AdminIntelligenceAccessGrantServiceCreateCredentialGrantResponse, error) {
-		return admin.InferenceGrants.CreateCredentialGrant(callCtx, procedureInferenceCredentialGrantRequest(out, writerPrincipalID))
+	profile, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceProfileResponse, error) {
+		return admin.ManagedProfiles.CreateInferenceProfile(callCtx, &adminv1.CreateInferenceProfileRequest{
+			Scope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}, Key: out.IntelligenceProfileKey, DisplayName: out.IntelligenceProfileKey,
+			IdempotencyKey: resources.RunID + ":profile",
+		})
+	})
+	if err != nil {
+		return procedureInferenceOperationFailed(out, "intelligence-profile", err)
+	}
+	if profile.GetInferenceProfile() == nil || profile.GetInferenceProfile().GetInferenceProfileId() == "" {
+		return procedureInferenceOperationFailed(out, "intelligence-profile", errors.New("managed profile response is incomplete"))
+	}
+	out.IntelligenceProfileID = profile.GetInferenceProfile().GetInferenceProfileId()
+	profileETag := append([]byte(nil), profile.GetInferenceProfile().GetEtag()...)
+
+	profileVersion, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceProfileVersionResponse, error) {
+		return admin.ManagedProfiles.CreateInferenceProfileVersion(callCtx, &adminv1.CreateInferenceProfileVersionRequest{
+			Scope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}, InferenceProfileId: out.IntelligenceProfileID,
+			Operation: commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
+			ModelVersionId:        out.ModelVersionID,
+			PreprocessingContract: model.GetInitialVersion().GetModel().GetPreprocessingContract(),
+			OutputContract:        model.GetInitialVersion().GetModel().GetOutputContract(),
+			PrivacyRequirement:    &commonv1.InferencePrivacyRequirement{AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY}, RequireLocalEndpoint: true, DisallowThirdParty: true},
+			RoutePolicy:           &commonv1.InferenceRoutePolicy{OrderedTargets: []*commonv1.InferenceRouteTarget{{EndpointVersionId: out.EndpointVersionID, ModelVersionId: out.ModelVersionID, CapabilityVersionId: out.CapabilityVersionID, CredentialId: out.CredentialID, Priority: 1, FailoverEligible: false}}, MaximumAttempts: 1},
+			IdempotencyKey:        resources.RunID + ":profile-version",
+			ProfilePrecondition:   &commonv1.EtagPrecondition{Etag: profileETag},
+		})
+	})
+	if err != nil {
+		return procedureInferenceOperationFailed(out, "intelligence-profile-version", err)
+	}
+	if profileVersion.GetInferenceProfileVersion() == nil || profileVersion.GetInferenceProfileVersion().GetInferenceProfileVersionId() == "" {
+		return procedureInferenceOperationFailed(out, "intelligence-profile-version", errors.New("managed profile version response is incomplete"))
+	}
+	out.InferenceProfileVersionID = profileVersion.GetInferenceProfileVersion().GetInferenceProfileVersionId()
+	activate, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.ActivateInferenceProfileVersionResponse, error) {
+		return admin.ManagedProfiles.ActivateInferenceProfileVersion(callCtx, &adminv1.ActivateInferenceProfileVersionRequest{
+			Scope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}, InferenceProfileVersionId: out.InferenceProfileVersionID,
+			Precondition: &commonv1.EtagPrecondition{Etag: profileVersion.GetInferenceProfileVersion().GetEtag()}, IdempotencyKey: resources.RunID + ":profile-activate",
+		})
+	})
+	if err != nil || activate.GetInferenceProfileVersion() == nil {
+		if err == nil {
+			err = errors.New("managed profile activation response is incomplete")
+		}
+		return procedureInferenceOperationFailed(out, "intelligence-profile", err)
+	}
+	procedureInferenceOperationCompleted(out, "intelligence-profile")
+	procedureInferenceOperationCompleted(out, "intelligence-profile-version")
+
+	grant, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceCredentialGrantResponse, error) {
+		return admin.InferenceAuthorization.CreateInferenceCredentialGrant(callCtx, procedureInferenceCredentialGrantRequest(out, writerPrincipalID, resources.RunID))
 	})
 	if err != nil {
 		return procedureInferenceOperationFailed(out, "credential-grant", err)
 	}
-	if grantResponse.GetCredentialGrant() == nil {
-		return procedureInferenceOperationFailed(out, "credential-grant", errors.New("grant response is incomplete"))
+	if grant.GetGrant() == nil || grant.GetGrant().GetInferenceCredentialGrantId() == "" {
+		return procedureInferenceOperationFailed(out, "credential-grant", errors.New("managed credential grant response is incomplete"))
 	}
-	out.CredentialGrantID = grantResponse.GetCredentialGrant().GetCredentialGrantId()
+	out.CredentialGrantID = grant.GetGrant().GetInferenceCredentialGrantId()
 	procedureInferenceOperationCompleted(out, "credential-grant")
 
-	policyResponse, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.AdminIntelligenceAccessPolicyServiceCreateAccessPolicyResponse, error) {
-		return admin.InferencePolicies.CreateAccessPolicy(callCtx, &adminv1.AdminIntelligenceAccessPolicyServiceCreateAccessPolicyRequest{
-			SpaceId: out.SpaceID, Scope: &commonv1.IntelligenceAccessScope{SpaceId: out.SpaceID, DomainId: out.DomainID, IncludeDescendants: true},
-			Effect: "allow", Operations: []string{"chat"}, AllowedPrivacyClasses: []string{"local_only"}, RequireLocalEndpoint: true,
-			DisallowThirdParty: true, Reason: "mycel-lab procedure inference run " + resources.RunID,
+	policy, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceAuthorizationPolicyResponse, error) {
+		return admin.InferenceAuthorization.CreateInferenceAuthorizationPolicy(callCtx, &adminv1.CreateInferenceAuthorizationPolicyRequest{
+			ResourceScope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID},
+			WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}, PrincipalId: writerPrincipalID, ProcedureId: out.ProcedureID},
+			Operations:    []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
+			InferenceProfileVersionIds: []string{out.InferenceProfileVersionID}, CapabilityVersionIds: []string{out.CapabilityVersionID}, Action: commonv1.InferencePolicyAction_INFERENCE_POLICY_ACTION_ALLOW,
+			PrivacyRequirement: &commonv1.InferencePrivacyRequirement{AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY}, RequireLocalEndpoint: true, DisallowThirdParty: true},
+			IdempotencyKey:     resources.RunID + ":policy",
 		})
 	})
 	if err != nil {
 		return procedureInferenceOperationFailed(out, "access-policy", err)
 	}
-	if policyResponse.GetAccessPolicy() == nil {
-		return procedureInferenceOperationFailed(out, "access-policy", errors.New("policy response is incomplete"))
+	if policy.GetPolicy() == nil || policy.GetPolicy().GetInferenceAuthorizationPolicyId() == "" {
+		return procedureInferenceOperationFailed(out, "access-policy", errors.New("managed authorization policy response is incomplete"))
 	}
-	out.AccessPolicyID = policyResponse.GetAccessPolicy().GetAccessPolicyId()
+	out.AccessPolicyID = policy.GetPolicy().GetInferenceAuthorizationPolicyId()
+	out.InferenceAuthorizationPolicyID = out.AccessPolicyID
 	procedureInferenceOperationCompleted(out, "access-policy")
 	return nil
 }
 
-func procedureInferenceCredentialGrantRequest(resources *ProcedureInferenceResources, writerPrincipalID string) *adminv1.AdminIntelligenceAccessGrantServiceCreateCredentialGrantRequest {
+func procedureInferenceCredentialGrantRequest(resources *ProcedureInferenceResources, writerPrincipalID, idempotencyKey string) *adminv1.CreateInferenceCredentialGrantRequest {
 	if resources == nil {
 		return nil
 	}
-	return &adminv1.AdminIntelligenceAccessGrantServiceCreateCredentialGrantRequest{
-		SpaceId: resources.SpaceID, CredentialId: resources.CredentialID,
-		Scope:      &commonv1.IntelligenceAccessScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID, IncludeDescendants: true},
-		Operations: []string{"chat"}, ModelEndpointId: resources.EndpointID, ModelId: resources.ModelID, IsDefault: true, AllowBackgroundUse: true,
-		AllowOnBehalfOfPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)},
+	return &adminv1.CreateInferenceCredentialGrantRequest{
+		ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceCredentialId: resources.CredentialID,
+		WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, PrincipalId: strings.TrimSpace(writerPrincipalID), ProcedureId: resources.ProcedureID},
+		Operations:    []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
+		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID}, CapabilityVersionIds: []string{resources.CapabilityVersionID}, ActorPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, OnBehalfOfPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, IdempotencyKey: idempotencyKey + ":grant",
 	}
 }
 
@@ -269,44 +334,102 @@ func cleanupProcedureInferenceResources(ctx context.Context, admin *mycel.AdminC
 	if resources == nil {
 		return nil
 	}
-	if strings.TrimSpace(resources.PackageID) == "" {
-		setProcedureInferenceCleanupStatus(resources, "inference-package", "not-created", "", nil)
-	} else {
-		setProcedureInferenceCleanupStatus(resources, "inference-package", "retained-by-design", "", map[string]any{"retentionCategory": "catalog-package-no-delete-api"})
-	}
 	var failures []string
 	proof := procedureInferenceProof(resources)
+	managedScope := &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}
 	steps := []struct {
 		resource string
 		id       string
 		call     func(context.Context) error
 	}{
-		{"access-policy", resources.AccessPolicyID, func(callCtx context.Context) error {
-			_, err := admin.InferencePolicies.DeleteAccessPolicy(callCtx, &adminv1.AdminIntelligenceAccessPolicyServiceDeleteAccessPolicyRequest{SpaceId: resources.SpaceID, AccessPolicyId: resources.AccessPolicyID})
-			return err
-		}},
 		{"credential-grant", resources.CredentialGrantID, func(callCtx context.Context) error {
-			_, err := admin.InferenceGrants.DeleteCredentialGrant(callCtx, &adminv1.AdminIntelligenceAccessGrantServiceDeleteCredentialGrantRequest{SpaceId: resources.SpaceID, CredentialGrantId: resources.CredentialGrantID})
+			item, err := admin.InferenceAuthorization.GetInferenceCredentialGrant(callCtx, &adminv1.GetInferenceCredentialGrantRequest{ResourceScope: managedScope, InferenceCredentialGrantId: resources.CredentialGrantID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceAuthorization.RevokeInferenceCredentialGrant(callCtx, &adminv1.RevokeInferenceCredentialGrantRequest{
+				ResourceScope: managedScope, InferenceCredentialGrantId: resources.CredentialGrantID,
+				Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetGrant().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:grant:%d", resources.ProcedureID, pass.Round),
+			})
 			return err
 		}},
-		{"credential", resources.CredentialID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCredentials.DeleteCredential(callCtx, &adminv1.AdminIntelligenceAccessCredentialServiceDeleteCredentialRequest{CredentialId: resources.CredentialID, DeleteGrants: true, DeleteSecret: true})
+		{"access-policy", resources.AccessPolicyID, func(callCtx context.Context) error {
+			item, err := admin.InferenceAuthorization.GetInferenceAuthorizationPolicy(callCtx, &adminv1.GetInferenceAuthorizationPolicyRequest{ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceAuthorization.ExpireInferenceAuthorizationPolicy(callCtx, &adminv1.ExpireInferenceAuthorizationPolicyRequest{
+				ResourceScope: managedScope, InferenceAuthorizationPolicyId: resources.AccessPolicyID,
+				Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: item.GetPolicy().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:policy:%d", resources.ProcedureID, pass.Round),
+			})
+			return err
+		}},
+		{"inference-profile-version", resources.InferenceProfileVersionID, func(callCtx context.Context) error {
+			item, err := admin.ManagedProfiles.GetInferenceProfileVersion(callCtx, &adminv1.GetInferenceProfileVersionRequest{Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.ManagedProfiles.RetireInferenceProfileVersion(callCtx, &adminv1.RetireInferenceProfileVersionRequest{
+				Scope: managedScope, InferenceProfileVersionId: resources.InferenceProfileVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceProfileVersion().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:profile-version:%d", resources.ProcedureID, pass.Round),
+			})
 			return err
 		}},
 		{"intelligence-profile", resources.IntelligenceProfileID, func(callCtx context.Context) error {
-			_, err := admin.InferenceProfiles.DeleteIntelligenceProfile(callCtx, &adminv1.AdminIntelligenceAccessProfileServiceDeleteIntelligenceProfileRequest{SpaceId: resources.SpaceID, IntelligenceProfileId: resources.IntelligenceProfileID})
+			item, err := admin.ManagedProfiles.GetInferenceProfile(callCtx, &adminv1.GetInferenceProfileRequest{Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.ManagedProfiles.DeleteInferenceProfile(callCtx, &adminv1.DeleteInferenceProfileRequest{
+				Scope: managedScope, InferenceProfileId: resources.IntelligenceProfileID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceProfile().GetEtag()},
+				IdempotencyKey: fmt.Sprintf("%s:cleanup:profile:%d", resources.ProcedureID, pass.Round),
+			})
 			return err
 		}},
-		{"capability", resources.CapabilityID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.DeleteModelEndpointCapability(callCtx, &adminv1.AdminInferenceCatalogServiceDeleteModelEndpointCapabilityRequest{ModelEndpointCapabilityId: resources.CapabilityID})
+		{"credential", resources.CredentialID, func(callCtx context.Context) error {
+			metadata, err := admin.ManagedCredentials.GetInferenceCredentialMetadata(callCtx, &adminv1.GetInferenceCredentialMetadataRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID})
+			if err != nil {
+				return err
+			}
+			if metadata.GetCredential().GetStatus() != commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED {
+				updated, err := admin.ManagedCredentials.SetInferenceCredentialStatus(callCtx, &adminv1.SetInferenceCredentialStatusRequest{Scope: managedScope, InferenceCredentialId: resources.CredentialID, Status: commonv1.InferenceCredentialStatus_INFERENCE_CREDENTIAL_STATUS_REVOKED, Reason: "mycel-lab cleanup", Precondition: &commonv1.EtagPrecondition{Etag: metadata.GetCredential().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:credential:revoke:%d", resources.ProcedureID, pass.Round)})
+				if err != nil {
+					return err
+				}
+				metadata.GetCredential().Etag = updated.GetCredential().GetEtag()
+			}
+			_, err = admin.ManagedCredentials.DeleteInferenceCredential(callCtx, &adminv1.DeleteInferenceCredentialRequest{
+				Scope: managedScope, InferenceCredentialId: resources.CredentialID, Precondition: &commonv1.EtagPrecondition{Etag: metadata.GetCredential().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:credential:%d", resources.ProcedureID, pass.Round),
+			})
 			return err
 		}},
-		{"model", resources.ModelID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.DeleteModel(callCtx, &adminv1.AdminInferenceCatalogServiceDeleteModelRequest{ModelId: resources.ModelID})
+		{"capability", resources.CapabilityVersionID, func(callCtx context.Context) error {
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
+				Scope: managedScope, InferenceCatalogVersionId: resources.CapabilityVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:capability:%d", resources.ProcedureID, pass.Round),
+			})
 			return err
 		}},
-		{"endpoint", resources.EndpointID, func(callCtx context.Context) error {
-			_, err := admin.InferenceCatalog.DeleteModelEndpoint(callCtx, &adminv1.AdminInferenceCatalogServiceDeleteModelEndpointRequest{ModelEndpointId: resources.EndpointID})
+		{"model", resources.ModelVersionID, func(callCtx context.Context) error {
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
+				Scope: managedScope, InferenceCatalogVersionId: resources.ModelVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:model:%d", resources.ProcedureID, pass.Round),
+			})
+			return err
+		}},
+		{"endpoint", resources.EndpointVersionID, func(callCtx context.Context) error {
+			item, err := admin.InferenceCatalog.GetInferenceCatalogVersion(callCtx, &adminv1.GetInferenceCatalogVersionRequest{Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID})
+			if err != nil {
+				return err
+			}
+			_, err = admin.InferenceCatalog.RetireInferenceCatalogVersion(callCtx, &adminv1.RetireInferenceCatalogVersionRequest{
+				Scope: managedScope, InferenceCatalogVersionId: resources.EndpointVersionID, Precondition: &commonv1.EtagPrecondition{Etag: item.GetInferenceCatalogVersion().GetEtag()}, IdempotencyKey: fmt.Sprintf("%s:cleanup:endpoint:%d", resources.ProcedureID, pass.Round),
+			})
 			return err
 		}},
 	}
@@ -499,7 +622,7 @@ func procedureInferenceRunOwnedReference(resources *ProcedureInferenceResources,
 	case "inference_policy":
 		return "access-policy", resources.AccessPolicyID
 	case "capability":
-		return "capability", resources.CapabilityID
+		return "capability", firstNonEmpty(resources.CapabilityVersionID, resources.CapabilityID)
 	default:
 		return "", ""
 	}
@@ -519,11 +642,11 @@ func procedureInferenceCleanupResourceID(resources *ProcedureInferenceResources,
 	case "intelligence-profile":
 		return strings.ToLower(strings.TrimSpace(resources.IntelligenceProfileID))
 	case "capability":
-		return strings.ToLower(strings.TrimSpace(resources.CapabilityID))
+		return strings.ToLower(strings.TrimSpace(firstNonEmpty(resources.CapabilityVersionID, resources.CapabilityID)))
 	case "model":
-		return strings.ToLower(strings.TrimSpace(resources.ModelID))
+		return strings.ToLower(strings.TrimSpace(firstNonEmpty(resources.ModelVersionID, resources.ModelID)))
 	case "endpoint":
-		return strings.ToLower(strings.TrimSpace(resources.EndpointID))
+		return strings.ToLower(strings.TrimSpace(firstNonEmpty(resources.EndpointVersionID, resources.EndpointID)))
 	default:
 		return ""
 	}

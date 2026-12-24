@@ -14,34 +14,33 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/provider"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 	mycel "github.com/myceldb/mycel-go-sdk"
-	adminv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/admin/v1"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
-func TestValidateSemanticProviderBudgetStatusIdentityRejectsEveryMismatch(t *testing.T) {
-	resources := &SemanticResources{SpaceID: "space-a", SemanticRuleID: "rule-a", EmbeddingBindingKey: "search", ProviderBudgetScopeID: "scope-a", ExpectedProviderBudget: &adminv1.SemanticProviderBudgetPolicy{CorrelationId: "run-a"}}
-	valid := adminv1.SemanticProviderBudgetStatus{SpaceId: "space-a", SemanticRuleId: "rule-a", EmbeddingBindingKey: "search", BudgetScopeId: "scope-a", CorrelationId: "run-a"}
-	if err := ValidateSemanticProviderBudgetStatusIdentity(&valid, resources); err != nil {
+func TestValidateManagedProviderBudgetStatusIdentityRejectsEveryMismatch(t *testing.T) {
+	resources := &SemanticResources{SpaceID: "space-a", SemanticRuleID: "rule-a", EmbeddingBindingKey: "search", ProviderBudgetScopeID: "scope-a", ExpectedManagedBudget: &ManagedProviderBudgetPolicy{CorrelationID: "run-a"}}
+	valid := ManagedProviderBudgetStatus{SpaceID: "space-a", SemanticRuleID: "rule-a", EmbeddingBindingKey: "search", BudgetScopeID: "scope-a", CorrelationID: "run-a"}
+	if err := ValidateManagedProviderBudgetStatusIdentity(&valid, resources); err != nil {
 		t.Fatalf("valid identity rejected: %v", err)
 	}
 	cases := []struct {
 		name   string
-		mutate func(*adminv1.SemanticProviderBudgetStatus)
+		mutate func(*ManagedProviderBudgetStatus)
 	}{
-		{"space", func(v *adminv1.SemanticProviderBudgetStatus) { v.SpaceId = "wrong" }},
-		{"rule", func(v *adminv1.SemanticProviderBudgetStatus) { v.SemanticRuleId = "wrong" }},
-		{"binding", func(v *adminv1.SemanticProviderBudgetStatus) { v.EmbeddingBindingKey = "wrong" }},
-		{"scope", func(v *adminv1.SemanticProviderBudgetStatus) { v.BudgetScopeId = "wrong" }},
-		{"correlation", func(v *adminv1.SemanticProviderBudgetStatus) { v.CorrelationId = "wrong" }},
+		{"space", func(v *ManagedProviderBudgetStatus) { v.SpaceID = "wrong" }},
+		{"rule", func(v *ManagedProviderBudgetStatus) { v.SemanticRuleID = "wrong" }},
+		{"binding", func(v *ManagedProviderBudgetStatus) { v.EmbeddingBindingKey = "wrong" }},
+		{"scope", func(v *ManagedProviderBudgetStatus) { v.BudgetScopeID = "wrong" }},
+		{"correlation", func(v *ManagedProviderBudgetStatus) { v.CorrelationID = "wrong" }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			candidate := proto.Clone(&valid).(*adminv1.SemanticProviderBudgetStatus)
-			tc.mutate(candidate)
-			if err := ValidateSemanticProviderBudgetStatusIdentity(candidate, resources); err == nil {
+			candidate := valid
+			tc.mutate(&candidate)
+			if err := ValidateManagedProviderBudgetStatusIdentity(&candidate, resources); err == nil {
 				t.Fatal("identity mismatch was accepted")
 			}
 		})
@@ -331,45 +330,6 @@ func TestReadSemanticAdminAcrossDaemonsDoesNotRetryAuthorizationFailure(t *testi
 	})
 	if status.Code(err) != codes.PermissionDenied || calls != 1 {
 		t.Fatalf("ReadSemanticAdminAcrossDaemons() code=%s calls=%d, want PermissionDenied and one call", status.Code(err), calls)
-	}
-}
-
-func TestReadSemanticProviderBudgetStatusFindsRaftLeader(t *testing.T) {
-	calls := 0
-	want := &adminv1.GetSemanticProviderBudgetStatusResponse{Status: &adminv1.SemanticProviderBudgetStatus{BudgetScopeId: "scope-leader"}}
-	response, addr, err := readSemanticProviderBudgetStatus(context.Background(), []semanticBudgetStatusReader{
-		{addr: "follower:9091", read: func(context.Context) (*adminv1.GetSemanticProviderBudgetStatusResponse, error) {
-			calls++
-			return nil, status.Error(codes.Unavailable, "follower cannot serve linearizable read")
-		}},
-		{addr: "leader:9091", read: func(context.Context) (*adminv1.GetSemanticProviderBudgetStatusResponse, error) {
-			calls++
-			return want, nil
-		}},
-	})
-	if err != nil || response != want || addr != "leader:9091" || calls != 2 {
-		t.Fatalf("readSemanticProviderBudgetStatus() response=%p addr=%q error=%v calls=%d, want leader response and two calls", response, addr, err, calls)
-	}
-}
-
-func TestReadSemanticProviderBudgetStatusFailsClosed(t *testing.T) {
-	calls := 0
-	_, _, err := readSemanticProviderBudgetStatus(context.Background(), []semanticBudgetStatusReader{
-		{addr: "follower:9091", read: func(context.Context) (*adminv1.GetSemanticProviderBudgetStatusResponse, error) {
-			calls++
-			return nil, status.Error(codes.Unavailable, "follower")
-		}},
-		{addr: "denied:9091", read: func(context.Context) (*adminv1.GetSemanticProviderBudgetStatusResponse, error) {
-			calls++
-			return nil, status.Error(codes.PermissionDenied, "denied")
-		}},
-		{addr: "unused:9091", read: func(context.Context) (*adminv1.GetSemanticProviderBudgetStatusResponse, error) {
-			calls++
-			return &adminv1.GetSemanticProviderBudgetStatusResponse{}, nil
-		}},
-	})
-	if status.Code(err) != codes.PermissionDenied || calls != 2 {
-		t.Fatalf("readSemanticProviderBudgetStatus() code=%s calls=%d, want PermissionDenied after two calls", status.Code(err), calls)
 	}
 }
 
@@ -1045,21 +1005,20 @@ func TestPlanProcedureInferenceCleanupIncludesRetainedPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if resources.ProcedureInference == nil || len(resources.ProcedureInference.Cleanup) != 8 {
-		t.Fatalf("procedure inference cleanup=%+v", resources.ProcedureInference)
+		t.Fatalf("procedure inference managed cleanup=%+v", resources.ProcedureInference)
 	}
-	packageCleanup := resources.ProcedureInference.Cleanup[7]
-	if packageCleanup.Sequence != 8 || packageCleanup.Action != "retain" || packageCleanup.Resource != "inference-package" || packageCleanup.Status != "planned" {
-		t.Fatalf("package cleanup plan=%+v", packageCleanup)
+	if resources.ProcedureInference.PackageID != "" {
+		t.Fatalf("synthetic package identity must not be retained: %+v", resources.ProcedureInference)
 	}
 }
 
 func TestProcedureInferenceCredentialGrantRequestRestrictsDelegationToWriter(t *testing.T) {
 	resources := &ProcedureInferenceResources{SpaceID: "space", DomainID: "domain", CredentialID: "credential", EndpointID: "endpoint", ModelID: "model"}
-	request := procedureInferenceCredentialGrantRequest(resources, " writer-principal ")
-	if request == nil || !reflect.DeepEqual(request.GetAllowOnBehalfOfPrincipalIds(), []string{"writer-principal"}) {
-		t.Fatalf("allow_on_behalf_of_principal_ids=%v", request.GetAllowOnBehalfOfPrincipalIds())
+	request := procedureInferenceCredentialGrantRequest(resources, " writer-principal ", "test-idempotency")
+	if request == nil || !reflect.DeepEqual(request.GetOnBehalfOfPrincipalIds(), []string{"writer-principal"}) {
+		t.Fatalf("on_behalf_of_principal_ids=%v", request.GetOnBehalfOfPrincipalIds())
 	}
-	if request.GetSpaceId() != "space" || request.GetCredentialId() != "credential" || request.GetScope().GetDomainId() != "domain" || !request.GetAllowBackgroundUse() {
+	if request.GetResourceScope().GetSpaceId() != "space" || request.GetInferenceCredentialId() != "credential" || request.GetWorkloadScope().GetResourceScope().GetDomainId() != "domain" || request.GetIdempotencyKey() != "test-idempotency:grant" {
 		t.Fatalf("grant request=%+v", request)
 	}
 }
@@ -1124,13 +1083,13 @@ func TestPlanScenarioCreatesDeterministicSafeSemanticPlan(t *testing.T) {
 	if first.Semantic == nil || !reflect.DeepEqual(first.Semantic, second.Semantic) {
 		t.Fatalf("semantic plans are not deterministic: first=%#v second=%#v", first.Semantic, second.Semantic)
 	}
-	wantOperations := []string{"provider-budget-capability", "inference-package", "intelligence-profile", "credential", "credential-grant", "access-policy", "semantic-rule"}
+	wantOperations := []string{"provider-budget-capability", "inference-endpoint", "inference-model", "inference-capability", "embedding-type", "credential", "inference-budget-policy", "inference-budget-policy-version", "intelligence-profile", "inference-profile-version", "credential-grant", "access-policy", "embedding-definition", "retrieval-index"}
 	for index, want := range wantOperations {
 		if got := first.Semantic.Operations[index]; got.Sequence != index+1 || got.Resource != want || got.Status != "planned" {
 			t.Fatalf("operation[%d]=%#v want resource %q", index, got, want)
 		}
 	}
-	wantCleanup := []string{"semantic-rule", "access-policy", "credential-grant", "credential", "intelligence-profile", "capability", "vector-store", "model", "endpoint"}
+	wantCleanup := []string{"access-policy", "credential-grant", "retrieval-index", "semantic-rule", "inference-profile-version", "intelligence-profile", "credential", "embedding-type", "capability", "model", "endpoint"}
 	for index, want := range wantCleanup {
 		if got := first.Semantic.Cleanup[index]; got.Sequence != index+1 || got.Resource != want {
 			t.Fatalf("cleanup[%d]=%#v want resource %q", index, got, want)
@@ -1150,11 +1109,11 @@ func TestPlanScenarioCreatesDeterministicSafeSemanticPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !proto.Equal(validationRule, createRule) || validationRule == createRule {
-		t.Fatalf("validation and create payloads must be equal independent messages: validation=%#v create=%#v", validationRule, createRule)
+	if !reflect.DeepEqual(validationRule, createRule) || validationRule == createRule {
+		t.Fatalf("validation and create payloads must be equal independent values: validation=%#v create=%#v", validationRule, createRule)
 	}
-	validationRule.Source.IncludeProperties[0] = "mutated"
-	if got := createRule.GetSource().GetIncludeProperties(); !reflect.DeepEqual(got, []string{"title"}) {
+	validationRule.Fields[0].OutputName = "mutated"
+	if got := createRule.Fields[0].OutputName; got != "title" {
 		t.Fatalf("semantic create payload aliases validation payload: %v", got)
 	}
 	first.AdminUsername = "operator-marker"
