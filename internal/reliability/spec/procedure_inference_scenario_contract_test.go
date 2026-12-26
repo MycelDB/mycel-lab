@@ -13,6 +13,7 @@ func TestProcedureInferenceScenarioContractsValidate(t *testing.T) {
 		filepath.Join(root, "compose-procedure-inference-control-emulator", "compose-procedure-inference-control-emulator.yaml"),
 		filepath.Join(root, "k3d-procedure-inference-recovery", "k3d-procedure-inference-recovery.yaml"),
 		filepath.Join(root, "k3d-procedure-inference-backup-restore", "k3d-procedure-inference-backup-restore.yaml"),
+		filepath.Join(root, "compose-automation-follower-forwarding", "compose-automation-follower-forwarding.yaml"),
 	}
 	for _, path := range paths {
 		t.Run(filepath.Base(filepath.Dir(path)), func(t *testing.T) {
@@ -150,6 +151,43 @@ func TestProcedureInferenceReconciliationScenarioContract(t *testing.T) {
 	}
 }
 
+func TestAutomationFollowerForwardingScenarioContract(t *testing.T) {
+	path := filepath.Join("..", "..", "..", "tests", "reliability", "scenarios", "compose-automation-follower-forwarding", "compose-automation-follower-forwarding.yaml")
+	loaded, err := LoadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scenario := loaded.(Scenario)
+	raft, ok := scenario.ClusterOverrides["raft"].(map[string]any)
+	if !ok {
+		t.Fatalf("cluster raft override=%T, want map", scenario.ClusterOverrides["raft"])
+	}
+	if count, ok := strictPositiveInteger(raft["partitionCount"], 0); !ok || count != 1 {
+		t.Fatalf("partitionCount=%v, want one partition", raft["partitionCount"])
+	}
+	var followerStart, followerRepeat, followerGet bool
+	for _, phase := range scenario.Phases {
+		for _, event := range phase.Events {
+			switch event.Type {
+			case "procedure-inference-reconciliation-start":
+				if event.Target["requestFromFollower"] != true {
+					t.Fatalf("reconciliation start does not require follower ingress: %+v", event.Target)
+				}
+				if event.Target["expectExisting"] == true {
+					followerRepeat = true
+				} else {
+					followerStart = true
+				}
+			case "procedure-inference-reconciliation-await-terminal":
+				followerGet = event.Target["requestFromFollower"] == true
+			}
+		}
+	}
+	if !followerStart || !followerRepeat || !followerGet {
+		t.Fatalf("scenario lacks follower Start/idempotent repeat/Get: start=%t repeat=%t get=%t", followerStart, followerRepeat, followerGet)
+	}
+}
+
 func TestProcedureInferenceEventTargetsFailClosed(t *testing.T) {
 	tests := []struct {
 		name, event string
@@ -194,4 +232,17 @@ func validEmulatorTarget(overrides map[string]any) map[string]any {
 		target[key] = value
 	}
 	return target
+}
+
+func TestProcedureInferenceRequestFromFollowerTargetValidation(t *testing.T) {
+	for _, event := range []string{"procedure-inference-reconciliation-start", "procedure-inference-reconciliation-await-terminal"} {
+		t.Run(event, func(t *testing.T) {
+			if err := ValidateProcedureInferenceEventTarget(event, map[string]any{"requestFromFollower": true}); err != nil {
+				t.Fatalf("boolean requestFromFollower rejected: %v", err)
+			}
+			if err := ValidateProcedureInferenceEventTarget(event, map[string]any{"requestFromFollower": "true"}); err == nil || !strings.Contains(err.Error(), "must be boolean") {
+				t.Fatalf("string requestFromFollower error=%v, want boolean validation failure", err)
+			}
+		})
+	}
 }

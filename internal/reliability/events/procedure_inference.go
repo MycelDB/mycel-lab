@@ -81,6 +81,9 @@ type ProcedureInferenceResult struct {
 	ReconciliationCompleted        int64    `json:"reconciliationCompleted,omitempty"`
 	ReconciliationFreshSkipped     int64    `json:"reconciliationFreshSkipped,omitempty"`
 	ReconciliationFailed           int64    `json:"reconciliationFailed,omitempty"`
+	ReconciliationIngressNodeID    uint64   `json:"reconciliationIngressNodeId,omitempty"`
+	ReconciliationLeaderNodeID     uint64   `json:"reconciliationLeaderNodeId,omitempty"`
+	FollowerForwardingProved       bool     `json:"followerForwardingProved,omitempty"`
 }
 
 type procedureInferenceCheckpoint struct {

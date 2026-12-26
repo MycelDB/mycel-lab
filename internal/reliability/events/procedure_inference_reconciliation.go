@@ -42,7 +42,14 @@ func startProcedureInferenceReconciliation(ctx context.Context, driver env.Envir
 	}
 	operationCtx, cancel := procedureInferenceTimeout(ctx, target, 30*time.Second)
 	defer cancel()
-	res, execErr := execReconciliationCommand(operationCtx, driver, environment, resources, cmd)
+	var res env.ExecResult
+	var routeEvidence reconciliationFollowerRouteEvidence
+	var execErr error
+	if boolTarget(target, "requestFromFollower", false) {
+		res, routeEvidence, execErr = execReconciliationCommandFromFollower(operationCtx, driver, environment, resources, cmd)
+	} else {
+		res, execErr = execReconciliationCommand(operationCtx, driver, environment, resources, cmd)
+	}
 	if execErr != nil {
 		return ProcedureInferenceResult{Operation: "procedure-inference-reconciliation-start"}, errors.New("start reconciliation command failed")
 	}
@@ -53,13 +60,13 @@ func startProcedureInferenceReconciliation(ctx context.Context, driver env.Envir
 	if expectExisting, ok := target["expectExisting"].(bool); ok && expectExisting {
 		previous := checkpoints[checkpoint].ReconciliationOperationID
 		if previous == "" || previous != operation.OperationID {
-			return ProcedureInferenceResult{Operation: "procedure-inference-reconciliation-start", ReconciliationOperationID: operation.OperationID}, errors.New("reconciliation idempotency did not return the original operation")
+			return withReconciliationFollowerRouteEvidence(ProcedureInferenceResult{Operation: "procedure-inference-reconciliation-start", ReconciliationOperationID: operation.OperationID}, routeEvidence), errors.New("reconciliation idempotency did not return the original operation")
 		}
 	}
 	checkpointState := checkpoints[checkpoint]
 	checkpointState.ReconciliationOperationID = operation.OperationID
 	checkpoints[checkpoint] = checkpointState
-	return procedureInferenceReconciliationResult("procedure-inference-reconciliation-start", operation), nil
+	return withReconciliationFollowerRouteEvidence(procedureInferenceReconciliationResult("procedure-inference-reconciliation-start", operation), routeEvidence), nil
 }
 
 func awaitProcedureInferenceReconciliation(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, resources *provision.ScenarioResources, checkpoints map[string]procedureInferenceCheckpoint, target map[string]any) (ProcedureInferenceResult, error) {
@@ -97,28 +104,39 @@ func awaitProcedureInferenceReconciliation(ctx context.Context, driver env.Envir
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var last procedureInferenceReconciliationOperation
+	var routeEvidence reconciliationFollowerRouteEvidence
 	for {
 		cmd := []string{
 			"mycel", "--daemon-addr", "127.0.0.1:9091", "--username", auditor.Username, "--password", auditor.Password, "--output", "json",
 			"automation", "reconciliation", "get", "--space-id", configured.SpaceID, operationID,
 		}
-		res, execErr := execReconciliationCommand(waitCtx, driver, environment, resources, cmd)
+		var res env.ExecResult
+		var execErr error
+		if boolTarget(target, "requestFromFollower", false) {
+			var currentEvidence reconciliationFollowerRouteEvidence
+			res, currentEvidence, execErr = execReconciliationCommandFromFollower(waitCtx, driver, environment, resources, cmd)
+			if execErr == nil {
+				routeEvidence = currentEvidence
+			}
+		} else {
+			res, execErr = execReconciliationCommand(waitCtx, driver, environment, resources, cmd)
+		}
 		if execErr == nil {
 			if err := json.Unmarshal([]byte(res.Stdout), &last); err == nil {
 				if isTerminalReconciliationStatus(last.Status) {
 					result := procedureInferenceReconciliationResult("procedure-inference-reconciliation-await-terminal", last)
 					if err := validateReconciliationProgress(last, target, requireCompleted); err != nil {
-						return result, err
+						return withReconciliationFollowerRouteEvidence(result, routeEvidence), err
 					}
-					return result, nil
+					return withReconciliationFollowerRouteEvidence(result, routeEvidence), nil
 				}
 			}
 		}
 		if waitCtx.Err() != nil {
-			return procedureInferenceReconciliationResult("procedure-inference-reconciliation-await-terminal", last), errors.New("reconciliation did not reach a valid terminal state within the bounded timeout")
+			return withReconciliationFollowerRouteEvidence(procedureInferenceReconciliationResult("procedure-inference-reconciliation-await-terminal", last), routeEvidence), errors.New("reconciliation did not reach a valid terminal state within the bounded timeout")
 		}
 		if err := sleepContext(waitCtx, interval); err != nil {
-			return procedureInferenceReconciliationResult("procedure-inference-reconciliation-await-terminal", last), err
+			return withReconciliationFollowerRouteEvidence(procedureInferenceReconciliationResult("procedure-inference-reconciliation-await-terminal", last), routeEvidence), err
 		}
 	}
 }

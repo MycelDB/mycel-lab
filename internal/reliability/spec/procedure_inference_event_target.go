@@ -75,10 +75,10 @@ func ValidateProcedureInferenceEventTarget(eventType string, target map[string]a
 			"timeout": {}, "tail": {}, "requirePressure": {},
 		},
 		"procedure-inference-reconciliation-start": {
-			"timeout": {}, "checkpoint": {}, "idempotencyKey": {}, "batchSize": {}, "maxConcurrency": {}, "expectExisting": {},
+			"timeout": {}, "checkpoint": {}, "idempotencyKey": {}, "batchSize": {}, "maxConcurrency": {}, "expectExisting": {}, "requestFromFollower": {},
 		},
 		"procedure-inference-reconciliation-await-terminal": {
-			"timeout": {}, "interval": {}, "checkpoint": {}, "requireCompleted": {}, "minimumScanned": {}, "minimumScheduled": {}, "minimumCompleted": {}, "minimumFreshSkipped": {}, "maximumFailed": {},
+			"timeout": {}, "interval": {}, "checkpoint": {}, "requireCompleted": {}, "minimumScanned": {}, "minimumScheduled": {}, "minimumCompleted": {}, "minimumFreshSkipped": {}, "maximumFailed": {}, "requestFromFollower": {},
 		},
 		"procedure-inference-emulator-assert": {
 			"minimumRequests": {}, "maximumRequests": {}, "requireSingleItem": {}, "maximumBatchItems": {},
@@ -137,6 +137,11 @@ func ValidateProcedureInferenceEventTarget(eventType string, target map[string]a
 				return fmt.Errorf("%s target.expectExisting must be boolean", eventType)
 			}
 		}
+		if raw, exists := target["requestFromFollower"]; exists {
+			if _, ok := raw.(bool); !ok {
+				return fmt.Errorf("%s target.requestFromFollower must be boolean", eventType)
+			}
+		}
 	case "procedure-inference-reconciliation-await-terminal":
 		if value := strings.TrimSpace(fmt.Sprint(target["checkpoint"])); value != "" && value != "<nil>" && !validCheckpointName(value) {
 			return fmt.Errorf("%s target.checkpoint must be a safe checkpoint name", eventType)
@@ -152,6 +157,11 @@ func ValidateProcedureInferenceEventTarget(eventType string, target map[string]a
 		if raw, exists := target["requireCompleted"]; exists {
 			if _, ok := raw.(bool); !ok {
 				return fmt.Errorf("%s target.requireCompleted must be boolean", eventType)
+			}
+		}
+		if raw, exists := target["requestFromFollower"]; exists {
+			if _, ok := raw.(bool); !ok {
+				return fmt.Errorf("%s target.requestFromFollower must be boolean", eventType)
 			}
 		}
 	case "procedure-inference-node-create":
