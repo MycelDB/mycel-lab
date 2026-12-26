@@ -16,8 +16,6 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-const procedureInferenceAutomationPrincipalID = "automation"
-
 func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.AdminClient, resources *ScenarioResources) error {
 	if resources == nil || resources.ProcedureInference == nil || resources.procedureInferencePlan == nil {
 		return nil
@@ -180,7 +178,14 @@ func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.Admi
 	procedureInferenceOperationCompleted(out, "credential-grant")
 
 	policy, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceAuthorizationPolicyResponse, error) {
-		return admin.InferenceAuthorization.CreateInferenceAuthorizationPolicy(callCtx, procedureInferenceAuthorizationPolicyRequest(out, resources.RunID+":policy"))
+		return admin.InferenceAuthorization.CreateInferenceAuthorizationPolicy(callCtx, &adminv1.CreateInferenceAuthorizationPolicyRequest{
+			ResourceScope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID},
+			WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}, PrincipalId: writerPrincipalID, ProcedureId: out.ProcedureID},
+			Operations:    []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
+			InferenceProfileVersionIds: []string{out.InferenceProfileVersionID}, CapabilityVersionIds: []string{out.CapabilityVersionID}, Action: commonv1.InferencePolicyAction_INFERENCE_POLICY_ACTION_ALLOW,
+			PrivacyRequirement: &commonv1.InferencePrivacyRequirement{AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY}, RequireLocalEndpoint: true, DisallowThirdParty: true},
+			IdempotencyKey:     resources.RunID + ":policy",
+		})
 	})
 	if err != nil {
 		return procedureInferenceOperationFailed(out, "access-policy", err)
@@ -198,34 +203,11 @@ func procedureInferenceCredentialGrantRequest(resources *ProcedureInferenceResou
 	if resources == nil {
 		return nil
 	}
-	writerPrincipalID = strings.TrimSpace(writerPrincipalID)
 	return &adminv1.CreateInferenceCredentialGrantRequest{
 		ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceCredentialId: resources.CredentialID,
-		WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, PrincipalId: procedureInferenceAutomationPrincipalID, ProcedureId: resources.ProcedureID},
+		WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, PrincipalId: strings.TrimSpace(writerPrincipalID), ProcedureId: resources.ProcedureID},
 		Operations:    []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
-		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID}, CapabilityVersionIds: []string{resources.CapabilityVersionID}, ActorPrincipalIds: []string{procedureInferenceAutomationPrincipalID}, OnBehalfOfPrincipalIds: []string{writerPrincipalID}, IdempotencyKey: idempotencyKey + ":grant",
-	}
-}
-
-func procedureInferenceAuthorizationPolicyRequest(resources *ProcedureInferenceResources, idempotencyKey string) *adminv1.CreateInferenceAuthorizationPolicyRequest {
-	if resources == nil {
-		return nil
-	}
-	resourceScope := &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}
-	return &adminv1.CreateInferenceAuthorizationPolicyRequest{
-		ResourceScope:              resourceScope,
-		WorkloadScope:              &commonv1.InferenceWorkloadScope{ResourceScope: resourceScope, PrincipalId: procedureInferenceAutomationPrincipalID, ProcedureId: resources.ProcedureID},
-		Operations:                 []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT},
-		UsageModes:                 []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
-		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID},
-		CapabilityVersionIds:       []string{resources.CapabilityVersionID},
-		Action:                     commonv1.InferencePolicyAction_INFERENCE_POLICY_ACTION_ALLOW,
-		PrivacyRequirement: &commonv1.InferencePrivacyRequirement{
-			AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY},
-			RequireLocalEndpoint:  true,
-			DisallowThirdParty:    true,
-		},
-		IdempotencyKey: idempotencyKey,
+		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID}, CapabilityVersionIds: []string{resources.CapabilityVersionID}, ActorPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, OnBehalfOfPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, IdempotencyKey: idempotencyKey + ":grant",
 	}
 }
 

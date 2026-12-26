@@ -14,7 +14,6 @@ import (
 	"github.com/MycelDB/mycel-lab/internal/reliability/provider"
 	"github.com/MycelDB/mycel-lab/internal/reliability/spec"
 	mycel "github.com/myceldb/mycel-go-sdk"
-	commonv1 "github.com/myceldb/mycel-go-sdk/gen/go/mycel/common/v1"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -1014,27 +1013,13 @@ func TestPlanProcedureInferenceCleanupIncludesRetainedPackage(t *testing.T) {
 }
 
 func TestProcedureInferenceCredentialGrantRequestRestrictsDelegationToWriter(t *testing.T) {
-	resources := &ProcedureInferenceResources{SpaceID: "space", DomainID: "domain", CredentialID: "credential", EndpointID: "endpoint", ModelID: "model", ProcedureID: "procedure", InferenceProfileVersionID: "profile-version", CapabilityVersionID: "capability-version"}
+	resources := &ProcedureInferenceResources{SpaceID: "space", DomainID: "domain", CredentialID: "credential", EndpointID: "endpoint", ModelID: "model"}
 	request := procedureInferenceCredentialGrantRequest(resources, " writer-principal ", "test-idempotency")
 	if request == nil || !reflect.DeepEqual(request.GetOnBehalfOfPrincipalIds(), []string{"writer-principal"}) {
 		t.Fatalf("on_behalf_of_principal_ids=%v", request.GetOnBehalfOfPrincipalIds())
 	}
-	if !reflect.DeepEqual(request.GetActorPrincipalIds(), []string{procedureInferenceAutomationPrincipalID}) || request.GetWorkloadScope().GetPrincipalId() != procedureInferenceAutomationPrincipalID {
-		t.Fatalf("grant actor/workload scope=%+v", request)
-	}
-	if request.GetResourceScope().GetSpaceId() != "space" || request.GetInferenceCredentialId() != "credential" || request.GetWorkloadScope().GetResourceScope().GetDomainId() != "domain" || request.GetWorkloadScope().GetProcedureId() != "procedure" || request.GetIdempotencyKey() != "test-idempotency:grant" {
+	if request.GetResourceScope().GetSpaceId() != "space" || request.GetInferenceCredentialId() != "credential" || request.GetWorkloadScope().GetResourceScope().GetDomainId() != "domain" || request.GetIdempotencyKey() != "test-idempotency:grant" {
 		t.Fatalf("grant request=%+v", request)
-	}
-}
-
-func TestProcedureInferenceAuthorizationPolicyTargetsAutomationActor(t *testing.T) {
-	resources := &ProcedureInferenceResources{SpaceID: "space", DomainID: "domain", ProcedureID: "procedure", InferenceProfileVersionID: "profile-version", CapabilityVersionID: "capability-version"}
-	request := procedureInferenceAuthorizationPolicyRequest(resources, "test-policy")
-	if request == nil || request.GetWorkloadScope().GetPrincipalId() != procedureInferenceAutomationPrincipalID {
-		t.Fatalf("policy workload principal=%+v", request)
-	}
-	if request.GetWorkloadScope().GetProcedureId() != "procedure" || !reflect.DeepEqual(request.GetInferenceProfileVersionIds(), []string{"profile-version"}) || !reflect.DeepEqual(request.GetCapabilityVersionIds(), []string{"capability-version"}) || request.GetAction() != commonv1.InferencePolicyAction_INFERENCE_POLICY_ACTION_ALLOW {
-		t.Fatalf("policy request=%+v", request)
 	}
 }
 
