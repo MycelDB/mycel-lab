@@ -43,8 +43,8 @@ actorGroups:
 procedureInference:
   targetActorGroup: graph-writers
   auditActorGroup: inference-auditors
-  procedureId: mycel-lab.automation-follower-forwarding
-  bindingId: mycel-lab.automation-follower-forwarding.graph-trigger
+  procedureId: 00000000-0000-4000-8000-000000004823
+  bindingId: 00000000-0000-4000-8000-000000004824
   targetLabels: [ReconciliationFixture]
 phases:
   - name: initial-cluster-recovery
