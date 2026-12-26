@@ -1445,19 +1445,23 @@ func TestParseProcedureInferenceDaemonDiagnosticsIsClosedAndSecretFree(t *testin
 	raw := strings.Repeat("x", 2*1024*1024) + "\n" + strings.Join([]string{
 		`{"time":"2026-10-24T13:40:22.1Z","level":"INFO","msg":"procedure_inference_publication_stage","stage":"graph_commit","result":"failed","category":"failed_precondition","run_id":"run-secret","attempt_id":"attempt-secret","claim_owner_node_id":2,"claim_version":3,"authorization_revision":4,"global_authorization_revision":5,"space_authorization_revision":6,"output_key_hash":"` + outputKeyHash + `","graph_revision":7,"claim_token":"never-persist","prompt":"never-persist","error":"never-persist"}`,
 		`{"level":"WARN","msg":"automation_worker_process_pending_failed","category":"operation_failed","error":"never-persist"}`,
+		`{"level":"WARN","msg":"procedure_inference_publication_stage","stage":"inference_invocation","result":"failed","category":"unavailable","run_id":"run-secret","attempt_id":"attempt-secret"}`,
 		`{"level":"INFO","msg":"procedure_inference_publication_stage","stage":"raw-stage","result":"raw-result","category":"raw-category","run_id":"raw-run","attempt_id":"raw-attempt"}`,
 		`{"level":"INFO","msg":"unrelated","secret":"never-persist"}`,
 	}, "\n")
 	evidence := parseProcedureInferenceDaemonDiagnostics("myceld-a", raw)
-	if evidence.CaptureStatus != "completed" || len(evidence.Records) != 3 {
+	if evidence.CaptureStatus != "completed" || len(evidence.Records) != 4 {
 		t.Fatalf("evidence=%+v", evidence)
 	}
 	first := evidence.Records[0]
 	if first.Stage != "graph_commit" || first.Result != "failed" || first.Category != "failed_precondition" || first.ClaimOwnerNodeID != 2 || first.ClaimVersion != 3 || first.AuthorizationRevision != 4 || first.GlobalAuthorizationRevision != 5 || first.SpaceAuthorizationRevision != 6 || first.OutputKeyHash != outputKeyHash || first.GraphRevision != 7 || len(first.RunIDHash) != 64 || len(first.AttemptIDHash) != 64 {
 		t.Fatalf("first diagnostic=%+v", first)
 	}
-	if evidence.Records[2].Stage != "invalid" || evidence.Records[2].Result != "invalid" || evidence.Records[2].Category != "invalid" {
-		t.Fatalf("unknown values were not closed: %+v", evidence.Records[2])
+	if evidence.Records[2].Stage != "inference_invocation" || evidence.Records[2].Result != "failed" || evidence.Records[2].Category != "unavailable" || len(evidence.Records[2].RunIDHash) != 64 || len(evidence.Records[2].AttemptIDHash) != 64 {
+		t.Fatalf("safe pre-provider invocation diagnostic=%+v", evidence.Records[2])
+	}
+	if evidence.Records[3].Stage != "invalid" || evidence.Records[3].Result != "invalid" || evidence.Records[3].Category != "invalid" {
+		t.Fatalf("unknown values were not closed: %+v", evidence.Records[3])
 	}
 	encoded, err := json.Marshal(evidence)
 	if err != nil {

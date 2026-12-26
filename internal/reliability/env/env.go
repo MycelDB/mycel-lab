@@ -2181,7 +2181,7 @@ var procedureInferenceDiagnosticStages = map[string]struct{}{
 	"graph_commit": {}, "publication": {}, "session_finalize": {}, "graph_finalize_ack": {},
 	"final_disposition": {}, "receipt_acknowledgement": {}, "recovery_output_probe": {},
 	"recovery_disposition_persistence": {}, "recovery_receipt_backfill": {}, "recovery_receipt_backfill_persistence": {},
-	"recovery_run_persistence": {}, "recovery_invocation_persistence": {}, "recovery_receipt_acknowledgement": {},
+	"recovery_run_persistence": {}, "recovery_invocation_persistence": {}, "recovery_receipt_acknowledgement": {}, "inference_invocation": {},
 	"disposition_not_published_pre_provider_failure": {}, "disposition_not_published_provider_failure": {},
 	"disposition_not_published_provider_ambiguous": {}, "disposition_suppressed_procedure_control": {},
 	"disposition_rejected_invalid_output": {}, "disposition_publication_precondition_failed": {},
