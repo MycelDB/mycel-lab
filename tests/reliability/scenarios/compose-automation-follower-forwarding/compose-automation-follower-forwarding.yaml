@@ -17,7 +17,7 @@ environment:
     providerEmulatorImage: local/mycel-provider-emulator:dev
     imageOverride: docker.io/myceldb/mycel@sha256:0973cddd9c282abff40d8edeb2e8f7a801e58d40bfbab4c8507ce2d9daae2dd7
     serviceNames: [myceld-a, myceld-b, myceld-c]
-    grpcPorts: [19891, 19892, 19893]
+    grpcPorts: [19791, 19792, 19793]
   capabilities:
     required: [per-node-endpoints, node-exec, logs, provider-emulator]
 clusterRef: raft-3-node
