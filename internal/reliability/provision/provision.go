@@ -126,6 +126,8 @@ type ProcedureInferenceResources struct {
 	CapabilityVersionID            string              `json:"capabilityVersionId,omitempty"`
 	IntelligenceProfileKey         string              `json:"intelligenceProfileKey"`
 	IntelligenceProfileID          string              `json:"intelligenceProfileId,omitempty"`
+	InferenceBudgetPolicyID        string              `json:"inferenceBudgetPolicyId,omitempty"`
+	InferenceBudgetPolicyVersionID string              `json:"inferenceBudgetPolicyVersionId,omitempty"`
 	InferenceProfileVersionID      string              `json:"inferenceProfileVersionId,omitempty"`
 	CredentialKey                  string              `json:"credentialKey"`
 	CredentialID                   string              `json:"credentialId,omitempty"`
