@@ -542,7 +542,7 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 	if err != nil {
 		return fmt.Errorf("dial admin %s: %w", addr, err)
 	}
-	defer closeAdmin()
+	defer func() { closeAdmin() }()
 	principalByActor := map[string]Principal{}
 	for i := range resources.Principals {
 		p := &resources.Principals[i]
@@ -617,6 +617,22 @@ func ProvisionScenario(ctx context.Context, resources *ScenarioResources, opts O
 		}
 	}
 	if resources.ProcedureInference != nil {
+		primaryAdminAddr := resources.AdminAddr
+		_, leaderErr := ReadSemanticAdminAcrossDaemons(ctx, admin, primaryAdminAddr, resources, func(callCtx context.Context, client *mycel.AdminClient) (*adminv1.ListInferenceEndpointsResponse, error) {
+			return client.InferenceCatalog.ListInferenceEndpoints(callCtx, &adminv1.ListInferenceEndpointsRequest{})
+		}, opts)
+		if leaderErr != nil {
+			return fmt.Errorf("select procedure inference control-plane leader: %w", leaderErr)
+		}
+		if resources.AdminAddr != primaryAdminAddr {
+			newAdmin, newClose, dialErr := openScenarioAdmin(ctx, resources.AdminAddr, opts)
+			if dialErr != nil {
+				return fmt.Errorf("dial selected procedure inference control-plane leader %s: %w", resources.AdminAddr, dialErr)
+			}
+			oldClose := closeAdmin
+			admin, closeAdmin = newAdmin, newClose
+			oldClose()
+		}
 		for _, assignment := range resources.Assignments {
 			if assignment.ActorID == resources.ProcedureInference.TargetActorID {
 				resources.ProcedureInference.SpaceID = assignment.SpaceID
