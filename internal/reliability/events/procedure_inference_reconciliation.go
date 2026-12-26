@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -125,6 +126,9 @@ func awaitProcedureInferenceReconciliation(ctx context.Context, driver env.Envir
 			if err := json.Unmarshal([]byte(res.Stdout), &last); err == nil {
 				if isTerminalReconciliationStatus(last.Status) {
 					result := procedureInferenceReconciliationResult("procedure-inference-reconciliation-await-terminal", last)
+					if last.FailedCount > 0 {
+						result.PreProviderFailureCategories = reconciliationFailureCategories(waitCtx, driver, environment, configured, auditor)
+					}
 					if err := validateReconciliationProgress(last, target, requireCompleted); err != nil {
 						return withReconciliationFollowerRouteEvidence(result, routeEvidence), err
 					}
@@ -212,5 +216,74 @@ func isTerminalReconciliationStatus(status string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func reconciliationFailureCategories(ctx context.Context, driver env.EnvironmentDriver, environment env.Environment, configured *provision.ProcedureInferenceResources, auditor provision.ActorAssignment) []string {
+	categories := map[string]struct{}{}
+	listRaw, err := procedureInferenceCLIExec(ctx, driver, environment, auditor, []string{
+		"automation", "inference-attempt", "list", "--space-id", configured.SpaceID,
+		"--domain-id", configured.DomainID, "--procedure-id", configured.ProcedureID, "--page-size", "100",
+	})
+	if err != nil {
+		return []string{"attempt_records_unavailable"}
+	}
+	var list procedureInferenceList
+	if decodeProcedureInferenceJSON(listRaw, &list) != nil {
+		return []string{"attempt_records_unavailable"}
+	}
+	for _, attempt := range list.Attempts {
+		if attempt.OutcomeCategory != "failed_before_provider" || strings.TrimSpace(attempt.RunID) == "" {
+			continue
+		}
+		runRaw, err := procedureInferenceCLIExec(ctx, driver, environment, auditor, []string{
+			"automation", "run", "get", attempt.RunID, "--space-id", configured.SpaceID, "--domain-id", configured.DomainID,
+		})
+		if err != nil {
+			categories["run_diagnostic_unavailable"] = struct{}{}
+			continue
+		}
+		var run procedureInferenceRunResponse
+		if decodeProcedureInferenceJSON(runRaw, &run) != nil {
+			categories["run_diagnostic_unavailable"] = struct{}{}
+			continue
+		}
+		var failure struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal([]byte(run.RunJSON), &failure) != nil || strings.TrimSpace(failure.Error) == "" {
+			categories["failure_reason_unavailable"] = struct{}{}
+			continue
+		}
+		categories[procedureInferenceFailureCategory(failure.Error)] = struct{}{}
+	}
+	if len(categories) == 0 {
+		categories["pre_provider_attempt_not_found"] = struct{}{}
+	}
+	result := make([]string, 0, len(categories))
+	for category := range categories {
+		result = append(result, category)
+	}
+	sort.Strings(result)
+	return result
+}
+
+func procedureInferenceFailureCategory(message string) string {
+	message = strings.ToLower(strings.TrimSpace(message))
+	switch {
+	case message == "":
+		return "failure_reason_unavailable"
+	case strings.Contains(message, "ensure vector index") || strings.Contains(message, "vector index"):
+		return "vector_index_readiness"
+	case strings.Contains(message, "authorization") || strings.Contains(message, "permission") || strings.Contains(message, "denied"):
+		return "authorization"
+	case strings.Contains(message, "no leader") || strings.Contains(message, "leadership"):
+		return "leadership_unavailable"
+	case strings.Contains(message, "deadline exceeded") || strings.Contains(message, "timed out"):
+		return "deadline_exceeded"
+	case strings.Contains(message, "unavailable") || strings.Contains(message, "not ready"):
+		return "dependency_unavailable"
+	default:
+		return "other_pre_provider_failure"
 	}
 }
