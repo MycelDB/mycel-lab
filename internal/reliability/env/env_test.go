@@ -1448,11 +1448,12 @@ func TestParseProcedureInferenceDaemonDiagnosticsIsClosedAndSecretFree(t *testin
 		`{"level":"WARN","msg":"procedure_inference_publication_stage","stage":"inference_invocation","result":"failed","category":"unavailable","run_id":"run-secret","attempt_id":"attempt-secret"}`,
 		`{"level":"WARN","msg":"managed_inference_stage_failed","stage":"invocation_planning","category":"unavailable","error":"never-persist"}`,
 		`{"level":"WARN","msg":"managed_inference_admission_validation","reason":"profile_version_id_invalid","error":"never-persist"}`,
+		`{"level":"WARN","msg":"managed_inference_admission_validation","reason":"authorization_policy_denied","error":"never-persist"}`,
 		`{"level":"INFO","msg":"procedure_inference_publication_stage","stage":"raw-stage","result":"raw-result","category":"raw-category","run_id":"raw-run","attempt_id":"raw-attempt"}`,
 		`{"level":"INFO","msg":"unrelated","secret":"never-persist"}`,
 	}, "\n")
 	evidence := parseProcedureInferenceDaemonDiagnostics("myceld-a", raw)
-	if evidence.CaptureStatus != "completed" || len(evidence.Records) != 6 {
+	if evidence.CaptureStatus != "completed" || len(evidence.Records) != 7 {
 		t.Fatalf("evidence=%+v", evidence)
 	}
 	first := evidence.Records[0]
@@ -1468,8 +1469,11 @@ func TestParseProcedureInferenceDaemonDiagnosticsIsClosedAndSecretFree(t *testin
 	if evidence.Records[4].Message != "managed_inference_admission_validation" || evidence.Records[4].Stage != "attempt_admission" || evidence.Records[4].Result != "failed" || evidence.Records[4].Reason != "profile_version_id_invalid" {
 		t.Fatalf("safe managed inference admission reason=%+v", evidence.Records[4])
 	}
-	if evidence.Records[5].Stage != "invalid" || evidence.Records[5].Result != "invalid" || evidence.Records[5].Category != "invalid" {
-		t.Fatalf("unknown values were not closed: %+v", evidence.Records[5])
+	if evidence.Records[5].Message != "managed_inference_admission_validation" || evidence.Records[5].Reason != "authorization_policy_denied" {
+		t.Fatalf("safe managed inference denial reason=%+v", evidence.Records[5])
+	}
+	if evidence.Records[6].Stage != "invalid" || evidence.Records[6].Result != "invalid" || evidence.Records[6].Category != "invalid" {
+		t.Fatalf("unknown values were not closed: %+v", evidence.Records[6])
 	}
 	encoded, err := json.Marshal(evidence)
 	if err != nil {
