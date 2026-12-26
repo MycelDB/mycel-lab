@@ -2193,7 +2193,13 @@ var procedureInferenceDiagnosticCategories = map[string]struct{}{
 	"none": {}, "committed": {}, "acknowledged": {}, "published": {}, "publication_failed": {},
 	"deadline_exceeded": {}, "canceled": {}, "procedure_disabled": {}, "authorization_revoked": {},
 	"graph_conflict": {}, "failed_precondition": {}, "unavailable": {}, "conflict": {}, "not_found": {},
-	"permission_denied": {}, "resource_exhausted": {}, "operation_failed": {},
+	"permission_denied": {}, "resource_exhausted": {}, "operation_failed": {}, "invalid_argument": {},
+	"unauthenticated": {}, "already_exists": {}, "internal": {},
+}
+
+var managedInferenceDiagnosticStages = map[string]struct{}{
+	"profile_resolution": {}, "invocation_planning": {}, "attempt_admission": {},
+	"attempt_authorization": {}, "authorization_callback": {}, "provider_start_callback": {},
 }
 
 type graphWriteTimingDiagnostics struct {
@@ -2274,7 +2280,7 @@ func parseProcedureInferenceDaemonDiagnostics(service, raw string) procedureInfe
 			continue
 		}
 		message, _ := decoded["msg"].(string)
-		if message != "procedure_inference_publication_stage" && message != "automation_worker_process_pending_failed" {
+		if message != "procedure_inference_publication_stage" && message != "automation_worker_process_pending_failed" && message != "managed_inference_stage_failed" {
 			continue
 		}
 		record := procedureInferenceDaemonDiagnostic{Message: message}
@@ -2293,6 +2299,9 @@ func parseProcedureInferenceDaemonDiagnostics(service, raw string) procedureInfe
 			record.SpaceAuthorizationRevision = diagnosticUint64(decoded["space_authorization_revision"])
 			record.OutputKeyHash = safeSHA256(decoded["output_key_hash"])
 			record.GraphRevision = diagnosticInt64(decoded["graph_revision"])
+		} else if message == "managed_inference_stage_failed" {
+			record.Stage = allowlistedDiagnosticMapValue(decoded["stage"], managedInferenceDiagnosticStages)
+			record.Result = "failed"
 		}
 		evidence.Records = append(evidence.Records, record)
 	}
