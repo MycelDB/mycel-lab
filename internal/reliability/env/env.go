@@ -2162,6 +2162,7 @@ type procedureInferenceDaemonDiagnostic struct {
 	Stage                       string `json:"stage,omitempty"`
 	Result                      string `json:"result,omitempty"`
 	Category                    string `json:"category,omitempty"`
+	Reason                      string `json:"reason,omitempty"`
 	RunIDHash                   string `json:"runIdHash,omitempty"`
 	AttemptIDHash               string `json:"attemptIdHash,omitempty"`
 	ClaimOwnerNodeID            uint64 `json:"claimOwnerNodeId,omitempty"`
@@ -2200,6 +2201,15 @@ var procedureInferenceDiagnosticCategories = map[string]struct{}{
 var managedInferenceDiagnosticStages = map[string]struct{}{
 	"profile_resolution": {}, "invocation_planning": {}, "attempt_admission": {},
 	"attempt_authorization": {}, "authorization_callback": {}, "provider_start_callback": {},
+}
+
+var managedInferenceDiagnosticReasons = map[string]struct{}{
+	"attempt_id_invalid": {}, "request_id_invalid": {}, "profile_version_id_invalid": {},
+	"on_behalf_principal_id_invalid": {}, "definition_version_id_invalid": {}, "procedure_id_invalid": {},
+	"automation_id_invalid": {}, "invocation_id_invalid": {}, "run_id_invalid": {}, "uuid_reference_unclassified": {},
+	"actor_principal_invalid": {}, "resource_scope_invalid": {}, "workload_actor_mismatch": {},
+	"reservation_invalid": {}, "preflight_denial_invalid": {}, "data_class_invalid": {},
+	"admission_missing": {}, "invalid_argument_other": {},
 }
 
 type graphWriteTimingDiagnostics struct {
@@ -2280,7 +2290,7 @@ func parseProcedureInferenceDaemonDiagnostics(service, raw string) procedureInfe
 			continue
 		}
 		message, _ := decoded["msg"].(string)
-		if message != "procedure_inference_publication_stage" && message != "automation_worker_process_pending_failed" && message != "managed_inference_stage_failed" {
+		if message != "procedure_inference_publication_stage" && message != "automation_worker_process_pending_failed" && message != "managed_inference_stage_failed" && message != "managed_inference_admission_validation" {
 			continue
 		}
 		record := procedureInferenceDaemonDiagnostic{Message: message}
@@ -2302,6 +2312,10 @@ func parseProcedureInferenceDaemonDiagnostics(service, raw string) procedureInfe
 		} else if message == "managed_inference_stage_failed" {
 			record.Stage = allowlistedDiagnosticMapValue(decoded["stage"], managedInferenceDiagnosticStages)
 			record.Result = "failed"
+		} else if message == "managed_inference_admission_validation" {
+			record.Stage = "attempt_admission"
+			record.Result = "failed"
+			record.Reason = allowlistedDiagnosticMapValue(decoded["reason"], managedInferenceDiagnosticReasons)
 		}
 		evidence.Records = append(evidence.Records, record)
 	}
