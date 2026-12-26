@@ -226,39 +226,68 @@ func reconciliationFailureCategories(ctx context.Context, driver env.Environment
 		"--domain-id", configured.DomainID, "--procedure-id", configured.ProcedureID, "--page-size", "100",
 	})
 	if err != nil {
-		return []string{"attempt_records_unavailable"}
+		categories["attempt_records_unavailable"] = struct{}{}
+	} else {
+		var list procedureInferenceList
+		if decodeProcedureInferenceJSON(listRaw, &list) != nil {
+			categories["attempt_records_unavailable"] = struct{}{}
+		} else {
+			for _, attempt := range list.Attempts {
+				if attempt.OutcomeCategory != "failed_before_provider" || strings.TrimSpace(attempt.RunID) == "" {
+					continue
+				}
+				runRaw, err := procedureInferenceCLIExec(ctx, driver, environment, auditor, []string{
+					"automation", "run", "get", attempt.RunID, "--space-id", configured.SpaceID, "--domain-id", configured.DomainID,
+				})
+				if err != nil {
+					categories["run_diagnostic_unavailable"] = struct{}{}
+					continue
+				}
+				var run procedureInferenceRunResponse
+				if decodeProcedureInferenceJSON(runRaw, &run) != nil {
+					categories["run_diagnostic_unavailable"] = struct{}{}
+					continue
+				}
+				var failure struct {
+					Error string `json:"error"`
+				}
+				if json.Unmarshal([]byte(run.RunJSON), &failure) != nil || strings.TrimSpace(failure.Error) == "" {
+					categories["failure_reason_unavailable"] = struct{}{}
+					continue
+				}
+				categories[procedureInferenceFailureCategory(failure.Error)] = struct{}{}
+			}
+		}
 	}
-	var list procedureInferenceList
-	if decodeProcedureInferenceJSON(listRaw, &list) != nil {
-		return []string{"attempt_records_unavailable"}
-	}
-	for _, attempt := range list.Attempts {
-		if attempt.OutcomeCategory != "failed_before_provider" || strings.TrimSpace(attempt.RunID) == "" {
-			continue
+	invocationRaw, err := procedureInferenceCLIExec(ctx, driver, environment, auditor, []string{
+		"automation", "runs", "--space-id", configured.SpaceID, "--domain-id", configured.DomainID, "--limit", "100",
+	})
+	if err != nil {
+		categories["invocation_records_unavailable"] = struct{}{}
+	} else {
+		var invocations procedureInferenceInvocations
+		if decodeProcedureInferenceJSON(invocationRaw, &invocations) != nil {
+			categories["invocation_records_unavailable"] = struct{}{}
+		} else {
+			failedInvocations := 0
+			for _, invocation := range invocations.Invocations {
+				if invocation.ProcedureID != configured.ProcedureID || !strings.EqualFold(strings.TrimSpace(invocation.Status), "failed") {
+					continue
+				}
+				failedInvocations++
+				if strings.TrimSpace(invocation.SkipReason) == "" {
+					categories["failure_reason_unavailable"] = struct{}{}
+					continue
+				}
+				categories[procedureInferenceFailureCategory(invocation.SkipReason)] = struct{}{}
+			}
+			if failedInvocations == 0 && len(categories) == 0 {
+				categories["failed_invocation_not_found"] = struct{}{}
+			}
 		}
-		runRaw, err := procedureInferenceCLIExec(ctx, driver, environment, auditor, []string{
-			"automation", "run", "get", attempt.RunID, "--space-id", configured.SpaceID, "--domain-id", configured.DomainID,
-		})
-		if err != nil {
-			categories["run_diagnostic_unavailable"] = struct{}{}
-			continue
-		}
-		var run procedureInferenceRunResponse
-		if decodeProcedureInferenceJSON(runRaw, &run) != nil {
-			categories["run_diagnostic_unavailable"] = struct{}{}
-			continue
-		}
-		var failure struct {
-			Error string `json:"error"`
-		}
-		if json.Unmarshal([]byte(run.RunJSON), &failure) != nil || strings.TrimSpace(failure.Error) == "" {
-			categories["failure_reason_unavailable"] = struct{}{}
-			continue
-		}
-		categories[procedureInferenceFailureCategory(failure.Error)] = struct{}{}
 	}
 	if len(categories) == 0 {
-		categories["pre_provider_attempt_not_found"] = struct{}{}
+		categories["pre_provider_failure_reason_not_found"] = struct{}{}
 	}
 	result := make([]string, 0, len(categories))
 	for category := range categories {

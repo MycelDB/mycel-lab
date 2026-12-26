@@ -165,6 +165,31 @@ type procedureInferenceList struct {
 	SnapshotCursor                string                      `json:"snapshot_cursor"`
 }
 
+type procedureInferenceInvocation struct {
+	ID                     string `json:"id"`
+	AutomationID           string `json:"automation_id"`
+	AutomationVersion      int32  `json:"automation_version"`
+	EventID                string `json:"event_id"`
+	ChangedElementID       string `json:"changed_element_id"`
+	EventType              string `json:"event_type"`
+	Status                 string `json:"status"`
+	SkipReason             string `json:"skip_reason"`
+	CreatedAt              string `json:"created_at"`
+	UpdatedAt              string `json:"updated_at"`
+	BindingID              string `json:"binding_id"`
+	BindingVersion         int32  `json:"binding_version"`
+	ProcedureID            string `json:"procedure_id"`
+	ProcedureVersion       int32  `json:"procedure_version"`
+	ActorPrincipalID       string `json:"actor_principal_id"`
+	OwnerPrincipalID       string `json:"owner_principal_id"`
+	OnBehalfOfPrincipalID  string `json:"on_behalf_of_principal_id"`
+	EventOriginPrincipalID string `json:"event_origin_principal_id"`
+}
+
+type procedureInferenceInvocations struct {
+	Invocations []procedureInferenceInvocation `json:"invocations"`
+}
+
 type procedureInferenceChange struct {
 	EventID       string                    `json:"event_id"`
 	SchemaVersion string                    `json:"schema_version"`
