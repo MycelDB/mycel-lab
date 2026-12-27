@@ -81,7 +81,6 @@ type ProcedureInferenceResult struct {
 	ReconciliationCompleted        int64    `json:"reconciliationCompleted,omitempty"`
 	ReconciliationFreshSkipped     int64    `json:"reconciliationFreshSkipped,omitempty"`
 	ReconciliationFailed           int64    `json:"reconciliationFailed,omitempty"`
-	PreProviderFailureCategories   []string `json:"preProviderFailureCategories,omitempty"`
 	ReconciliationIngressNodeID    uint64   `json:"reconciliationIngressNodeId,omitempty"`
 	ReconciliationLeaderNodeID     uint64   `json:"reconciliationLeaderNodeId,omitempty"`
 	FollowerForwardingProved       bool     `json:"followerForwardingProved,omitempty"`
@@ -163,31 +162,6 @@ type procedureInferenceList struct {
 	SnapshotHighWaterSequence     uint64                      `json:"snapshot_high_water_sequence"`
 	EarliestRetainedStateSequence uint64                      `json:"earliest_retained_state_sequence"`
 	SnapshotCursor                string                      `json:"snapshot_cursor"`
-}
-
-type procedureInferenceInvocation struct {
-	ID                     string `json:"id"`
-	AutomationID           string `json:"automation_id"`
-	AutomationVersion      int32  `json:"automation_version"`
-	EventID                string `json:"event_id"`
-	ChangedElementID       string `json:"changed_element_id"`
-	EventType              string `json:"event_type"`
-	Status                 string `json:"status"`
-	SkipReason             string `json:"skip_reason"`
-	CreatedAt              string `json:"created_at"`
-	UpdatedAt              string `json:"updated_at"`
-	BindingID              string `json:"binding_id"`
-	BindingVersion         int32  `json:"binding_version"`
-	ProcedureID            string `json:"procedure_id"`
-	ProcedureVersion       int32  `json:"procedure_version"`
-	ActorPrincipalID       string `json:"actor_principal_id"`
-	OwnerPrincipalID       string `json:"owner_principal_id"`
-	OnBehalfOfPrincipalID  string `json:"on_behalf_of_principal_id"`
-	EventOriginPrincipalID string `json:"event_origin_principal_id"`
-}
-
-type procedureInferenceInvocations struct {
-	Invocations []procedureInferenceInvocation `json:"invocations"`
 }
 
 type procedureInferenceChange struct {
