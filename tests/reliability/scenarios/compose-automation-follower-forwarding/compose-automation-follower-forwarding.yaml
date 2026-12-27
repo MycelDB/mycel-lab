@@ -113,7 +113,7 @@ phases:
           requestFromFollower: true
       - type: procedure-inference-reconciliation-await-terminal
         target:
-          timeout: 120s
+          timeout: 20s
           interval: 500ms
           checkpoint: follower-start
           requireCompleted: true
