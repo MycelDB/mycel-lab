@@ -2196,6 +2196,9 @@ var procedureInferenceDiagnosticCategories = map[string]struct{}{
 	"graph_conflict": {}, "failed_precondition": {}, "unavailable": {}, "conflict": {}, "not_found": {},
 	"permission_denied": {}, "resource_exhausted": {}, "operation_failed": {}, "invalid_argument": {},
 	"unauthenticated": {}, "already_exists": {}, "internal": {},
+	"authorization_fence_system_group_missing": {}, "authorization_fence_system_group_no_leader": {},
+	"authorization_fence_system_group_apply_failed": {}, "authorization_fence_system_group_leader_lost": {},
+	"authorization_fence_system_group_proposal_failed": {}, "authorization_fence_other": {},
 }
 
 var managedInferenceDiagnosticStages = map[string]struct{}{
