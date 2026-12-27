@@ -1,0 +1,10 @@
+apiVersion: myceldb.io/reliability/v1
+kind: Suite
+metadata:
+  name: compose-automation-follower-forwarding
+  description: Authenticated automation reconciliation Start/Get from a follower in a one-partition RF3 cluster.
+scenarios:
+  - path: ../scenarios/compose-automation-follower-forwarding/compose-automation-follower-forwarding.yaml
+execution:
+  mode: sequential
+  stopOnFailure: true

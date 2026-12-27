@@ -2162,6 +2162,7 @@ type procedureInferenceDaemonDiagnostic struct {
 	Stage                       string `json:"stage,omitempty"`
 	Result                      string `json:"result,omitempty"`
 	Category                    string `json:"category,omitempty"`
+	Reason                      string `json:"reason,omitempty"`
 	RunIDHash                   string `json:"runIdHash,omitempty"`
 	AttemptIDHash               string `json:"attemptIdHash,omitempty"`
 	ClaimOwnerNodeID            uint64 `json:"claimOwnerNodeId,omitempty"`
@@ -2177,11 +2178,11 @@ var procedureInferenceDiagnosticStages = map[string]struct{}{
 	"runtime_control": {}, "output_parse": {}, "transaction_reopen": {}, "pending_persistence": {},
 	"procedure_control_recheck": {}, "authorization_recheck": {}, "conflict_transaction_reopen": {},
 	"claim_check": {}, "claim_renewal": {}, "receipt_probe": {}, "action_apply": {},
-	"precommit_claim_renewal": {}, "global_authorization_fence": {}, "procedure_control_fence": {},
+	"precommit_claim_renewal": {}, "global_authorization_fence": {}, "inference_attempt_persistence": {}, "procedure_control_fence": {},
 	"graph_commit": {}, "publication": {}, "session_finalize": {}, "graph_finalize_ack": {},
 	"final_disposition": {}, "receipt_acknowledgement": {}, "recovery_output_probe": {},
 	"recovery_disposition_persistence": {}, "recovery_receipt_backfill": {}, "recovery_receipt_backfill_persistence": {},
-	"recovery_run_persistence": {}, "recovery_invocation_persistence": {}, "recovery_receipt_acknowledgement": {},
+	"recovery_run_persistence": {}, "recovery_invocation_persistence": {}, "recovery_receipt_acknowledgement": {}, "inference_invocation": {}, "attempt_raft_apply": {},
 	"disposition_not_published_pre_provider_failure": {}, "disposition_not_published_provider_failure": {},
 	"disposition_not_published_provider_ambiguous": {}, "disposition_suppressed_procedure_control": {},
 	"disposition_rejected_invalid_output": {}, "disposition_publication_precondition_failed": {},
@@ -2193,7 +2194,48 @@ var procedureInferenceDiagnosticCategories = map[string]struct{}{
 	"none": {}, "committed": {}, "acknowledged": {}, "published": {}, "publication_failed": {},
 	"deadline_exceeded": {}, "canceled": {}, "procedure_disabled": {}, "authorization_revoked": {},
 	"graph_conflict": {}, "failed_precondition": {}, "unavailable": {}, "conflict": {}, "not_found": {},
-	"permission_denied": {}, "resource_exhausted": {}, "operation_failed": {},
+	"permission_denied": {}, "resource_exhausted": {}, "operation_failed": {}, "invalid_argument": {},
+	"unauthenticated": {}, "already_exists": {}, "internal": {},
+	"authorization_fence_system_group_missing": {}, "authorization_fence_system_group_no_leader": {},
+	"authorization_fence_system_group_apply_failed": {}, "authorization_fence_system_group_leader_lost": {},
+	"authorization_fence_system_group_proposal_failed": {}, "authorization_fence_other": {},
+	"procedure_inference_attempt_persistence_failed": {}, "procedure_inference_attempt_start_failed": {},
+	"procedure_inference_partition_route_unavailable": {}, "procedure_inference_partition_leader_lost": {},
+	"procedure_inference_partition_leader_changed": {}, "procedure_inference_partition_apply_failed": {},
+	"procedure_inference_partition_proposal_failed": {}, "attempt_ledger_read_failed": {}, "attempt_ledger_space_mismatch": {},
+	"attempt_referenced_runs_read_failed": {}, "attempt_procedure_fence_failed": {}, "attempt_procedure_disabled": {},
+	"space_authorization_revision_read_failed": {}, "space_authorization_revision_mismatch": {},
+	"attempt_version_conflict": {}, "attempt_version_stale": {}, "attempt_transition_invalid": {},
+	"attempt_capacity_exceeded": {}, "change_capacity_exceeded": {}, "attempt_state_capacity_exceeded": {},
+	"attempt_history_capacity_exceeded": {}, "attempt_ledger_write_failed": {},
+}
+
+var managedInferenceDiagnosticStages = map[string]struct{}{
+	"profile_resolution": {}, "invocation_planning": {}, "attempt_admission": {},
+	"attempt_authorization": {}, "authorization_callback": {}, "provider_start_callback": {},
+}
+
+var managedInferenceDiagnosticReasons = map[string]struct{}{
+	"attempt_id_invalid": {}, "request_id_invalid": {}, "profile_version_id_invalid": {},
+	"on_behalf_principal_id_invalid": {}, "definition_version_id_invalid": {}, "procedure_id_invalid": {},
+	"automation_id_invalid": {}, "invocation_id_invalid": {}, "run_id_invalid": {}, "uuid_reference_unclassified": {},
+	"actor_principal_invalid": {}, "resource_scope_invalid": {}, "workload_actor_mismatch": {},
+	"reservation_invalid": {}, "preflight_denial_invalid": {}, "data_class_invalid": {},
+	"admission_missing": {}, "invalid_argument_other": {}, "admission_denial_other": {},
+	"profile_version_unavailable": {}, "profile_operation_or_usage_mode_mismatch": {}, "budget_policy_required": {},
+	"budget_policy_unavailable": {}, "profile_attempt_limit_exhausted": {}, "ambiguous_retry_not_allowed": {},
+	"route_target_unavailable": {}, "route_priority_invalid": {}, "route_target_not_failover_eligible": {},
+	"route_contract_unavailable": {}, "route_capability_limit_exceeded": {}, "credential_unavailable": {},
+	"credential_grant_unavailable": {}, "budget_policy_incompatible": {}, "batch_limit_exceeded": {},
+	"invalid_reservation": {}, "input_tokens_per_request_exceeded": {}, "output_tokens_per_request_exceeded": {},
+	"provider_time_per_request_exceeded": {}, "request_limit_exhausted": {}, "attempt_limit_exhausted": {},
+	"retry_limit_exhausted": {}, "concurrency_limit_exhausted": {}, "input_token_limit_exhausted": {},
+	"output_token_limit_exhausted": {}, "provider_time_limit_exhausted": {}, "cost_limit_exhausted": {},
+	"authorization_policy_unavailable": {}, "authorization_policy_denied": {},
+	"authorization_policy_requires_local_endpoint": {}, "authorization_policy_disallows_third_party": {},
+	"authorization_policy_privacy_class_denied": {}, "authorization_policy_input_token_limit": {},
+	"authorization_policy_output_token_limit": {}, "authorization_policy_request_limit": {},
+	"credential_revoked": {}, "credential_grant_revoked": {},
 }
 
 type graphWriteTimingDiagnostics struct {
@@ -2274,7 +2316,7 @@ func parseProcedureInferenceDaemonDiagnostics(service, raw string) procedureInfe
 			continue
 		}
 		message, _ := decoded["msg"].(string)
-		if message != "procedure_inference_publication_stage" && message != "automation_worker_process_pending_failed" {
+		if message != "procedure_inference_publication_stage" && message != "procedure_inference_attempt_apply_failure" && message != "automation_worker_process_pending_failed" && message != "managed_inference_stage_failed" && message != "managed_inference_admission_validation" {
 			continue
 		}
 		record := procedureInferenceDaemonDiagnostic{Message: message}
@@ -2293,6 +2335,16 @@ func parseProcedureInferenceDaemonDiagnostics(service, raw string) procedureInfe
 			record.SpaceAuthorizationRevision = diagnosticUint64(decoded["space_authorization_revision"])
 			record.OutputKeyHash = safeSHA256(decoded["output_key_hash"])
 			record.GraphRevision = diagnosticInt64(decoded["graph_revision"])
+		} else if message == "procedure_inference_attempt_apply_failure" {
+			record.Stage = allowlistedDiagnosticMapValue(decoded["stage"], procedureInferenceDiagnosticStages)
+			record.Result = "failed"
+		} else if message == "managed_inference_stage_failed" {
+			record.Stage = allowlistedDiagnosticMapValue(decoded["stage"], managedInferenceDiagnosticStages)
+			record.Result = "failed"
+		} else if message == "managed_inference_admission_validation" {
+			record.Stage = "attempt_admission"
+			record.Result = "failed"
+			record.Reason = allowlistedDiagnosticMapValue(decoded["reason"], managedInferenceDiagnosticReasons)
 		}
 		evidence.Records = append(evidence.Records, record)
 	}

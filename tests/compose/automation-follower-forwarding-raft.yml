@@ -1,0 +1,10 @@
+services:
+  myceld-a:
+    environment:
+      MYCELD_CLUSTER_RAFT_PARTITION_COUNT: "1"
+  myceld-b:
+    environment:
+      MYCELD_CLUSTER_RAFT_PARTITION_COUNT: "1"
+  myceld-c:
+    environment:
+      MYCELD_CLUSTER_RAFT_PARTITION_COUNT: "1"

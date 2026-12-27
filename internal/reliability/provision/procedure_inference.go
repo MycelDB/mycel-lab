@@ -16,6 +16,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const procedureInferenceAutomationPrincipalID = "automation"
+
 func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.AdminClient, resources *ScenarioResources) error {
 	if resources == nil || resources.ProcedureInference == nil || resources.procedureInferencePlan == nil {
 		return nil
@@ -130,6 +132,59 @@ func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.Admi
 	out.IntelligenceProfileID = profile.GetInferenceProfile().GetInferenceProfileId()
 	profileETag := append([]byte(nil), profile.GetInferenceProfile().GetEtag()...)
 
+	budgetPolicy, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceBudgetPolicyResponse, error) {
+		return admin.InferenceBudgets.CreateInferenceBudgetPolicy(callCtx, &adminv1.CreateInferenceBudgetPolicyRequest{
+			Scope: catalogScope, Key: out.EndpointKey + ":automation-budget", DisplayName: out.EndpointKey + ":automation-budget",
+				IdempotencyKey: resources.RunID + ":budget-policy",
+		})
+	})
+	if err != nil {
+		return procedureInferenceOperationFailed(out, "inference-budget-policy", err)
+	}
+	if budgetPolicy.GetInferenceBudgetPolicy() == nil || budgetPolicy.GetInferenceBudgetPolicy().GetInferenceBudgetPolicyId() == "" {
+		return procedureInferenceOperationFailed(out, "inference-budget-policy", errors.New("managed budget policy response is incomplete"))
+	}
+	out.InferenceBudgetPolicyID = budgetPolicy.GetInferenceBudgetPolicy().GetInferenceBudgetPolicyId()
+	procedureInferenceOperationCompleted(out, "inference-budget-policy")
+
+	budgetVersion, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceBudgetPolicyVersionResponse, error) {
+		return admin.InferenceBudgets.CreateInferenceBudgetPolicyVersion(callCtx, &adminv1.CreateInferenceBudgetPolicyVersionRequest{
+			Scope: catalogScope, InferenceBudgetPolicyId: out.InferenceBudgetPolicyID,
+			Operations: []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT},
+			UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
+			Limits: &commonv1.InferenceBudgetLimits{
+				MaximumRequests: 10, MaximumAttempts: 20, MaximumRetryAttempts: 10, MaximumConcurrentProviderCalls: 2,
+				BatchingMode: commonv1.InferenceBatchingMode_INFERENCE_BATCHING_MODE_SINGLE, MaximumBatchItems: 1,
+				MaximumInputTokensPerRequest: 4096, MaximumOutputTokensPerRequest: 256,
+				MaximumInputTokens: 40000, MaximumOutputTokens: 2560,
+				MaximumProviderMillisPerRequest: 15000, MaximumProviderMillis: 150000,
+			},
+			PolicyPrecondition: &commonv1.EtagPrecondition{Etag: budgetPolicy.GetInferenceBudgetPolicy().GetEtag()},
+			IdempotencyKey: resources.RunID + ":budget-policy-version",
+		})
+	})
+	if err != nil {
+		return procedureInferenceOperationFailed(out, "inference-budget-policy-version", err)
+	}
+	if budgetVersion.GetInferenceBudgetPolicyVersion() == nil || budgetVersion.GetInferenceBudgetPolicyVersion().GetInferenceBudgetPolicyVersionId() == "" {
+		return procedureInferenceOperationFailed(out, "inference-budget-policy-version", errors.New("managed budget policy version response is incomplete"))
+	}
+	out.InferenceBudgetPolicyVersionID = budgetVersion.GetInferenceBudgetPolicyVersion().GetInferenceBudgetPolicyVersionId()
+	activatedBudget, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.ActivateInferenceBudgetPolicyVersionResponse, error) {
+		return admin.InferenceBudgets.ActivateInferenceBudgetPolicyVersion(callCtx, &adminv1.ActivateInferenceBudgetPolicyVersionRequest{
+			Scope: catalogScope, InferenceBudgetPolicyVersionId: out.InferenceBudgetPolicyVersionID,
+			Precondition: &commonv1.EtagPrecondition{Etag: budgetVersion.GetInferenceBudgetPolicyVersion().GetEtag()},
+			IdempotencyKey: resources.RunID + ":budget-policy-activate",
+		})
+	})
+	if err != nil || activatedBudget.GetInferenceBudgetPolicyVersion() == nil {
+		if err == nil {
+			err = errors.New("managed budget policy activation response is incomplete")
+		}
+		return procedureInferenceOperationFailed(out, "inference-budget-policy-version", err)
+	}
+	procedureInferenceOperationCompleted(out, "inference-budget-policy-version")
+
 	profileVersion, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceProfileVersionResponse, error) {
 		return admin.ManagedProfiles.CreateInferenceProfileVersion(callCtx, &adminv1.CreateInferenceProfileVersionRequest{
 			Scope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}, InferenceProfileId: out.IntelligenceProfileID,
@@ -139,6 +194,7 @@ func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.Admi
 			OutputContract:        model.GetInitialVersion().GetModel().GetOutputContract(),
 			PrivacyRequirement:    &commonv1.InferencePrivacyRequirement{AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY}, RequireLocalEndpoint: true, DisallowThirdParty: true},
 			RoutePolicy:           &commonv1.InferenceRoutePolicy{OrderedTargets: []*commonv1.InferenceRouteTarget{{EndpointVersionId: out.EndpointVersionID, ModelVersionId: out.ModelVersionID, CapabilityVersionId: out.CapabilityVersionID, CredentialId: out.CredentialID, Priority: 1, FailoverEligible: false}}, MaximumAttempts: 1},
+			BudgetPolicyVersionId: out.InferenceBudgetPolicyVersionID,
 			IdempotencyKey:        resources.RunID + ":profile-version",
 			ProfilePrecondition:   &commonv1.EtagPrecondition{Etag: profileETag},
 		})
@@ -178,14 +234,7 @@ func provisionProcedureInferenceResources(ctx context.Context, admin *mycel.Admi
 	procedureInferenceOperationCompleted(out, "credential-grant")
 
 	policy, err := withAdminAuth(ctx, admin, func(callCtx context.Context) (*adminv1.CreateInferenceAuthorizationPolicyResponse, error) {
-		return admin.InferenceAuthorization.CreateInferenceAuthorizationPolicy(callCtx, &adminv1.CreateInferenceAuthorizationPolicyRequest{
-			ResourceScope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID},
-			WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: out.SpaceID, DomainId: out.DomainID}, PrincipalId: writerPrincipalID, ProcedureId: out.ProcedureID},
-			Operations:    []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
-			InferenceProfileVersionIds: []string{out.InferenceProfileVersionID}, CapabilityVersionIds: []string{out.CapabilityVersionID}, Action: commonv1.InferencePolicyAction_INFERENCE_POLICY_ACTION_ALLOW,
-			PrivacyRequirement: &commonv1.InferencePrivacyRequirement{AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY}, RequireLocalEndpoint: true, DisallowThirdParty: true},
-			IdempotencyKey:     resources.RunID + ":policy",
-		})
+		return admin.InferenceAuthorization.CreateInferenceAuthorizationPolicy(callCtx, procedureInferenceAuthorizationPolicyRequest(out, resources.RunID+":policy"))
 	})
 	if err != nil {
 		return procedureInferenceOperationFailed(out, "access-policy", err)
@@ -203,11 +252,34 @@ func procedureInferenceCredentialGrantRequest(resources *ProcedureInferenceResou
 	if resources == nil {
 		return nil
 	}
+	writerPrincipalID = strings.TrimSpace(writerPrincipalID)
 	return &adminv1.CreateInferenceCredentialGrantRequest{
 		ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, InferenceCredentialId: resources.CredentialID,
-		WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, PrincipalId: strings.TrimSpace(writerPrincipalID), ProcedureId: resources.ProcedureID},
+		WorkloadScope: &commonv1.InferenceWorkloadScope{ResourceScope: &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}, PrincipalId: procedureInferenceAutomationPrincipalID, ProcedureId: resources.ProcedureID},
 		Operations:    []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT}, UsageModes: []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
-		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID}, CapabilityVersionIds: []string{resources.CapabilityVersionID}, ActorPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, OnBehalfOfPrincipalIds: []string{strings.TrimSpace(writerPrincipalID)}, IdempotencyKey: idempotencyKey + ":grant",
+		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID}, CapabilityVersionIds: []string{resources.CapabilityVersionID}, ActorPrincipalIds: []string{procedureInferenceAutomationPrincipalID}, OnBehalfOfPrincipalIds: []string{writerPrincipalID}, IdempotencyKey: idempotencyKey + ":grant",
+	}
+}
+
+func procedureInferenceAuthorizationPolicyRequest(resources *ProcedureInferenceResources, idempotencyKey string) *adminv1.CreateInferenceAuthorizationPolicyRequest {
+	if resources == nil {
+		return nil
+	}
+	resourceScope := &commonv1.ResourceScope{SpaceId: resources.SpaceID, DomainId: resources.DomainID}
+	return &adminv1.CreateInferenceAuthorizationPolicyRequest{
+		ResourceScope:              resourceScope,
+		WorkloadScope:              &commonv1.InferenceWorkloadScope{ResourceScope: resourceScope, PrincipalId: procedureInferenceAutomationPrincipalID, ProcedureId: resources.ProcedureID},
+		Operations:                 []commonv1.InferenceOperation{commonv1.InferenceOperation_INFERENCE_OPERATION_CHAT},
+		UsageModes:                 []commonv1.InferenceWorkloadMode{commonv1.InferenceWorkloadMode_INFERENCE_WORKLOAD_MODE_AUTOMATION},
+		InferenceProfileVersionIds: []string{resources.InferenceProfileVersionID},
+		CapabilityVersionIds:       []string{resources.CapabilityVersionID},
+		Action:                     commonv1.InferencePolicyAction_INFERENCE_POLICY_ACTION_ALLOW,
+		PrivacyRequirement: &commonv1.InferencePrivacyRequirement{
+			AllowedPrivacyClasses: []commonv1.InferencePrivacyClass{commonv1.InferencePrivacyClass_INFERENCE_PRIVACY_CLASS_LOCAL_ONLY},
+			RequireLocalEndpoint:  true,
+			DisallowThirdParty:    true,
+		},
+		IdempotencyKey: idempotencyKey,
 	}
 }
 

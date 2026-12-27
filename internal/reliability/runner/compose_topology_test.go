@@ -52,8 +52,8 @@ func TestAllCanonicalComposeRaftInputsMatchResolvedProfiles(t *testing.T) {
 			}
 		})
 	}
-	if count != 34 {
-		t.Fatalf("audited %d Compose scenarios, want 34; review newly added/removed scenarios", count)
+	if count != 35 {
+		t.Fatalf("audited %d Compose scenarios, want 35; review newly added/removed scenarios", count)
 	}
 }
 
