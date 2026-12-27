@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestProcedureInferenceScenarioContractsValidate(t *testing.T) {
@@ -164,6 +166,28 @@ func TestAutomationFollowerForwardingScenarioContract(t *testing.T) {
 	}
 	if count, ok := strictPositiveInteger(raft["partitionCount"], 0); !ok || count != 1 {
 		t.Fatalf("partitionCount=%v, want one partition", raft["partitionCount"])
+	}
+	clusterEnv, ok := scenario.ClusterOverrides["env"].(map[string]any)
+	if !ok || clusterEnv["MYCELD_AUTOMATION_WORKER_INTERVAL"] != "500ms" {
+		t.Fatalf("scenario worker interval=%v, want 500ms", clusterEnv["MYCELD_AUTOMATION_WORKER_INTERVAL"])
+	}
+	overlayPath := filepath.Join("..", "..", "..", "tests", "compose", "automation-reconciliation-ports.yml")
+	overlayBytes, err := os.ReadFile(overlayPath)
+	if err != nil {
+		t.Fatalf("read Compose worker overlay: %v", err)
+	}
+	var overlay struct {
+		Services map[string]struct {
+			Environment map[string]any `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(overlayBytes, &overlay); err != nil {
+		t.Fatalf("parse Compose worker overlay: %v", err)
+	}
+	for _, service := range []string{"myceld-a", "myceld-b", "myceld-c"} {
+		if got := overlay.Services[service].Environment["MYCELD_AUTOMATION_WORKER_INTERVAL"]; got != "500ms" {
+			t.Fatalf("%s worker interval=%v, want 500ms", service, got)
+		}
 	}
 	var followerStart, followerRepeat, followerGet bool
 	for _, phase := range scenario.Phases {
