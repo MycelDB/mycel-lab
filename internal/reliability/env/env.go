@@ -2200,6 +2200,9 @@ var procedureInferenceDiagnosticCategories = map[string]struct{}{
 	"authorization_fence_system_group_apply_failed": {}, "authorization_fence_system_group_leader_lost": {},
 	"authorization_fence_system_group_proposal_failed": {}, "authorization_fence_other": {},
 	"procedure_inference_attempt_persistence_failed": {}, "procedure_inference_attempt_start_failed": {},
+	"procedure_inference_partition_route_unavailable": {}, "procedure_inference_partition_leader_lost": {},
+	"procedure_inference_partition_leader_changed": {}, "procedure_inference_partition_apply_failed": {},
+	"procedure_inference_partition_proposal_failed": {},
 }
 
 var managedInferenceDiagnosticStages = map[string]struct{}{
