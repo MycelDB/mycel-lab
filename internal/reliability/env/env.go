@@ -2182,7 +2182,7 @@ var procedureInferenceDiagnosticStages = map[string]struct{}{
 	"graph_commit": {}, "publication": {}, "session_finalize": {}, "graph_finalize_ack": {},
 	"final_disposition": {}, "receipt_acknowledgement": {}, "recovery_output_probe": {},
 	"recovery_disposition_persistence": {}, "recovery_receipt_backfill": {}, "recovery_receipt_backfill_persistence": {},
-	"recovery_run_persistence": {}, "recovery_invocation_persistence": {}, "recovery_receipt_acknowledgement": {}, "inference_invocation": {},
+	"recovery_run_persistence": {}, "recovery_invocation_persistence": {}, "recovery_receipt_acknowledgement": {}, "inference_invocation": {}, "attempt_raft_apply": {},
 	"disposition_not_published_pre_provider_failure": {}, "disposition_not_published_provider_failure": {},
 	"disposition_not_published_provider_ambiguous": {}, "disposition_suppressed_procedure_control": {},
 	"disposition_rejected_invalid_output": {}, "disposition_publication_precondition_failed": {},
@@ -2202,7 +2202,12 @@ var procedureInferenceDiagnosticCategories = map[string]struct{}{
 	"procedure_inference_attempt_persistence_failed": {}, "procedure_inference_attempt_start_failed": {},
 	"procedure_inference_partition_route_unavailable": {}, "procedure_inference_partition_leader_lost": {},
 	"procedure_inference_partition_leader_changed": {}, "procedure_inference_partition_apply_failed": {},
-	"procedure_inference_partition_proposal_failed": {},
+	"procedure_inference_partition_proposal_failed": {}, "attempt_ledger_read_failed": {}, "attempt_ledger_space_mismatch": {},
+	"attempt_referenced_runs_read_failed": {}, "attempt_procedure_fence_failed": {}, "attempt_procedure_disabled": {},
+	"space_authorization_revision_read_failed": {}, "space_authorization_revision_mismatch": {},
+	"attempt_version_conflict": {}, "attempt_version_stale": {}, "attempt_transition_invalid": {},
+	"attempt_capacity_exceeded": {}, "change_capacity_exceeded": {}, "attempt_state_capacity_exceeded": {},
+	"attempt_history_capacity_exceeded": {}, "attempt_ledger_write_failed": {},
 }
 
 var managedInferenceDiagnosticStages = map[string]struct{}{
@@ -2311,7 +2316,7 @@ func parseProcedureInferenceDaemonDiagnostics(service, raw string) procedureInfe
 			continue
 		}
 		message, _ := decoded["msg"].(string)
-		if message != "procedure_inference_publication_stage" && message != "automation_worker_process_pending_failed" && message != "managed_inference_stage_failed" && message != "managed_inference_admission_validation" {
+		if message != "procedure_inference_publication_stage" && message != "procedure_inference_attempt_apply_failure" && message != "automation_worker_process_pending_failed" && message != "managed_inference_stage_failed" && message != "managed_inference_admission_validation" {
 			continue
 		}
 		record := procedureInferenceDaemonDiagnostic{Message: message}
@@ -2330,6 +2335,9 @@ func parseProcedureInferenceDaemonDiagnostics(service, raw string) procedureInfe
 			record.SpaceAuthorizationRevision = diagnosticUint64(decoded["space_authorization_revision"])
 			record.OutputKeyHash = safeSHA256(decoded["output_key_hash"])
 			record.GraphRevision = diagnosticInt64(decoded["graph_revision"])
+		} else if message == "procedure_inference_attempt_apply_failure" {
+			record.Stage = allowlistedDiagnosticMapValue(decoded["stage"], procedureInferenceDiagnosticStages)
+			record.Result = "failed"
 		} else if message == "managed_inference_stage_failed" {
 			record.Stage = allowlistedDiagnosticMapValue(decoded["stage"], managedInferenceDiagnosticStages)
 			record.Result = "failed"
