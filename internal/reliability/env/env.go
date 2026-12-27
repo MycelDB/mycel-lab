@@ -2178,7 +2178,7 @@ var procedureInferenceDiagnosticStages = map[string]struct{}{
 	"runtime_control": {}, "output_parse": {}, "transaction_reopen": {}, "pending_persistence": {},
 	"procedure_control_recheck": {}, "authorization_recheck": {}, "conflict_transaction_reopen": {},
 	"claim_check": {}, "claim_renewal": {}, "receipt_probe": {}, "action_apply": {},
-	"precommit_claim_renewal": {}, "global_authorization_fence": {}, "procedure_control_fence": {},
+	"precommit_claim_renewal": {}, "global_authorization_fence": {}, "inference_attempt_persistence": {}, "procedure_control_fence": {},
 	"graph_commit": {}, "publication": {}, "session_finalize": {}, "graph_finalize_ack": {},
 	"final_disposition": {}, "receipt_acknowledgement": {}, "recovery_output_probe": {},
 	"recovery_disposition_persistence": {}, "recovery_receipt_backfill": {}, "recovery_receipt_backfill_persistence": {},
@@ -2199,6 +2199,7 @@ var procedureInferenceDiagnosticCategories = map[string]struct{}{
 	"authorization_fence_system_group_missing": {}, "authorization_fence_system_group_no_leader": {},
 	"authorization_fence_system_group_apply_failed": {}, "authorization_fence_system_group_leader_lost": {},
 	"authorization_fence_system_group_proposal_failed": {}, "authorization_fence_other": {},
+	"procedure_inference_attempt_persistence_failed": {}, "procedure_inference_attempt_start_failed": {},
 }
 
 var managedInferenceDiagnosticStages = map[string]struct{}{
