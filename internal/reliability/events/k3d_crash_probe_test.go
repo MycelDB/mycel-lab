@@ -101,7 +101,7 @@ func TestK3DCrashRecoveryRefreshesProbeIdentityBeforeFault(t *testing.T) {
 		{name: "transport-failed", stage: "transport", code: "not-started", login: 1, forward: 1, fault: true},
 		{name: "changed-route", stage: "endpoint-identity", code: "configuration", login: 1, forward: 1, fault: true},
 		{name: "old-generation", stage: "endpoint-identity", code: "configuration", login: 1, forward: 1, fault: true},
-		{name: "probe-denied", stage: "get-space", code: "unauthenticated", login: 1, read: 1, forward: 1, fault: true},
+		{name: "probe-denied", stage: "get-space", code: "unauthenticated", login: 1, read: 2, forward: 1, fault: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ln, err := net.Listen("tcp4", "127.0.0.1:0")

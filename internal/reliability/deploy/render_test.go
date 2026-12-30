@@ -12,6 +12,7 @@ func TestRenderKubernetesManifestsIncludesClusterEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveScenarioFile() error = %v", err)
 	}
+	scenario.Cluster.Env["MYCELD_HEALTH_ADDR"] = "[::1]:9093"
 	manifests, err := RenderKubernetesManifests(scenario)
 	if err != nil {
 		t.Fatalf("RenderKubernetesManifests() error = %v", err)
@@ -19,6 +20,9 @@ func TestRenderKubernetesManifestsIncludesClusterEnvOverrides(t *testing.T) {
 	check := `MYCELD_CLUSTER_RAFT_EMPTY_STORAGE_REJOIN_RECOVERY: "true"`
 	if !strings.Contains(manifests.YAML, check) {
 		t.Fatalf("manifest missing %q\n%s", check, manifests.YAML)
+	}
+	if !strings.Contains(manifests.YAML, `MYCELD_HEALTH_ADDR: "[::1]:9093"`) || strings.Count(manifests.YAML, "MYCELD_HEALTH_ADDR:") != 1 {
+		t.Fatalf("manifest did not preserve the health listener override exactly once:\n%s", manifests.YAML)
 	}
 }
 
@@ -55,8 +59,15 @@ func TestRenderKubernetesManifestsReflectClusterProfile(t *testing.T) {
 	}
 	checks := []string{
 		"replicas: 3",
+		"podManagementPolicy: Parallel",
 		`MYCELD_MODE: "mesh"`,
 		`MYCELD_GRPC_ADDR: "0.0.0.0:9091"`,
+		`MYCELD_HEALTH_ADDR: "127.0.0.1:9092"`,
+		"publishNotReadyAddresses: true",
+		"readinessProbe:",
+		"/health/ready",
+		"periodSeconds: 2",
+		"failureThreshold: 1",
 		`MYCELD_BOOTSTRAP_ADMIN_USERNAME: "admin"`,
 		`MYCELD_BOOTSTRAP_ADMIN_PASSWORD: "admin-password"`,
 		`MYCELD_CLUSTER_BACKEND_AUTH_TOKEN: "mycel-lab-local-backend-token"`,

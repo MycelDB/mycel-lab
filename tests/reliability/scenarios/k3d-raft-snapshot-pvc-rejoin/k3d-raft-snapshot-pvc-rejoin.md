@@ -9,6 +9,7 @@ Validates the same-raft-ID PVC replacement recovery path. The scenario wipes the
 - A wiped same-ID raft member can rejoin after active-quorum snapshots.
 - System and partition raft groups are all present on the rejoined node.
 - Every expected group reports a nonzero `snapshot_index`, so idle partition groups cannot silently skip snapshot recovery.
+- The StatefulSet uses parallel pod management so a not-ready ordinal cannot block creation of its peers. Its client-facing readiness probe waits for the daemon's full-workload `/health/ready`; the headless peer Service publishes not-ready pods so Raft peer discovery and catch-up can continue.
 
 ## Topology
 
@@ -56,7 +57,7 @@ flowchart LR
 ## Evidence and artifacts
 
 - `result.json` is the first stop: it records phase status, duration, and terminal pass/fail state.
-- `events.jsonl` shows disruption/backup/snapshot events and their structured payloads.
+- `events.jsonl` shows disruption/backup/snapshot events and their structured payloads. `endpointRecovery.probeElapsedMs` records bounded probe time, while `endpointRecovery.retryableFailures` aggregates by allowlisted gRPC code and stage (`dial` or `get-space`) and optionally the allowlisted `auth_session_validation_unavailable` reason. No raw status messages or metadata are recorded. If the initial probe is unauthenticated, `endpointRecovery.authDiagnostic` records only an allowlisted Mycel auth reason or classification derived from `auth_session_cause`, plus one delayed same-token follow-up. It excludes IDs and credentials; it is diagnostic-only and never turns the original failure into success.
 - `resolved-scenario.json` confirms the exact cluster profile, actor profiles, and overrides used for the run.
 - `summary.md` gives a short human-readable run report suitable for PR comments.
 - `manifests/myceld.yaml`, `environment/kubernetes-resources.txt`, `environment/pods-describe.txt`, and pod logs explain k3d/Kubernetes failures.

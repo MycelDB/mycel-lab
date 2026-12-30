@@ -227,7 +227,9 @@ func TestDriverRuntimePersistsClosedEndpointRecoveryEvidence(t *testing.T) {
 	driver := &recordingDriver{}
 	runtime := NewDriverRuntimeWithResources(driver, env.Environment{Name: "test", Driver: "k3d"}, &provision.ScenarioResources{})
 	runtime.SetEndpointRecovery(&recordingEndpointRecovery{driver: driver})
-	runtime.endpointProbe = successfulEndpointProbe
+	runtime.endpointProbe = func(context.Context, *provision.ScenarioResources, string) (endpointProbeObservation, error) {
+		return endpointProbeObservation{Attempts: 3, Code: "ok", Stage: "get-space", ElapsedMs: 625, RetryableFailures: []endpointProbeRetryCount{{Code: "unavailable", Stage: "dial", Reason: "auth_session_validation_unavailable", Count: 2}}}, nil
+	}
 	recorder := &recordingEventRecorder{}
 	phase := spec.PhaseSpec{Name: "restart", Events: []spec.EventSpec{{Type: "node-restart", Target: map[string]any{"ordinal": 0}}}}
 	if err := runtime.ExecutePhaseEvents(context.Background(), phase, false, recorder); err != nil {
@@ -240,7 +242,7 @@ func TestDriverRuntimePersistsClosedEndpointRecoveryEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, required := range []string{`"nodeName":"myceld-0"`, `"previousGeneration":4`, `"refreshGeneration":4`, `"readyGeneration":5`, `"transportStatus":"transport-ready"`, `"grpcProbeStatus":"completed"`, `"grpcProbeCode":"ok"`, `"grpcProbeStage":"get-space"`, `"probeAttempts":1`} {
+	for _, required := range []string{`"nodeName":"myceld-0"`, `"previousGeneration":4`, `"refreshGeneration":4`, `"readyGeneration":5`, `"transportStatus":"transport-ready"`, `"grpcProbeStatus":"completed"`, `"grpcProbeCode":"ok"`, `"grpcProbeStage":"get-space"`, `"probeAttempts":3`, `"probeElapsedMs":625`, `"retryableFailures":[{"code":"unavailable","stage":"dial","reason":"auth_session_validation_unavailable","count":2}]`} {
 		if !bytes.Contains(encoded, []byte(required)) {
 			t.Fatalf("endpoint recovery evidence missing %s: %s", required, encoded)
 		}
@@ -256,15 +258,23 @@ func TestDriverRuntimeFailsClosedWhenExternalGRPCProbeFails(t *testing.T) {
 	driver := &recordingDriver{}
 	runtime := NewDriverRuntimeWithResources(driver, env.Environment{Name: "test", Driver: "k3d"}, &provision.ScenarioResources{})
 	runtime.SetEndpointRecovery(&recordingEndpointRecovery{driver: driver})
+	diagnostic := &endpointAuthDiagnostic{DiagnosticOnly: true, InitialReason: "auth_session_not_found", FollowUpStatus: "succeeded", FollowUpCode: "ok", FollowUpStage: "get-space", FollowUpAttempts: 1, DelayMs: 1000}
 	runtime.endpointProbe = func(context.Context, *provision.ScenarioResources, string) (endpointProbeObservation, error) {
-		return endpointProbeObservation{Attempts: 3, Code: "permission-denied", Stage: "get-space"}, errors.New("raw probe failure")
+		return endpointProbeObservation{Attempts: 1, Code: "unauthenticated", Stage: "get-space", AuthDiagnostic: diagnostic}, errors.New("raw probe failure")
 	}
 	payload, err := runtime.applyEvent(context.Background(), spec.EventSpec{Type: "node-restart", Target: map[string]any{"ordinal": 0}})
 	if err == nil || err.Error() != "external endpoint did not become ready" {
 		t.Fatalf("applyEvent() error=%v", err)
 	}
 	result := payload["endpointRecovery"].(endpointRecoveryResult)
-	if result.GRPCProbeStatus != "failed" || result.GRPCProbeCode != "permission-denied" || result.GRPCProbeStage != "get-space" || result.ProbeAttempts != 3 {
+	if result.GRPCProbeStatus != "failed" || result.GRPCProbeCode != "unauthenticated" || result.GRPCProbeStage != "get-space" || result.ProbeAttempts != 1 || result.AuthDiagnostic == nil || !result.AuthDiagnostic.DiagnosticOnly || result.AuthDiagnostic.FollowUpStatus != "succeeded" {
 		t.Fatalf("endpoint recovery result=%+v", result)
+	}
+	encoded, marshalErr := json.Marshal(result)
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	if !bytes.Contains(encoded, []byte(`"initialReason":"auth_session_not_found"`)) || bytes.Contains(encoded, []byte("raw probe failure")) {
+		t.Fatalf("endpoint recovery diagnostic is missing or leaked raw error: %s", encoded)
 	}
 }

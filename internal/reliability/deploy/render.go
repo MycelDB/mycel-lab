@@ -42,6 +42,11 @@ func RenderKubernetesManifests(scenario spec.ResolvedScenario) (ManifestSet, err
 	fmt.Fprintf(&b, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: myceld-config\n  namespace: %s\ndata:\n", namespace)
 	fmt.Fprintf(&b, "  MYCELD_MODE: %q\n", "mesh")
 	fmt.Fprintf(&b, "  MYCELD_GRPC_ADDR: %q\n", "0.0.0.0:9091")
+	healthAddr := strings.TrimSpace(cluster.Env["MYCELD_HEALTH_ADDR"])
+	if healthAddr == "" {
+		healthAddr = "127.0.0.1:9092"
+	}
+	fmt.Fprintf(&b, "  MYCELD_HEALTH_ADDR: %q\n", healthAddr)
 	fmt.Fprintf(&b, "  MYCELD_BOOTSTRAP_ADMIN_USERNAME: %q\n", "admin")
 	fmt.Fprintf(&b, "  MYCELD_BOOTSTRAP_ADMIN_PASSWORD: %q\n", "admin-password")
 	fmt.Fprintf(&b, "  MYCELD_CLUSTER_BACKEND_AUTH_TOKEN: %q\n", "mycel-lab-local-backend-token")
@@ -53,9 +58,12 @@ func RenderKubernetesManifests(scenario spec.ResolvedScenario) (ManifestSet, err
 		fmt.Fprintf(&b, "  MYCELD_LOG_FORMAT: %q\n", "json")
 	}
 	for _, key := range sortedResourceKeys(cluster.Env) {
+		if key == "MYCELD_HEALTH_ADDR" {
+			continue
+		}
 		fmt.Fprintf(&b, "  %s: %q\n", key, cluster.Env[key])
 	}
-	fmt.Fprintf(&b, "---\napiVersion: v1\nkind: Service\nmetadata:\n  name: myceld\n  namespace: %s\nspec:\n  clusterIP: None\n  selector:\n    app: myceld\n  ports:\n    - name: grpc\n      port: 9091\n      targetPort: 9091\n    - name: raft\n      port: 7000\n      targetPort: 7000\n---\n", namespace)
+	fmt.Fprintf(&b, "---\napiVersion: v1\nkind: Service\nmetadata:\n  name: myceld\n  namespace: %s\nspec:\n  clusterIP: None\n  publishNotReadyAddresses: true\n  selector:\n    app: myceld\n  ports:\n    - name: grpc\n      port: 9091\n      targetPort: 9091\n    - name: raft\n      port: 7000\n      targetPort: 7000\n---\n", namespace)
 	fmt.Fprintf(&b, "apiVersion: v1\nkind: Service\nmetadata:\n  name: myceld-client\n  namespace: %s\nspec:\n  selector:\n    app: myceld\n  ports:\n    - name: grpc\n      port: 9091\n      targetPort: 9091\n---\n", namespace)
 	for i := 0; i < cluster.Nodes; i++ {
 		podName := fmt.Sprintf("myceld-%d", i)
@@ -70,10 +78,11 @@ func RenderKubernetesManifests(scenario spec.ResolvedScenario) (ManifestSet, err
 	if err := renderObjectStoreFixture(&b, scenario, namespace); err != nil {
 		return ManifestSet{}, err
 	}
-	fmt.Fprintf(&b, "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: myceld\n  namespace: %s\nspec:\n  serviceName: myceld\n  replicas: %d\n  selector:\n    matchLabels:\n      app: myceld\n  template:\n    metadata:\n      labels:\n        app: myceld\n    spec:\n      containers:\n        - name: myceld\n          image: %s\n          imagePullPolicy: IfNotPresent\n          command:\n            - /bin/sh\n            - -ec\n            - |\n              ordinal=\"${HOSTNAME##*-}\"\n              export MYCELD_NODE_NAME=\"$HOSTNAME\"\n              export MYCELD_CLUSTER_RAFT_LOCAL_NODE_ID=\"$((ordinal + 1))\"\n              export MYCELD_CLUSTER_BACKEND_ADVERTISE_ADDR=\"$HOSTNAME.myceld.%s.svc.cluster.local:9091\"\n              exec myceld\n          envFrom:\n            - configMapRef:\n                name: myceld-config\n", namespace, cluster.Nodes, cluster.Image, namespace)
+	fmt.Fprintf(&b, "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: myceld\n  namespace: %s\nspec:\n  serviceName: myceld\n  podManagementPolicy: Parallel\n  replicas: %d\n  selector:\n    matchLabels:\n      app: myceld\n  template:\n    metadata:\n      labels:\n        app: myceld\n    spec:\n      containers:\n        - name: myceld\n          image: %s\n          imagePullPolicy: IfNotPresent\n          command:\n            - /bin/sh\n            - -ec\n            - |\n              ordinal=\"${HOSTNAME##*-}\"\n              export MYCELD_NODE_NAME=\"$HOSTNAME\"\n              export MYCELD_CLUSTER_RAFT_LOCAL_NODE_ID=\"$((ordinal + 1))\"\n              export MYCELD_CLUSTER_BACKEND_ADVERTISE_ADDR=\"$HOSTNAME.myceld.%s.svc.cluster.local:9091\"\n              exec myceld\n          envFrom:\n            - configMapRef:\n                name: myceld-config\n", namespace, cluster.Nodes, cluster.Image, namespace)
 	if objectStoreFixture(scenario) == "minio" {
 		b.WriteString("            - secretRef:\n                name: mycel-object-store-credentials\n")
 	}
+	b.WriteString("          readinessProbe:\n            exec:\n              command:\n                - /bin/sh\n                - -ec\n                - 'wget -q -O /dev/null -T 2 \"http://${MYCELD_HEALTH_ADDR}/health/ready\"'\n            initialDelaySeconds: 3\n            periodSeconds: 2\n            timeoutSeconds: 3\n            failureThreshold: 1\n            successThreshold: 1\n")
 	if len(cluster.Resources.Requests) > 0 || len(cluster.Resources.Limits) > 0 {
 		b.WriteString("          resources:\n")
 		if len(cluster.Resources.Requests) > 0 {
